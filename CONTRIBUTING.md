@@ -33,3 +33,4 @@ Open an issue before you start on:
 - Write texts in the app in simple English with short sentences.
 - Keep your signing settings in `Config/Local.xcconfig`, never in the project
   file.
+- Questions are welcome in the issues.
