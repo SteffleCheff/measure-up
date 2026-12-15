@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(MicrophoneListener.self) private var microphone
     @Environment(\.dismiss) private var dismiss
     @State private var showsBluetooth = false
+    @AppStorage(MicrophoneListener.usesSpectrumKey) private var usesSpectrum = false
     @AppStorage("song.showsFingers") private var showsFingers = true
     @AppStorage("song.showsChords") private var showsChords = false
     @AppStorage("song.showsKeyboard") private var showsKeyboard = true
@@ -37,10 +38,13 @@ struct SettingsView: View {
                         }
                     ))
                     .accessibilityIdentifier("settings-microphone")
+                    Toggle("Quick listening (test)", systemImage: "waveform", isOn: $usesSpectrum)
+                        .accessibilityIdentifier("settings-quickListening")
+                        .onChange(of: usesSpectrum) { Task { await microphone.restart() } }
                 } footer: {
                     Text(microphone.isDenied
                          ? "MeasureUp may not use the microphone. Allow it for MeasureUp in the Settings app."
-                         : "For a piano without MIDI. MeasureUp hears one note at a time, so play chords one note after another.")
+                         : "For a piano without MIDI. MeasureUp hears chords too. Quick listening hears a key sooner without the model, but may hear it less surely.")
                 }
                 .listRowBackground(Color.surface)
 
