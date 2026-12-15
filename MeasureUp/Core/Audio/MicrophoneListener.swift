@@ -111,12 +111,19 @@ final class MicrophoneListener {
 }
 
 /// Turns the microphone's sound into note events with `NoteRecognizer`.
-/// The audio thread only copies the samples. On `audioQueue` they are brought to the model's sample rate, and the
-/// last two seconds are kept. Every `hop` the model looks at them on `modelQueue`, unless it is still busy with the
-/// last look: then it looks once it is done, at the newest sound. So listening never falls behind, however slow the device.
+/// The audio thread only copies the samples. On `audioQueue` they are brought to the model's sample rate and kept
+/// for a few seconds. Every `hop` the model looks at the newest two seconds on `modelQueue`, one look at a time.
+/// When a look takes long, the next one comes as soon as it is done, so the model looks less often but never falls behind.
+/// Only when the device is so busy that a look takes most of the window does the model look at older sound first,
+/// so that no key goes unheard; those keys come late, but with the time they went down.
 nonisolated final class ListeningStream: @unchecked Sendable {
     /// A twentieth of a second at the model's sample rate.
     static let hop = 1_102
+    /// How far one look may move on from the last one: the model reads the end of a window again half a second later,
+    /// so a look must keep more than that of the last one's sound.
+    static let longestStep = NoteRecognizer.windowLength - Int(NoteRecognizer.sampleRate)
+    /// The sound kept to catch up on when the device is busy.
+    static let keptLength = 3 * NoteRecognizer.windowLength
 
     private let audioQueue = DispatchQueue(label: "ListeningStream.audio", qos: .userInitiated)
     /// Each look frees its memory right away: Core ML's buffers otherwise pile up until it runs out.
@@ -128,8 +135,9 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     // Only touched on `audioQueue`.
     private var samples: [Float] = []
     private var firstSample: Date?
+    /// How many samples came in so far, and how many of them the last look saw.
     private var converted = 0
-    private var sinceLastWindow = 0
+    private var lookedUntil = 0
     private var isRecognizing = false
 
     init(sampleRate: Double, recognizer: NoteRecognizer, onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
@@ -144,22 +152,26 @@ nonisolated final class ListeningStream: @unchecked Sendable {
             if firstSample == nil { firstSample = MIDIManager.date(of: hostTime) }
             let resampled = resampler.convert(newSamples)
             samples.append(contentsOf: resampled)
-            if samples.count > NoteRecognizer.windowLength { samples.removeFirst(samples.count - NoteRecognizer.windowLength) }
+            if samples.count > Self.keptLength { samples.removeFirst(samples.count - Self.keptLength) }
             converted += resampled.count
-            sinceLastWindow += resampled.count
             recognizeIfDue()
         }
     }
 
     /// On `audioQueue`.
     private func recognizeIfDue() {
-        guard sinceLastWindow >= Self.hop, !isRecognizing, let firstSample else { return }
-        sinceLastWindow = 0
+        guard converted - lookedUntil >= Self.hop, !isRecognizing, let firstSample else { return }
+        // The sample after the last one kept, and the first one kept.
+        let keptFrom = converted - samples.count
+        let end = max(min(converted, lookedUntil + Self.longestStep), keptFrom + min(samples.count, NoteRecognizer.windowLength))
+        lookedUntil = end
         isRecognizing = true
-        let window = [Float](repeating: 0, count: NoteRecognizer.windowLength - samples.count) + samples
-        let end = firstSample.addingTimeInterval(Double(converted) / NoteRecognizer.sampleRate)
+        let start = end - NoteRecognizer.windowLength
+        let window = [Float](repeating: 0, count: max(0, keptFrom - start))
+            + samples[max(start, keptFrom) - keptFrom..<end - keptFrom]
+        let endTime = firstSample.addingTimeInterval(Double(end) / NoteRecognizer.sampleRate)
         modelQueue.async { [self] in
-            let events = (try? recognizer.events(in: window, endingAt: end)) ?? []
+            let events = (try? recognizer.events(in: window, endingAt: endTime)) ?? []
             if !events.isEmpty {
                 let onEvents = onEvents
                 DispatchQueue.main.async { MainActor.assumeIsolated { onEvents(events) } }
@@ -170,7 +182,6 @@ nonisolated final class ListeningStream: @unchecked Sendable {
             }
         }
     }
-
 }
 
 /// Brings the microphone's samples to the model's sample rate, one buffer after another, as one continuous sound.
