@@ -11,9 +11,9 @@ nonisolated final class NoteRecognizer {
     static let sampleRate = 22_050.0
     static let windowLength = 43_844
     private static let framesPerSecond = sampleRate / 256
-    private static let lookahead: TimeInterval = 0.12
-    private static let onsetThreshold: Float = 0.75
-    private static let noteThreshold: Float = 0.5
+    private let lookahead: TimeInterval
+    private let onsetThreshold: Float
+    private let noteThreshold: Float
     /// A0, the model's first key.
     private static let lowestNote = 21
     /// The same note heard again this soon is the same key.
@@ -25,7 +25,10 @@ nonisolated final class NoteRecognizer {
     /// The notes before this time were read from an earlier window.
     private var readUntil = Date.distantPast
 
-    init() throws {
+    init(lookahead: TimeInterval = 0.12, onsetThreshold: Float = 0.75, noteThreshold: Float = 0.5) throws {
+        self.lookahead = lookahead
+        self.onsetThreshold = onsetThreshold
+        self.noteThreshold = noteThreshold
         let configuration = MLModelConfiguration()
         // The Neural Engine is quickest, and it leaves the graphics chip free to draw the app.
         configuration.computeUnits = .cpuAndNeuralEngine
@@ -47,7 +50,7 @@ nonisolated final class NoteRecognizer {
 
         let windowStart = end.addingTimeInterval(-Double(Self.windowLength) / Self.sampleRate)
         let readFrom = max(readUntil, windowStart)
-        readUntil = end.addingTimeInterval(-Self.lookahead)
+        readUntil = end.addingTimeInterval(-lookahead)
         var events: [Event] = []
         for frame in 1..<frames - 1 {
             let time = windowStart.addingTimeInterval(Double(frame) / Self.framesPerSecond)
@@ -56,13 +59,13 @@ nonisolated final class NoteRecognizer {
                 let midi = Self.lowestNote + key
                 let isNew = lastOnset[midi].map { time.timeIntervalSince($0) >= Self.shortestRepeat } ?? true
                 let level = value(onsets, frame, key)
-                let isStrike = level >= Self.onsetThreshold && level >= value(onsets, frame - 1, key) && level >= value(onsets, frame + 1, key)
-                if isStrike, isNew, value(notes, frame, key) >= Self.noteThreshold {
+                let isStrike = level >= onsetThreshold && level >= value(onsets, frame - 1, key) && level >= value(onsets, frame + 1, key)
+                if isStrike, isNew, value(notes, frame, key) >= noteThreshold {
                     if sounding.contains(midi) { events.append(.off(midi)) }
                     sounding.insert(midi)
                     lastOnset[midi] = time
                     events.append(.on(midi, at: time))
-                } else if sounding.contains(midi), isNew, value(notes, frame, key) < Self.noteThreshold {
+                } else if sounding.contains(midi), isNew, value(notes, frame, key) < noteThreshold {
                     sounding.remove(midi)
                     events.append(.off(midi))
                 }
