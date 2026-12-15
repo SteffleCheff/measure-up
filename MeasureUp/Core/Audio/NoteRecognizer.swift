@@ -26,7 +26,11 @@ nonisolated final class NoteRecognizer {
     private var readUntil = Date.distantPast
 
     init() throws {
-        model = try MLModel(contentsOf: Bundle(for: NoteRecognizer.self).url(forResource: "BasicPitch", withExtension: "mlmodelc")!)
+        let configuration = MLModelConfiguration()
+        // The Neural Engine is quickest, and it leaves the graphics chip free to draw the app.
+        configuration.computeUnits = .cpuAndNeuralEngine
+        model = try MLModel(contentsOf: Bundle(for: NoteRecognizer.self).url(forResource: "BasicPitch", withExtension: "mlmodelc")!,
+                            configuration: configuration)
     }
 
     /// The note-ons and note-offs in `window`: the last `windowLength` samples at `sampleRate`, the newest one heard at `end`.
@@ -34,28 +38,31 @@ nonisolated final class NoteRecognizer {
         let input = try MLMultiArray(shape: [1, NSNumber(value: Self.windowLength), 1], dataType: .float32)
         input.withUnsafeMutableBufferPointer(ofType: Float.self) { buffer, _ in _ = buffer.update(from: window) }
         let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["input_2": input]))
-        let onset = output.featureValue(for: "Identity_2")!.multiArrayValue!
-        let note = output.featureValue(for: "Identity_1")!.multiArrayValue!
-        let value = { (array: MLMultiArray, frame: Int, key: Int) in array[[0, frame, key] as [NSNumber]].floatValue }
+        // Read once into plain arrays: looking up each value in an `MLMultiArray` is slow.
+        let onsetArray = MLShapedArray<Float>(converting: output.featureValue(for: "Identity_2")!.multiArrayValue!)
+        let noteArray = MLShapedArray<Float>(converting: output.featureValue(for: "Identity_1")!.multiArrayValue!)
+        let (frames, keys) = (onsetArray.shape[1], onsetArray.shape[2])
+        let onsets = onsetArray.scalars, notes = noteArray.scalars
+        let value = { (scalars: [Float], frame: Int, key: Int) in scalars[frame * keys + key] }
 
         let windowStart = end.addingTimeInterval(-Double(Self.windowLength) / Self.sampleRate)
         let readFrom = max(readUntil, windowStart)
         readUntil = end.addingTimeInterval(-Self.lookahead)
         var events: [Event] = []
-        for frame in 1..<onset.shape[1].intValue - 1 {
+        for frame in 1..<frames - 1 {
             let time = windowStart.addingTimeInterval(Double(frame) / Self.framesPerSecond)
             guard time >= readFrom, time < readUntil else { continue }
-            for key in 0..<onset.shape[2].intValue {
+            for key in 0..<keys {
                 let midi = Self.lowestNote + key
                 let isNew = lastOnset[midi].map { time.timeIntervalSince($0) >= Self.shortestRepeat } ?? true
-                let level = value(onset, frame, key)
-                let isStrike = level >= Self.onsetThreshold && level >= value(onset, frame - 1, key) && level >= value(onset, frame + 1, key)
-                if isStrike, isNew, value(note, frame, key) >= Self.noteThreshold {
+                let level = value(onsets, frame, key)
+                let isStrike = level >= Self.onsetThreshold && level >= value(onsets, frame - 1, key) && level >= value(onsets, frame + 1, key)
+                if isStrike, isNew, value(notes, frame, key) >= Self.noteThreshold {
                     if sounding.contains(midi) { events.append(.off(midi)) }
                     sounding.insert(midi)
                     lastOnset[midi] = time
                     events.append(.on(midi, at: time))
-                } else if sounding.contains(midi), isNew, value(note, frame, key) < Self.noteThreshold {
+                } else if sounding.contains(midi), isNew, value(notes, frame, key) < Self.noteThreshold {
                     sounding.remove(midi)
                     events.append(.off(midi))
                 }

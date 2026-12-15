@@ -15,6 +15,7 @@ final class MicrophoneListener {
     @ObservationIgnored private let sound: PianoSound
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var sink: AVAudioSinkNode?
 
     init(input: NoteInput, sound: PianoSound) {
         self.input = input
@@ -46,19 +47,27 @@ final class MicrophoneListener {
         isDenied = false
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
+        // Small buffers bring the sound in a hundredth of a second after it was heard, not a tenth.
+        try? session.setPreferredIOBufferDuration(0.01)
         try? session.setActive(true)
         let format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, let recognizer = try? NoteRecognizer() else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format,
-                                    block: Self.makeTap(format: format, recognizer: recognizer) { [weak self] in self?.handle($0) })
+        let stream = ListeningStream(sampleRate: format.sampleRate, recognizer: recognizer) { [weak self] in self?.handle($0) }
+        let sink = Self.makeSink(stream: stream)
+        if let oldSink = self.sink { engine.detach(oldSink) }
+        self.sink = sink
+        engine.attach(sink)
+        engine.connect(engine.inputNode, to: sink, format: format)
         isListening = (try? engine.start()) != nil
         UserDefaults.standard.set(isListening, forKey: Self.isWantedKey)
     }
 
     func stop() {
         engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        if let sink {
+            engine.detach(sink)
+            self.sink = nil
+        }
         isListening = false
         UserDefaults.standard.set(false, forKey: Self.isWantedKey)
         input.releaseAll()
@@ -76,51 +85,98 @@ final class MicrophoneListener {
         }
     }
 
-    /// The tap runs on an audio thread. It keeps the last two seconds of sound at the model's sample rate.
-    /// Every `hop` samples the model looks at them on a queue of its own, and the events hop to the main queue.
+    /// A sink gets every buffer as soon as the hardware has it; a tap gathers them into bigger ones first.
+    /// Its block runs on the real-time audio thread, so it only copies the samples.
+    nonisolated static func makeSink(stream: ListeningStream) -> AVAudioSinkNode {
+        AVAudioSinkNode { timestamp, frameCount, buffers in
+            let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: buffers))
+            guard let channel = list.first?.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let time = timestamp.pointee
+            stream.receive(Array(UnsafeBufferPointer(start: channel, count: Int(frameCount))),
+                           hostTime: time.mFlags.contains(.hostTimeValid) ? time.mHostTime : 0)
+            return noErr
+        }
+    }
+
+    /// A tap that feeds a `ListeningStream`, for sound that comes as `AVAudioPCMBuffer`s.
     nonisolated static func makeTap(format: AVAudioFormat, recognizer: NoteRecognizer,
                                     onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) -> AVAudioNodeTapBlock {
-        let state = TapState(from: format)
+        let stream = ListeningStream(sampleRate: format.sampleRate, recognizer: recognizer, onEvents: onEvents)
         return { buffer, time in
-            let window: (samples: [Float], end: Date)? = state.lock.withLock {
-                if state.firstSample == nil { state.firstSample = MIDIManager.date(of: time.isHostTimeValid ? time.hostTime : 0) }
-                let samples = state.convert(buffer)
-                state.samples = Array((state.samples + samples).suffix(NoteRecognizer.windowLength))
-                state.converted += samples.count
-                state.sinceLastWindow += samples.count
-                guard state.sinceLastWindow >= TapState.hop else { return nil }
-                state.sinceLastWindow = 0
-                let padding = [Float](repeating: 0, count: NoteRecognizer.windowLength - state.samples.count)
-                return (padding + state.samples, state.firstSample!.addingTimeInterval(Double(state.converted) / NoteRecognizer.sampleRate))
-            }
-            guard let window else { return }
-            state.queue.async {
-                guard let events = try? recognizer.events(in: window.samples, endingAt: window.end), !events.isEmpty else { return }
-                DispatchQueue.main.async { MainActor.assumeIsolated { onEvents(events) } }
-            }
+            guard let channel = buffer.floatChannelData?[0] else { return }
+            stream.receive(Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))),
+                           hostTime: time.isHostTimeValid ? time.hostTime : 0)
         }
     }
 }
 
-nonisolated private final class TapState: @unchecked Sendable {
-    /// A tenth of a second.
-    static let hop = 2_205
+/// Turns the microphone's sound into note events with `NoteRecognizer`.
+/// The audio thread only copies the samples. On `audioQueue` they are brought to the model's sample rate, and the
+/// last two seconds are kept. Every `hop` the model looks at them on `modelQueue`, unless it is still busy with the
+/// last look: then it looks once it is done, at the newest sound. So listening never falls behind, however slow the device.
+nonisolated final class ListeningStream: @unchecked Sendable {
+    /// A twentieth of a second at the model's sample rate.
+    static let hop = 1_102
 
-    let lock = NSLock()
-    let queue = DispatchQueue(label: "NoteRecognizer")
-    let converter: AVAudioConverter
-    var samples: [Float] = []
-    var firstSample: Date?
-    var converted = 0
-    var sinceLastWindow = 0
+    private let audioQueue = DispatchQueue(label: "ListeningStream.audio", qos: .userInitiated)
+    private let modelQueue = DispatchQueue(label: "ListeningStream.model", qos: .userInitiated)
+    private let recognizer: NoteRecognizer
+    private let onEvents: @MainActor ([NoteRecognizer.Event]) -> Void
+    private let inputFormat: AVAudioFormat
+    private let converter: AVAudioConverter
 
-    init(from format: AVAudioFormat) {
-        converter = AVAudioConverter(from: format, to: AVAudioFormat(standardFormatWithSampleRate: NoteRecognizer.sampleRate, channels: 1)!)!
-        converter.downmix = true
+    // Only touched on `audioQueue`.
+    private var samples: [Float] = []
+    private var firstSample: Date?
+    private var converted = 0
+    private var sinceLastWindow = 0
+    private var isRecognizing = false
+
+    init(sampleRate: Double, recognizer: NoteRecognizer, onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
+        self.recognizer = recognizer
+        self.onEvents = onEvents
+        inputFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
+        converter = AVAudioConverter(from: inputFormat, to: AVAudioFormat(standardFormatWithSampleRate: NoteRecognizer.sampleRate, channels: 1)!)!
     }
 
-    func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * NoteRecognizer.sampleRate / buffer.format.sampleRate) + 32
+    /// Called on the audio thread with the samples of one buffer, the first of them heard at `hostTime` (0 when unknown).
+    func receive(_ newSamples: [Float], hostTime: UInt64) {
+        audioQueue.async { [self] in
+            if firstSample == nil { firstSample = MIDIManager.date(of: hostTime) }
+            let resampled = convert(newSamples)
+            samples.append(contentsOf: resampled)
+            if samples.count > NoteRecognizer.windowLength { samples.removeFirst(samples.count - NoteRecognizer.windowLength) }
+            converted += resampled.count
+            sinceLastWindow += resampled.count
+            recognizeIfDue()
+        }
+    }
+
+    /// On `audioQueue`.
+    private func recognizeIfDue() {
+        guard sinceLastWindow >= Self.hop, !isRecognizing, let firstSample else { return }
+        sinceLastWindow = 0
+        isRecognizing = true
+        let window = [Float](repeating: 0, count: NoteRecognizer.windowLength - samples.count) + samples
+        let end = firstSample.addingTimeInterval(Double(converted) / NoteRecognizer.sampleRate)
+        modelQueue.async { [self] in
+            let events = (try? recognizer.events(in: window, endingAt: end)) ?? []
+            if !events.isEmpty {
+                let onEvents = onEvents
+                DispatchQueue.main.async { MainActor.assumeIsolated { onEvents(events) } }
+            }
+            audioQueue.async { [self] in
+                isRecognizing = false
+                recognizeIfDue()
+            }
+        }
+    }
+
+    private func convert(_ input: [Float]) -> [Float] {
+        guard !input.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(input.count)) else { return [] }
+        buffer.frameLength = AVAudioFrameCount(input.count)
+        input.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: input.count) }
+        let capacity = AVAudioFrameCount(Double(input.count) * NoteRecognizer.sampleRate / inputFormat.sampleRate) + 32
         let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity)!
         var isGiven = false
         converter.convert(to: output, error: nil) { _, status in

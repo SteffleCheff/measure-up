@@ -23,14 +23,22 @@ struct MicrophoneTapTests {
         }
     }
 
-    /// Feeds the samples in 4800-frame buffers like iOS delivers, and collects the events until the model is done.
+    /// Feeds the samples in 480-frame buffers as fast as a microphone gives them, and collects the events until the model is done.
+    /// The model skips looks while it is busy, so sound that came faster than that would skip notes.
     func hear(_ samples: [Float]) async throws -> (events: [NoteRecognizer.Event], start: Date) {
         var heard: [NoteRecognizer.Event] = []
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1))
-        let tap = MicrophoneListener.makeTap(format: format, recognizer: try NoteRecognizer()) { heard += $0 }
+        var longestDelay: TimeInterval = 0
+        let tap = MicrophoneListener.makeTap(format: format, recognizer: try NoteRecognizer()) { events in
+            heard += events
+            for case .on(_, let time) in events { longestDelay = max(longestDelay, Date.now.timeIntervalSince(time)) }
+        }
         let start = MIDIManager.date(of: mach_absolute_time())
-        for offset in stride(from: 0, to: samples.count, by: 4800) {
-            let chunk = samples[offset..<min(offset + 4800, samples.count)]
+        let clock = ContinuousClock()
+        let started = clock.now
+        for offset in stride(from: 0, to: samples.count, by: 480) {
+            try await clock.sleep(until: started + .seconds(Double(offset) / sampleRate))
+            let chunk = samples[offset..<min(offset + 480, samples.count)]
             let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk.count)))
             buffer.frameLength = AVAudioFrameCount(chunk.count)
             for (index, sample) in chunk.enumerated() { buffer.floatChannelData![0][index] = sample }
@@ -41,6 +49,7 @@ struct MicrophoneTapTests {
             lastCount = heard.count
             try await Task.sleep(for: .seconds(1))
         }
+        print("Longest time from a key going down to the app hearing it: \(Int(longestDelay * 1000)) ms")
         return (heard, start)
     }
 
