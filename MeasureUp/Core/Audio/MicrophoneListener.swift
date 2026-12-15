@@ -1,4 +1,5 @@
 import AVFAudio
+import Accelerate
 import Foundation
 import Observation
 
@@ -7,6 +8,8 @@ import Observation
 final class MicrophoneListener {
     /// Remembers that the learner turned the microphone on, so it starts again on the next launch.
     static let isWantedKey = "listensWithMicrophone"
+    /// Hears with `Pitch` and `NoteTracker` (quicker, no model) instead of Basic Pitch. A test to compare the two.
+    static let usesSpectrumKey = "listensWithSpectrum"
 
     private(set) var isListening = false
     private(set) var isDenied = false
@@ -48,10 +51,16 @@ final class MicrophoneListener {
         try? session.setCategory(.playAndRecord, options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
         try? session.setActive(true)
         let format = engine.inputNode.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, let recognizer = try? NoteRecognizer() else { return }
+        guard format.sampleRate > 0 else { return }
+        let tap: AVAudioNodeTapBlock
+        if UserDefaults.standard.bool(forKey: Self.usesSpectrumKey) {
+            tap = Self.makeSpectrumTap(sampleRate: format.sampleRate) { [weak self] in self?.handle($0) }
+        } else {
+            guard let recognizer = try? NoteRecognizer() else { return }
+            tap = Self.makeTap(format: format, recognizer: recognizer) { [weak self] in self?.handle($0) }
+        }
         engine.inputNode.removeTap(onBus: 0)
-        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format,
-                                    block: Self.makeTap(format: format, recognizer: recognizer) { [weak self] in self?.handle($0) })
+        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format, block: tap)
         isListening = (try? engine.start()) != nil
         UserDefaults.standard.set(isListening, forKey: Self.isWantedKey)
     }
@@ -63,6 +72,13 @@ final class MicrophoneListener {
         UserDefaults.standard.set(false, forKey: Self.isWantedKey)
         input.releaseAll()
         try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
+    }
+
+    /// Starts again with the way of hearing that is chosen now.
+    func restart() async {
+        guard isListening else { return }
+        stop()
+        await start()
     }
 
     private func handle(_ events: [NoteRecognizer.Event]) {
@@ -100,6 +116,45 @@ final class MicrophoneListener {
             }
         }
     }
+
+    /// The tap runs on an audio thread. It looks at `Pitch.windowSize` samples every 1024 on a queue of its own,
+    /// and the events hop to the main queue.
+    nonisolated static func makeSpectrumTap(sampleRate: Double,
+                                            onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) -> AVAudioNodeTapBlock {
+        let state = SpectrumTapState(sampleRate: sampleRate)
+        return { buffer, time in
+            guard let channel = buffer.floatChannelData?[0] else { return }
+            let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+            let start = MIDIManager.date(of: time.isHostTimeValid ? time.hostTime : 0)
+            state.queue.async {
+                if state.samples.isEmpty { state.windowStart = start }
+                state.samples += samples
+                var events: [NoteRecognizer.Event] = []
+                while state.samples.count >= Pitch.windowSize {
+                    let window = Array(state.samples.prefix(Pitch.windowSize))
+                    // A note is heard first once its start is in the last part of the window.
+                    events += state.tracker.update(notes: state.pitch.notes(in: window),
+                                                   level: vDSP.rootMeanSquare(window),
+                                                   at: state.windowStart.addingTimeInterval(Double(Pitch.windowSize) * 0.75 / sampleRate))
+                    state.samples.removeFirst(1024)
+                    state.windowStart.addTimeInterval(1024 / sampleRate)
+                }
+                guard !events.isEmpty else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { onEvents(events) } }
+            }
+        }
+    }
+}
+
+/// Only touched on `queue`, one buffer after another.
+nonisolated private final class SpectrumTapState: @unchecked Sendable {
+    let queue = DispatchQueue(label: "SpectrumRecognizer")
+    var samples: [Float] = []
+    var windowStart = Date()
+    var tracker = NoteTracker()
+    let pitch: Pitch
+
+    init(sampleRate: Double) { pitch = Pitch(sampleRate: sampleRate) }
 }
 
 nonisolated private final class TapState: @unchecked Sendable {
