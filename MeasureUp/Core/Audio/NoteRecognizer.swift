@@ -5,6 +5,8 @@ import Foundation
 /// (Bittner et al., "A Lightweight Instrument-Agnostic Model for Polyphonic Note Transcription", 2022; Apache 2.0, see Resources/BasicPitch).
 /// The model sees two seconds at a time and is unsure about their last moments, because little sound follows them.
 /// So it reads the notes `lookahead` before the end of the sound: the app hears a key that much later, but with the time it went down.
+/// Near the end the model still misses a key now and then, so it looks at each moment again `secondLook` later, with more sound
+/// after it, and adds the keys it missed, also with the time they went down.
 nonisolated final class NoteRecognizer {
     enum Event: Equatable { case on(Int, at: Date), off(Int) }
 
@@ -14,6 +16,7 @@ nonisolated final class NoteRecognizer {
     private let lookahead: TimeInterval
     private let onsetThreshold: Float
     private let noteThreshold: Float
+    private let secondLook: TimeInterval?
     /// A0, the model's first key.
     private static let lowestNote = 21
     /// The same note heard again this soon is the same key.
@@ -24,11 +27,14 @@ nonisolated final class NoteRecognizer {
     private var lastOnset: [Int: Date] = [:]
     /// The notes before this time were read from an earlier window.
     private var readUntil = Date.distantPast
+    /// The same for the second look.
+    private var secondReadUntil = Date.distantPast
 
-    init(lookahead: TimeInterval = 0.12, onsetThreshold: Float = 0.75, noteThreshold: Float = 0.5) throws {
+    init(lookahead: TimeInterval = 0.12, onsetThreshold: Float = 0.6, noteThreshold: Float = 0.4, secondLook: TimeInterval? = 0.5) throws {
         self.lookahead = lookahead
         self.onsetThreshold = onsetThreshold
         self.noteThreshold = noteThreshold
+        self.secondLook = secondLook
         let configuration = MLModelConfiguration()
         // The Neural Engine is quickest, and it leaves the graphics chip free to draw the app.
         configuration.computeUnits = .cpuAndNeuralEngine
@@ -49,23 +55,41 @@ nonisolated final class NoteRecognizer {
         let value = { (scalars: [Float], frame: Int, key: Int) in scalars[frame * keys + key] }
 
         let windowStart = end.addingTimeInterval(-Double(Self.windowLength) / Self.sampleRate)
+        let time = { (frame: Int) in windowStart.addingTimeInterval(Double(frame) / Self.framesPerSecond) }
+        let isStrike = { (frame: Int, key: Int) in
+            let level = value(onsets, frame, key)
+            return level >= self.onsetThreshold && level >= value(onsets, frame - 1, key) && level >= value(onsets, frame + 1, key)
+                && value(notes, frame, key) >= self.noteThreshold
+        }
+        // Not this key again within `shortestRepeat`, and not before a strike of it that was heard already.
+        let isNew = { (midi: Int, time: Date) in self.lastOnset[midi].map { time.timeIntervalSince($0) >= Self.shortestRepeat } ?? true }
+        var events: [Event] = []
+        let strike = { (midi: Int, time: Date) in
+            if self.sounding.contains(midi) { events.append(.off(midi)) }
+            self.sounding.insert(midi)
+            self.lastOnset[midi] = time
+            events.append(.on(midi, at: time))
+        }
+
+        if let secondLook {
+            let readFrom = max(secondReadUntil, windowStart)
+            secondReadUntil = end.addingTimeInterval(-secondLook)
+            for frame in 1..<frames - 1 where time(frame) >= readFrom && time(frame) < secondReadUntil {
+                for key in 0..<keys where isStrike(frame, key) && isNew(Self.lowestNote + key, time(frame)) {
+                    strike(Self.lowestNote + key, time(frame))
+                }
+            }
+        }
+
         let readFrom = max(readUntil, windowStart)
         readUntil = end.addingTimeInterval(-lookahead)
-        var events: [Event] = []
-        for frame in 1..<frames - 1 {
-            let time = windowStart.addingTimeInterval(Double(frame) / Self.framesPerSecond)
-            guard time >= readFrom, time < readUntil else { continue }
+        for frame in 1..<frames - 1 where time(frame) >= readFrom && time(frame) < readUntil {
             for key in 0..<keys {
                 let midi = Self.lowestNote + key
-                let isNew = lastOnset[midi].map { time.timeIntervalSince($0) >= Self.shortestRepeat } ?? true
-                let level = value(onsets, frame, key)
-                let isStrike = level >= onsetThreshold && level >= value(onsets, frame - 1, key) && level >= value(onsets, frame + 1, key)
-                if isStrike, isNew, value(notes, frame, key) >= noteThreshold {
-                    if sounding.contains(midi) { events.append(.off(midi)) }
-                    sounding.insert(midi)
-                    lastOnset[midi] = time
-                    events.append(.on(midi, at: time))
-                } else if sounding.contains(midi), isNew, value(notes, frame, key) < noteThreshold {
+                guard isNew(midi, time(frame)) else { continue }
+                if isStrike(frame, key) {
+                    strike(midi, time(frame))
+                } else if sounding.contains(midi), value(notes, frame, key) < noteThreshold {
                     sounding.remove(midi)
                     events.append(.off(midi))
                 }

@@ -119,7 +119,8 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     static let hop = 1_102
 
     private let audioQueue = DispatchQueue(label: "ListeningStream.audio", qos: .userInitiated)
-    private let modelQueue = DispatchQueue(label: "ListeningStream.model", qos: .userInitiated)
+    /// Each look frees its memory right away: Core ML's buffers otherwise pile up until it runs out.
+    private let modelQueue = DispatchQueue(label: "ListeningStream.model", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let recognizer: NoteRecognizer
     private let onEvents: @MainActor ([NoteRecognizer.Event]) -> Void
     private let inputFormat: AVAudioFormat
