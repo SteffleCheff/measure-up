@@ -393,6 +393,8 @@ nonisolated enum Symbol: Equatable {
         guard !glyph.font.contains("Text"), !glyph.font.contains("Chord") else { return nil }
         let symbol = glyph.font.hasPrefix("Opus") ? Self.opus[glyph.text] : Self.smufl[glyph.text]
         guard let symbol else { return nil }
+        // OpusSpecialStd has no rests. Sibelius draws a breath mark with its "≈", the text of a sixteenth rest in OpusStd.
+        if case .rest = symbol, glyph.font.hasPrefix("OpusSpecial") { return nil }
         self = symbol
     }
 
@@ -871,16 +873,22 @@ nonisolated struct SystemMusic {
     /// 1.5 for one dot right of a head, 1.75 for two. Without dots right of the head, the dots can stand right of one
     /// of the `others` heads drawn beside it.
     static func dotFactor(_ heads: [Mark], dots: [Mark], gap: CGFloat, height: CGFloat = 0.7, others: [Mark] = []) -> Double {
-        func count(rightOf right: CGFloat, _ head: Mark, height: CGFloat) -> Int {
+        func count(rightOf right: CGFloat, _ head: Mark, height: CGFloat, nearerThan neighbours: [Mark] = []) -> Int {
             // A double dot is two dots side by side. The dots of the other heads of a chord stand above each other.
-            dots.filter { $0.x > right - head.width * 0.2 && $0.x < right + gap * 1.6 && abs($0.y - head.y) < gap * height }
+            dots.filter { dot in
+                dot.x > right - head.width * 0.2 && dot.x < right + gap * 1.6 && abs(dot.y - head.y) < gap * height
+                    && !neighbours.contains { abs($0.y - dot.y) < abs(head.y - dot.y) }
+            }
                 .map(\.x).sorted().reduce(into: [CGFloat]()) { columns, x in if columns.last.map({ x - $0 > gap * 0.3 }) ?? true { columns.append(x) } }
                 .count
         }
         let count = heads.map { head in
             let beside = others.filter { $0.x > head.x + head.width * 0.5 && $0.x < head.x + head.width + gap }.map { $0.x + $0.width }.max()
-            // Beside another voice, only a dot level with the head is its own.
-            return max(count(rightOf: head.x + head.width, head, height: height), beside.map { count(rightOf: $0, head, height: 0.3) } ?? 0)
+            // Beside another voice, a dot is the head's own when no other head near it stands closer to the dot. A dot
+            // moves to the space above or below a head on a line.
+            let neighbours = others.filter { abs($0.x - head.x) < head.width + gap && ($0.x != head.x || $0.y != head.y) }
+            return max(count(rightOf: head.x + head.width, head, height: height),
+                       beside.map { count(rightOf: $0, head, height: height, nearerThan: neighbours) } ?? 0)
         }.max() ?? 0
         return 2 - pow(0.5, Double(min(count, 2)))
     }
