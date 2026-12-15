@@ -33,7 +33,8 @@ struct MicrophoneTapTests {
             heard += events
             for case .on(_, let time) in events { longestDelay = max(longestDelay, Date.now.timeIntervalSince(time)) }
         }
-        let start = MIDIManager.date(of: mach_absolute_time())
+        // The sound starts when the first buffer goes in, which can be a moment after the loop starts.
+        var start = Date.distantPast
         let clock = ContinuousClock()
         let started = clock.now
         for offset in stride(from: 0, to: samples.count, by: 480) {
@@ -42,7 +43,9 @@ struct MicrophoneTapTests {
             let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk.count)))
             buffer.frameLength = AVAudioFrameCount(chunk.count)
             for (index, sample) in chunk.enumerated() { buffer.floatChannelData![0][index] = sample }
-            tap(buffer, AVAudioTime(hostTime: mach_absolute_time()))
+            let hostTime = mach_absolute_time()
+            if offset == 0 { start = MIDIManager.date(of: hostTime) }
+            tap(buffer, AVAudioTime(hostTime: hostTime))
         }
         var lastCount = -1
         while heard.count != lastCount {
