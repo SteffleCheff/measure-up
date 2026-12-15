@@ -123,8 +123,7 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     private let modelQueue = DispatchQueue(label: "ListeningStream.model", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let recognizer: NoteRecognizer
     private let onEvents: @MainActor ([NoteRecognizer.Event]) -> Void
-    private let inputFormat: AVAudioFormat
-    private let converter: AVAudioConverter
+    private let resampler: Resampler
 
     // Only touched on `audioQueue`.
     private var samples: [Float] = []
@@ -136,15 +135,14 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     init(sampleRate: Double, recognizer: NoteRecognizer, onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
         self.recognizer = recognizer
         self.onEvents = onEvents
-        inputFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
-        converter = AVAudioConverter(from: inputFormat, to: AVAudioFormat(standardFormatWithSampleRate: NoteRecognizer.sampleRate, channels: 1)!)!
+        resampler = Resampler(from: sampleRate)
     }
 
     /// Called on the audio thread with the samples of one buffer, the first of them heard at `hostTime` (0 when unknown).
     func receive(_ newSamples: [Float], hostTime: UInt64) {
         audioQueue.async { [self] in
             if firstSample == nil { firstSample = MIDIManager.date(of: hostTime) }
-            let resampled = convert(newSamples)
+            let resampled = resampler.convert(newSamples)
             samples.append(contentsOf: resampled)
             if samples.count > NoteRecognizer.windowLength { samples.removeFirst(samples.count - NoteRecognizer.windowLength) }
             converted += resampled.count
@@ -173,7 +171,19 @@ nonisolated final class ListeningStream: @unchecked Sendable {
         }
     }
 
-    private func convert(_ input: [Float]) -> [Float] {
+}
+
+/// Brings the microphone's samples to the model's sample rate, one buffer after another, as one continuous sound.
+nonisolated final class Resampler {
+    private let inputFormat: AVAudioFormat
+    private let converter: AVAudioConverter
+
+    init(from sampleRate: Double) {
+        inputFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
+        converter = AVAudioConverter(from: inputFormat, to: AVAudioFormat(standardFormatWithSampleRate: NoteRecognizer.sampleRate, channels: 1)!)!
+    }
+
+    func convert(_ input: [Float]) -> [Float] {
         guard !input.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(input.count)) else { return [] }
         buffer.frameLength = AVAudioFrameCount(input.count)
         input.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: input.count) }

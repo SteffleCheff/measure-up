@@ -73,7 +73,21 @@ struct MicrophoneTapTests {
         let (heard, start) = try await hear(samples)
         let onsets = heard.compactMap { if case .on(let note, let at) = $0 { (note, at.timeIntervalSince(start)) } else { nil } }
         #expect(Set(onsets.filter { $0.1 < 0.6 }.map(\.0)) == [48, 60, 64, 67], "\(onsets)")
-        #expect(Set(onsets.filter { $0.1 >= 0.6 }.map(\.0)) == [43, 59, 62, 67])
-        #expect(onsets.allSatisfy { abs($0.1 - ($0.1 < 0.6 ? 0.2 : 1.0)) < 0.06 })
+        #expect(Set(onsets.filter { $0.1 >= 0.6 }.map(\.0)) == [43, 59, 62, 67], "\(onsets)")
+        #expect(onsets.allSatisfy { abs($0.1 - ($0.1 < 0.6 ? 0.2 : 1.0)) < 0.06 }, "\(onsets)")
+    }
+}
+
+struct ResamplerTests {
+    /// Small buffers, like the microphone gives, come out as one sound of the right length: no samples added or lost.
+    @Test(arguments: [480, 512, 1024, 4800])
+    func keepsTheLengthOfTheSound(bufferSize: Int) {
+        let resampler = Resampler(from: 48_000)
+        let second = (0..<48_000).map { Float(sin(2 * Double.pi * 440 * Double($0) / 48_000)) }
+        var output: [Float] = []
+        for offset in stride(from: 0, to: second.count, by: bufferSize) {
+            output += resampler.convert(Array(second[offset..<min(offset + bufferSize, second.count)]))
+        }
+        #expect(abs(output.count - 22_050) < 64, "\(output.count)")
     }
 }
