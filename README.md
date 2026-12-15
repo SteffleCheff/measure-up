@@ -45,7 +45,7 @@ xcodebuild test -project MeasureUp.xcodeproj -scheme MeasureUp \
 
 Use `-only-testing:MeasureUpUITests` for the UI tests. If you run several test runs at once, give each its own simulator (`xcrun simctl create`), because they install the same app.
 
-The same checks run on every pull request, see [.github/workflows/checks.yml](.github/workflows/checks.yml).
+GitHub runs the same checks, see [.github/workflows/checks.yml](.github/workflows/checks.yml).
 
 The app icon and how to render it again are in `docs/app-icon/`.
 
@@ -64,10 +64,6 @@ The app icon and how to render it again are in `docs/app-icon/`.
 ## Content
 
 The songs are JSON files. Read [docs/CONTENT.md](docs/CONTENT.md) before you add or change one.
-
-## Contributing
-
-Changes go to `main` through pull requests. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 
