@@ -15,7 +15,7 @@ struct SheetMusicPDFTests {
 
     /// The songs of a PDF with one page per string.
     func songs(_ pages: [String]) throws -> [Result<Score, SheetMusicPDF.UnreadSong>] {
-        let documents = pages.map(TestPDF.document)
+        let documents = pages.map { TestPDF.document($0) }
         return try SheetMusicPDF.songs(from: documents.map { PDFPageContent.read($0.page(at: 1)!) }, id: "test", source: "test")
     }
 
@@ -195,6 +195,25 @@ struct SheetMusicPDFTests {
         let dots = [mark(.dot, 108, 702.5), mark(.dot, 108, 706)]
         #expect(SheetMusicPDF.SystemMusic.dotFactor(chord, dots: dots, gap: 5) == 1.5)
         #expect(SheetMusicPDF.SystemMusic.dotFactor([chord[0]], dots: [mark(.dot, 108, 700), mark(.dot, 111, 700)], gap: 5) == 1.75)
+    }
+
+    @Test func aDotBesideAnotherVoiceCanStandInTheSpaceBelowItsHead() {
+        let mark = { (symbol: SheetMusicPDF.Symbol, x: CGFloat, y: CGFloat) in SheetMusicPDF.Mark(symbol: symbol, x: x, y: y, width: 5, size: 20) }
+        // A half note on a line, with the other voice a third and a fourth above, the fourth drawn beside it. The dots of
+        // the other voice stand in the spaces of its heads, the dot of the half note in the space below.
+        let low = mark(.head(2), 100, 700), third = mark(.head(2), 100, 705), fourth = mark(.head(2), 106.5, 707.5)
+        let dots = [mark(.dot, 117, 705), mark(.dot, 117, 710), mark(.dot, 117, 697.5)]
+        let others = [low, third, fourth]
+        #expect(SheetMusicPDF.SystemMusic.dotFactor([low], dots: dots, gap: 5, others: others) == 1.5)
+        // The dot of a head a second above, drawn beside it, is not its own.
+        let second = mark(.head(2), 106.5, 702.5)
+        #expect(SheetMusicPDF.SystemMusic.dotFactor([low], dots: [mark(.dot, 117, 702.5)], gap: 5, others: [low, second]) == 1)
+    }
+
+    @Test func aBreathMarkOfOpusSpecialIsNoRest() {
+        let glyph = { (font: String) in PDFPageContent.Glyph(font: font, size: 20, text: "≈", origin: .zero, width: 5) }
+        #expect(SheetMusicPDF.Symbol(glyph("OpusStd")) == .rest(0.25))
+        #expect(SheetMusicPDF.Symbol(glyph("OpusSpecialStd")) == nil)
     }
 
     @Test func failsWithoutMusic() {

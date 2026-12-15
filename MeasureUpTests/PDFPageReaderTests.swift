@@ -11,10 +11,15 @@ enum TestPDF {
     static let music = ["\u{E0A4}", "\u{E0A3}", "\u{E0A2}", "\u{E050}", "\u{E062}", "\u{E262}", "\u{E260}", "\u{E084}",
                         "\u{E1E7}", "\u{E240}", "\u{E4E5}", "\u{E083}"]
 
-    static func document(_ content: String) -> CGPDFDocument {
-        let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n\(music.count) beginbfchar\n"
-            + music.enumerated().map { String(format: "<%04X> <%04X>", $0.offset + 1, $0.element.unicodeScalars.first!.value) }.joined(separator: "\n")
-            + "\nendbfchar\nendcmap end end"
+    /// With `qtCMap`, the ToUnicode map gives the music glyphs as one range that maps to an array, like the PDFs of Qt
+    /// (Sibelius on Windows).
+    static func document(_ content: String, qtCMap: Bool = false) -> CGPDFDocument {
+        let values = music.map { String(format: "<%04X>", $0.unicodeScalars.first!.value) }
+        let cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+            + (qtCMap
+                ? String(format: "2 beginbfrange\n<0000> <0000> <0000>\n<0001> <%04X> [", music.count) + values.joined(separator: " ") + "]\nendbfrange\n"
+                : "\(music.count) beginbfchar\n" + values.enumerated().map { String(format: "<%04X> ", $0.offset + 1) + $0.element }.joined(separator: "\n") + "\nendbfchar\n")
+            + "endcmap end end"
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -68,6 +73,12 @@ struct PDFPageReaderTests {
         #expect(glyphs[0].font == "Bravura")
         #expect(glyphs[0].origin == CGPoint(x: 100, y: 200))
         #expect(glyphs[0].size == 20)
+    }
+
+    @Test func readsAToUnicodeRangeThatMapsToAnArray() {
+        let stream = TestPDF.glyph("\u{E050}", 50, 100) + TestPDF.glyph("\u{E0A4}", 70, 100) + TestPDF.glyph("\u{E083}", 90, 100)
+        let glyphs = PDFPageContent.read(TestPDF.document(stream, qtCMap: true).page(at: 1)!).glyphs
+        #expect(glyphs.map(\.text) == ["\u{E050}", "\u{E0A4}", "\u{E083}"])
     }
 
     @Test func readsAWinAnsiFontLikeOpus() {

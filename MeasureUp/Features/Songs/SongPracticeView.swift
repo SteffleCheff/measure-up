@@ -306,7 +306,7 @@ struct SongPracticeView: View {
         let message = Text(summary.passed ? "Well done, you kept the beat." : "Not yet. Take a breath and go again.")
             .foregroundStyle(Color.textSecondary)
         let wrong = summary.wrongNotes > 0 ? Text("^[\(summary.wrongNotes) wrong note](inflect: true)").foregroundStyle(Color.wrongNote) : nil
-        let legend = HStack(spacing: 16) {
+        let colorLegend = HStack(spacing: 16) {
             legend("On time", .onTime)
             legend("Early or late", .offBeat)
             legend("Missed", .missedNote)
@@ -337,7 +337,7 @@ struct SongPracticeView: View {
                             if let wrong { wrong }
                         }
                         .font(.subheadline)
-                        legend
+                        colorLegend
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     beatSummaryButtons(summary).fixedSize()
@@ -347,7 +347,7 @@ struct SongPracticeView: View {
                     title
                     message
                     if let wrong { wrong }
-                    legend.padding(.top, 2)
+                    colorLegend.padding(.top, 2)
                     beatSummaryButtons(summary).padding(.top, 4)
                 }
                 .multilineTextAlignment(.center)
