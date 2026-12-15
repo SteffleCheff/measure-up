@@ -1,0 +1,419 @@
+{
+ "id": "chopin-nocturne-op9-2",
+ "title": "Nocturne in E-flat, Op. 9 No. 2 (opening)",
+ "composer": "Frédéric Chopin",
+ "arranger": "MeasureUp",
+ "source": "Nocturne Op. 9 No. 2 (1832), the first four bars. Melody from the Mutopia Project edition (https://www.mutopiaproject.org), file ftp/ChopinFF/O9/chopin_nocturne_op9_n2. Own simple chords in place of Chopin's left hand.",
+ "key": "Eb",
+ "timeSignature": [
+  12,
+  8
+ ],
+ "tempo": 66,
+ "chords": [
+  {
+   "start": 6.0,
+   "name": "Eb"
+  },
+  {
+   "start": 9.0,
+   "name": "Bb7"
+  },
+  {
+   "start": 10.5,
+   "name": "Eb"
+  },
+  {
+   "start": 12.0,
+   "name": "Cm"
+  },
+  {
+   "start": 15.0,
+   "name": "Eb"
+  },
+  {
+   "start": 16.5,
+   "name": "Ab"
+  },
+  {
+   "start": 18.0,
+   "name": "Bb"
+  },
+  {
+   "start": 19.5,
+   "name": "Gm"
+  },
+  {
+   "start": 21.0,
+   "name": "Eb"
+  },
+  {
+   "start": 22.5,
+   "name": "Cm"
+  },
+  {
+   "start": 24.0,
+   "name": "Bb7"
+  },
+  {
+   "start": 27.0,
+   "name": "Eb"
+  }
+ ],
+ "events": [
+  {
+   "start": 5.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 6.0,
+   "beats": 3,
+   "midi": [
+    51,
+    55,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 6.0,
+   "beats": 2,
+   "midi": [
+    79
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 8.0,
+   "beats": 0.5,
+   "midi": [
+    77
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.5,
+   "beats": 0.5,
+   "midi": [
+    79
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 9.0,
+   "beats": 1.5,
+   "midi": [
+    46,
+    50,
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.0,
+   "beats": 1.5,
+   "midi": [
+    77
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.5,
+   "beats": 1.5,
+   "midi": [
+    51,
+    55,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 10.5,
+   "beats": 1,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 11.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 12.0,
+   "beats": 3,
+   "midi": [
+    48,
+    51,
+    55
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 12.0,
+   "beats": 1,
+   "midi": [
+    79
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 13.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 13.5,
+   "beats": 1,
+   "midi": [
+    84
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 14.5,
+   "beats": 0.5,
+   "midi": [
+    79
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 15.0,
+   "beats": 1.5,
+   "midi": [
+    51,
+    55,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 15.0,
+   "beats": 1.5,
+   "midi": [
+    82
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 16.5,
+   "beats": 1.5,
+   "midi": [
+    44,
+    48,
+    51
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 16.5,
+   "beats": 1,
+   "midi": [
+    80
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 17.5,
+   "beats": 0.5,
+   "midi": [
+    79
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 18.0,
+   "beats": 1.5,
+   "midi": [
+    46,
+    50,
+    53
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 18.0,
+   "beats": 1.5,
+   "midi": [
+    77
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 19.5,
+   "beats": 1.5,
+   "midi": [
+    43,
+    46,
+    50
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 19.5,
+   "beats": 1,
+   "midi": [
+    79
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.5,
+   "beats": 0.5,
+   "midi": [
+    74
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 21.0,
+   "beats": 1.5,
+   "midi": [
+    51,
+    55,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 21.0,
+   "beats": 1.5,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 22.5,
+   "beats": 1.5,
+   "midi": [
+    48,
+    51,
+    55
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 22.5,
+   "beats": 1.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24.0,
+   "beats": 3,
+   "midi": [
+    46,
+    50,
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 24.0,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24.5,
+   "beats": 0.5,
+   "midi": [
+    86
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.0,
+   "beats": 0.5,
+   "midi": [
+    84
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.5,
+   "beats": 0.25,
+   "midi": [
+    82
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.75,
+   "beats": 0.25,
+   "midi": [
+    80
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.0,
+   "beats": 0.25,
+   "midi": [
+    79
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.25,
+   "beats": 0.25,
+   "midi": [
+    80
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.5,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27.0,
+   "beats": 3,
+   "midi": [
+    51,
+    55,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 26.75,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27.0,
+   "beats": 3,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  }
+ ]
+}

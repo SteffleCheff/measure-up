@@ -1,0 +1,15 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+*.xcscmblueprint
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+.swiftpm/
+
+# Your own signing settings, see Config/Local.xcconfig.example
+Config/Local.xcconfig

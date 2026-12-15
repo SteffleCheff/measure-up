@@ -1,0 +1,376 @@
+{
+ "id": "au-clair-de-la-lune",
+ "title": "Au clair de la lune",
+ "composer": "Traditional (French)",
+ "arranger": "MeasureUp",
+ "source": "French folk song (18th century). Melody from the score in https://fr.wikipedia.org/wiki/Au_clair_de_la_lune, an octave lower, 2/2 written as 4/4. Own arrangement with the hands taking turns: the third line is for the left hand.",
+ "key": "C",
+ "timeSignature": [
+  4,
+  4
+ ],
+ "tempo": 100,
+ "events": [
+  {
+   "start": 0,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 1,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 2,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 3,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R",
+   "finger": 2
+  },
+  {
+   "start": 4,
+   "beats": 2,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 6,
+   "beats": 2,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 9,
+   "beats": 1,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 11,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 12,
+   "beats": 4,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 16,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 17,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 18,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 19,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20,
+   "beats": 2,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 22,
+   "beats": 2,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25,
+   "beats": 1,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28,
+   "beats": 4,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 32,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L",
+   "finger": 1
+  },
+  {
+   "start": 33,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 34,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 35,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 36,
+   "beats": 2,
+   "midi": [
+    57
+   ],
+   "hand": "L",
+   "finger": 4
+  },
+  {
+   "start": 38,
+   "beats": 2,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 40,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 41,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "L",
+   "finger": 2
+  },
+  {
+   "start": 42,
+   "beats": 1,
+   "midi": [
+    59
+   ],
+   "hand": "L",
+   "finger": 3
+  },
+  {
+   "start": 43,
+   "beats": 1,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 44,
+   "beats": 4,
+   "midi": [
+    55
+   ],
+   "hand": "L",
+   "finger": 5
+  },
+  {
+   "start": 48,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 49,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 50,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 51,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 52,
+   "beats": 2,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 54,
+   "beats": 2,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 56,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 57,
+   "beats": 1,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 58,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 59,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 60,
+   "beats": 4,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  }
+ ]
+}

@@ -1,0 +1,276 @@
+{
+ "id": "summ-summ-summ",
+ "title": "Summ, summ, summ",
+ "composer": "Traditional (German)",
+ "arranger": "MeasureUp",
+ "source": "German children's song, words by Hoffmann von Fallersleben (1835). Melody from the score in https://de.wikipedia.org/wiki/Summ,_summ,_summ, an octave lower for the left hand alone, in one five-finger position.",
+ "key": "G",
+ "timeSignature": [
+  2,
+  4
+ ],
+ "tempo": 100,
+ "events": [
+  {
+   "start": 0,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L",
+   "finger": 1
+  },
+  {
+   "start": 1,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "L",
+   "finger": 2
+  },
+  {
+   "start": 2,
+   "beats": 1,
+   "midi": [
+    59
+   ],
+   "hand": "L",
+   "finger": 3
+  },
+  {
+   "start": 4,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L",
+   "finger": 4
+  },
+  {
+   "start": 4.5,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 5.0,
+   "beats": 0.5,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 5.5,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 6.0,
+   "beats": 1,
+   "midi": [
+    55
+   ],
+   "hand": "L",
+   "finger": 5
+  },
+  {
+   "start": 8.0,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 8.5,
+   "beats": 0.5,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.0,
+   "beats": 0.5,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.5,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 10.0,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 10.5,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 11.0,
+   "beats": 0.5,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 11.5,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 12.0,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 12.5,
+   "beats": 0.5,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 13.0,
+   "beats": 0.5,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 13.5,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 14.0,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 14.5,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 15.0,
+   "beats": 0.5,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 15.5,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 16.0,
+   "beats": 1,
+   "midi": [
+    62
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 17.0,
+   "beats": 1,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 18.0,
+   "beats": 1,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 20.0,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 20.5,
+   "beats": 0.5,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 21.0,
+   "beats": 0.5,
+   "midi": [
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 21.5,
+   "beats": 0.5,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 22.0,
+   "beats": 1,
+   "midi": [
+    55
+   ],
+   "hand": "L"
+  }
+ ]
+}

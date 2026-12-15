@@ -1,0 +1,470 @@
+{
+ "id": "haenschen-klein",
+ "title": "Hänschen klein",
+ "composer": "Traditional (German)",
+ "arranger": "MeasureUp",
+ "source": "German folk song, words by Franz Wiedemann (1860). Melody and chords from the score in https://de.wikipedia.org/wiki/H%C3%A4nschen_klein, the repeat written out. For the right hand alone, in one five-finger position.",
+ "key": "F",
+ "timeSignature": [
+  2,
+  4
+ ],
+ "tempo": 100,
+ "chords": [
+  {
+   "start": 0,
+   "name": "F"
+  },
+  {
+   "start": 2,
+   "name": "C7"
+  },
+  {
+   "start": 4,
+   "name": "F"
+  },
+  {
+   "start": 10,
+   "name": "C7"
+  },
+  {
+   "start": 12,
+   "name": "F"
+  },
+  {
+   "start": 13,
+   "name": "C7"
+  },
+  {
+   "start": 14,
+   "name": "F"
+  },
+  {
+   "start": 16,
+   "name": "C"
+  },
+  {
+   "start": 18,
+   "name": "C7"
+  },
+  {
+   "start": 20,
+   "name": "F"
+  },
+  {
+   "start": 26,
+   "name": "C7"
+  },
+  {
+   "start": 28,
+   "name": "F"
+  },
+  {
+   "start": 29,
+   "name": "C7"
+  },
+  {
+   "start": 30,
+   "name": "F"
+  }
+ ],
+ "events": [
+  {
+   "start": 0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 0.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 1.0,
+   "beats": 1,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 2.0,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 2.5,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R",
+   "finger": 2
+  },
+  {
+   "start": 3.0,
+   "beats": 1,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 4.0,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 4.5,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 5.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 5.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 6.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 6.5,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 7.0,
+   "beats": 1,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 9.0,
+   "beats": 1,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.0,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.5,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 11.0,
+   "beats": 1,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 12.0,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 12.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 13.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 13.5,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 14.0,
+   "beats": 1,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 16.0,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 16.5,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 17.0,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 17.5,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 18.0,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 18.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 19.0,
+   "beats": 1,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 21.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 21.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 22.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 22.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 23.0,
+   "beats": 1,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.0,
+   "beats": 1,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.0,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.5,
+   "beats": 0.5,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27.0,
+   "beats": 1,
+   "midi": [
+    67
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.0,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.5,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.5,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 30.0,
+   "beats": 2,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  }
+ ]
+}

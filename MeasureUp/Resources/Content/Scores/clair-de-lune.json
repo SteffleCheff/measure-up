@@ -1,0 +1,704 @@
+{
+ "id": "clair-de-lune",
+ "title": "Clair de lune (opening)",
+ "composer": "Claude Debussy",
+ "arranger": "MeasureUp",
+ "source": "Suite bergamasque, L. 75 (1905), third movement, bars 1 to 8. Notes from the Mutopia Project edition (https://www.mutopiaproject.org), file ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair. Each 9/8 bar is written as three 3/8 bars, because the app has no 9/8. Right hand: the top voice, the inner voice left out. Left hand: Debussy's chords, simplified and in part an octave lower.",
+ "key": "Db",
+ "timeSignature": [
+  3,
+  8
+ ],
+ "tempo": 66,
+ "chords": [
+  {
+   "start": 0.0,
+   "name": "Db"
+  },
+  {
+   "start": 4.5,
+   "name": "Gbm"
+  },
+  {
+   "start": 9.0,
+   "name": "Db"
+  },
+  {
+   "start": 13.5,
+   "name": "Ebm"
+  },
+  {
+   "start": 18.0,
+   "name": "Ebm7/Db"
+  },
+  {
+   "start": 21.0,
+   "name": "Ab7/C"
+  },
+  {
+   "start": 22.5,
+   "name": "Bbm"
+  },
+  {
+   "start": 25.5,
+   "name": "F7"
+  },
+  {
+   "start": 27.0,
+   "name": "Bbm7"
+  },
+  {
+   "start": 30.0,
+   "name": "Gb"
+  },
+  {
+   "start": 31.5,
+   "name": "Db"
+  },
+  {
+   "start": 34.5,
+   "name": "Ab7/Eb"
+  }
+ ],
+ "events": [
+  {
+   "start": 0.5,
+   "beats": 1,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 1.0,
+   "beats": 0.5,
+   "midi": [
+    77,
+    80
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 1.5,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 1.5,
+   "beats": 1.5,
+   "midi": [
+    77,
+    80
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 3.0,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 3.0,
+   "beats": 1.5,
+   "midi": [
+    73,
+    77
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 4.5,
+   "beats": 1.5,
+   "midi": [
+    54,
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 4.5,
+   "beats": 0.5,
+   "midi": [
+    73,
+    77
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 5.0,
+   "beats": 0.5,
+   "midi": [
+    72,
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 5.5,
+   "beats": 0.5,
+   "midi": [
+    73,
+    77
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 6.0,
+   "beats": 1.5,
+   "midi": [
+    54,
+    57
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 6.0,
+   "beats": 1.5,
+   "midi": [
+    72,
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 7.5,
+   "beats": 1.5,
+   "midi": [
+    54,
+    57
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 7.5,
+   "beats": 1.5,
+   "midi": [
+    72,
+    75
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 9.0,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.0,
+   "beats": 0.5,
+   "midi": [
+    72,
+    75
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 9.5,
+   "beats": 0.5,
+   "midi": [
+    70,
+    73
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.0,
+   "beats": 0.5,
+   "midi": [
+    72,
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.5,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 10.5,
+   "beats": 0.75,
+   "midi": [
+    73
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 11.25,
+   "beats": 0.75,
+   "midi": [
+    77
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 12.0,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 12.0,
+   "beats": 0.75,
+   "midi": [
+    77
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 12.75,
+   "beats": 0.75,
+   "midi": [
+    73
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 13.5,
+   "beats": 1.5,
+   "midi": [
+    51,
+    54
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 13.5,
+   "beats": 0.5,
+   "midi": [
+    73
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 14.0,
+   "beats": 0.5,
+   "midi": [
+    68,
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 14.5,
+   "beats": 0.5,
+   "midi": [
+    70,
+    73
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 15.0,
+   "beats": 1.5,
+   "midi": [
+    51,
+    54
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 15.0,
+   "beats": 1.5,
+   "midi": [
+    68,
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 16.5,
+   "beats": 1.5,
+   "midi": [
+    51,
+    54
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 16.5,
+   "beats": 1.5,
+   "midi": [
+    68,
+    72
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 18.0,
+   "beats": 1.5,
+   "midi": [
+    61,
+    63
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 18.0,
+   "beats": 0.5,
+   "midi": [
+    68,
+    72
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 18.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 19.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 19.5,
+   "beats": 1.5,
+   "midi": [
+    61,
+    63
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 19.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.0,
+   "beats": 0.5,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 21.0,
+   "beats": 1.5,
+   "midi": [
+    60,
+    63
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 21.0,
+   "beats": 0.5,
+   "midi": [
+    68
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 21.5,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 22.0,
+   "beats": 0.5,
+   "midi": [
+    68
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 22.5,
+   "beats": 1.5,
+   "midi": [
+    58,
+    61
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 22.5,
+   "beats": 0.5,
+   "midi": [
+    68
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 23.0,
+   "beats": 0.5,
+   "midi": [
+    66
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 23.5,
+   "beats": 0.5,
+   "midi": [
+    68
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24.0,
+   "beats": 1.5,
+   "midi": [
+    58,
+    61
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 24.0,
+   "beats": 1.5,
+   "midi": [
+    66
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.5,
+   "beats": 1.5,
+   "midi": [
+    57,
+    60
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 25.5,
+   "beats": 1.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27.0,
+   "beats": 1.5,
+   "midi": [
+    56,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 27.0,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 27.5,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.0,
+   "beats": 0.5,
+   "midi": [
+    66
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.5,
+   "beats": 1.5,
+   "midi": [
+    56,
+    58
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 28.5,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.0,
+   "beats": 0.5,
+   "midi": [
+    70
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.5,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 30.0,
+   "beats": 1.5,
+   "midi": [
+    54,
+    58
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 30.0,
+   "beats": 0.5,
+   "midi": [
+    63
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 30.5,
+   "beats": 0.5,
+   "midi": [
+    65
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 31.0,
+   "beats": 0.5,
+   "midi": [
+    63
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 31.5,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 31.5,
+   "beats": 0.5,
+   "midi": [
+    63
+   ],
+   "hand": "R",
+   "tie": true
+  },
+  {
+   "start": 32.0,
+   "beats": 0.5,
+   "midi": [
+    61
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 32.5,
+   "beats": 0.5,
+   "midi": [
+    63
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 33.0,
+   "beats": 1.5,
+   "midi": [
+    53,
+    56
+   ],
+   "hand": "L",
+   "tie": true
+  },
+  {
+   "start": 33.0,
+   "beats": 1.5,
+   "midi": [
+    61
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 34.5,
+   "beats": 1.5,
+   "midi": [
+    51,
+    54
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 34.5,
+   "beats": 1.5,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  }
+ ]
+}

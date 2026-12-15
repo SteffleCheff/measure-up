@@ -1,0 +1,10 @@
+// Signing settings for MeasureUp.
+//
+// To build on your own iPhone or iPad, copy Local.xcconfig.example to
+// Local.xcconfig (in this folder) and set your Apple team and your own bundle
+// id there. Local.xcconfig is ignored by git, so your settings stay on your Mac.
+
+MEASUREUP_BUNDLE_ID = com.stefflecheff.measureup
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

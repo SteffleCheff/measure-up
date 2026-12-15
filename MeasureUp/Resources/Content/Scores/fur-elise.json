@@ -1,0 +1,1330 @@
+{
+ "id": "fur-elise",
+ "title": "Für Elise",
+ "composer": "Ludwig van Beethoven",
+ "arranger": "MeasureUp",
+ "source": "Beethoven, Bagatelle in A minor WoO 59, A section (public domain). Notes checked against the Mutopia Project edition (Breitkopf & Härtel 1888). Played once without the repeats and with the second ending. In bars 14-15 the right hand also plays the notes the left hand has there in the original.",
+ "key": "Am",
+ "timeSignature": [
+  3,
+  8
+ ],
+ "tempo": 72,
+ "chords": [
+  {
+   "start": 1.5,
+   "name": "E"
+  },
+  {
+   "start": 3.0,
+   "name": "Am"
+  },
+  {
+   "start": 4.5,
+   "name": "E"
+  },
+  {
+   "start": 6.0,
+   "name": "Am"
+  },
+  {
+   "start": 7.5,
+   "name": "E"
+  },
+  {
+   "start": 9.0,
+   "name": "Am"
+  },
+  {
+   "start": 10.5,
+   "name": "E"
+  },
+  {
+   "start": 12.0,
+   "name": "Am"
+  },
+  {
+   "start": 13.5,
+   "name": "C"
+  },
+  {
+   "start": 15.0,
+   "name": "G"
+  },
+  {
+   "start": 16.5,
+   "name": "Am"
+  },
+  {
+   "start": 18.0,
+   "name": "E"
+  },
+  {
+   "start": 24.0,
+   "name": "Am"
+  },
+  {
+   "start": 25.5,
+   "name": "E"
+  },
+  {
+   "start": 27.0,
+   "name": "Am"
+  },
+  {
+   "start": 28.5,
+   "name": "E"
+  },
+  {
+   "start": 30.0,
+   "name": "Am"
+  },
+  {
+   "start": 31.5,
+   "name": "E"
+  },
+  {
+   "start": 33.0,
+   "name": "Am"
+  }
+ ],
+ "events": [
+  {
+   "start": 1.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 1.25,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 1.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 1.75,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 2.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 2.25,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 2
+  },
+  {
+   "start": 2.5,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 2.75,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 3.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L",
+   "finger": 5
+  },
+  {
+   "start": 3.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 3.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L",
+   "finger": 2
+  },
+  {
+   "start": 3.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L",
+   "finger": 1
+  },
+  {
+   "start": 3.75,
+   "beats": 0.25,
+   "midi": [
+    60
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 4.0,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 2
+  },
+  {
+   "start": 4.25,
+   "beats": 0.25,
+   "midi": [
+    69
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 4.5,
+   "beats": 0.25,
+   "midi": [
+    40
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 4.5,
+   "beats": 0.5,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 4.75,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 5.0,
+   "beats": 0.25,
+   "midi": [
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 5.25,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 5.5,
+   "beats": 0.25,
+   "midi": [
+    68
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 5.75,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 6.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 6.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 6.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 6.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 6.75,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 7.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 7.25,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 7.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 7.75,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.25,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.5,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 8.75,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 9.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 9.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 9.75,
+   "beats": 0.25,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.0,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.25,
+   "beats": 0.25,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 10.5,
+   "beats": 0.25,
+   "midi": [
+    40
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 10.5,
+   "beats": 0.5,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 10.75,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 11.0,
+   "beats": 0.25,
+   "midi": [
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 11.25,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 11.5,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 11.75,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 12.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 12.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 12.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 12.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 12.75,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 2
+  },
+  {
+   "start": 13.0,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 13.25,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 13.5,
+   "beats": 0.25,
+   "midi": [
+    48
+   ],
+   "hand": "L",
+   "finger": 5
+  },
+  {
+   "start": 13.5,
+   "beats": 0.75,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 13.75,
+   "beats": 0.25,
+   "midi": [
+    55
+   ],
+   "hand": "L",
+   "finger": 2
+  },
+  {
+   "start": 14.0,
+   "beats": 0.25,
+   "midi": [
+    60
+   ],
+   "hand": "L",
+   "finger": 1
+  },
+  {
+   "start": 14.25,
+   "beats": 0.25,
+   "midi": [
+    67
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 14.5,
+   "beats": 0.25,
+   "midi": [
+    77
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 14.75,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 15.0,
+   "beats": 0.25,
+   "midi": [
+    43
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 15.0,
+   "beats": 0.75,
+   "midi": [
+    74
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 15.25,
+   "beats": 0.25,
+   "midi": [
+    55
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 15.5,
+   "beats": 0.25,
+   "midi": [
+    59
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 15.75,
+   "beats": 0.25,
+   "midi": [
+    65
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 16.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 16.25,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 16.5,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 16.5,
+   "beats": 0.75,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 16.75,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 17.0,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 17.25,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 17.5,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 17.75,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 18.0,
+   "beats": 0.25,
+   "midi": [
+    40
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 18.0,
+   "beats": 0.5,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 18.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 18.5,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 18.75,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R",
+   "finger": 1
+  },
+  {
+   "start": 19.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 19.25,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 19.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 19.75,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.0,
+   "beats": 0.25,
+   "midi": [
+    88
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.25,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 20.75,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 21.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 21.25,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 21.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 21.75,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 22.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 22.25,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 22.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 22.75,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 23.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R",
+   "finger": 5
+  },
+  {
+   "start": 23.25,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R",
+   "finger": 2
+  },
+  {
+   "start": 23.5,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R",
+   "finger": 4
+  },
+  {
+   "start": 23.75,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R",
+   "finger": 3
+  },
+  {
+   "start": 24.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 24.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 24.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 24.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 24.75,
+   "beats": 0.25,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.0,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.25,
+   "beats": 0.25,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.5,
+   "beats": 0.25,
+   "midi": [
+    40
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 25.5,
+   "beats": 0.5,
+   "midi": [
+    71
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 25.75,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 26.0,
+   "beats": 0.25,
+   "midi": [
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 26.25,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.5,
+   "beats": 0.25,
+   "midi": [
+    68
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 26.75,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 27.0,
+   "beats": 0.5,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 27.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 27.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 27.75,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.25,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.5,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 28.75,
+   "beats": 0.25,
+   "midi": [
+    75
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.0,
+   "beats": 0.25,
+   "midi": [
+    76
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.25,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.5,
+   "beats": 0.25,
+   "midi": [
+    74
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 29.75,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 30.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 30.0,
+   "beats": 0.5,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 30.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 30.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 30.75,
+   "beats": 0.25,
+   "midi": [
+    60
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 31.0,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 31.25,
+   "beats": 0.25,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 31.5,
+   "beats": 0.25,
+   "midi": [
+    40
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 31.5,
+   "beats": 0.5,
+   "midi": [
+    71
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 31.75,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 32.0,
+   "beats": 0.25,
+   "midi": [
+    56
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 32.25,
+   "beats": 0.25,
+   "midi": [
+    64
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 32.5,
+   "beats": 0.25,
+   "midi": [
+    72
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 32.75,
+   "beats": 0.25,
+   "midi": [
+    71
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 33.0,
+   "beats": 0.25,
+   "midi": [
+    45
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 33.0,
+   "beats": 1.0,
+   "midi": [
+    69
+   ],
+   "hand": "R"
+  },
+  {
+   "start": 33.25,
+   "beats": 0.25,
+   "midi": [
+    52
+   ],
+   "hand": "L"
+  },
+  {
+   "start": 33.5,
+   "beats": 0.25,
+   "midi": [
+    57
+   ],
+   "hand": "L"
+  }
+ ]
+}

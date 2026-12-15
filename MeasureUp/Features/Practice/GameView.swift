@@ -1,0 +1,380 @@
+import SwiftUI
+
+struct GameView: View {
+    @State var session: GameSession
+    @Environment(\.dismiss) private var dismiss
+    @Environment(NoteInput.self) private var input
+    @Environment(PianoSound.self) private var sound
+    @Environment(ProgressStore.self) private var progress
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var result: GameResult?
+    @State private var flashingNotes: Set<Int> = []
+
+    /// iPhone in landscape: little height, so everything gets tighter and the keyboard shorter.
+    private var isShort: Bool { verticalSizeClass == .compact }
+
+    var body: some View {
+        VStack(spacing: isShort ? 8 : 16) {
+            header
+            if let result {
+                ResultView(result: result, isShort: isShort, onDone: { dismiss() })
+            } else {
+                if !isShort { points }
+                Spacer(minLength: 0)
+                QuestionView(session: session, isShort: isShort)
+                Spacer(minLength: 0)
+                feedback
+                if needsKeyboard {
+                    // A little room of keyBed around the keys, so they do not touch the screen edge.
+                    PianoKeyboardView(range: keyboardRange, targetNotes: session.hintNotes, wrongNotes: flashingNotes, showLabels: true)
+                        .frame(height: isShort ? 100 : sizeClass == .regular ? 260 : 170)
+                        .padding(8)
+                        .background(Color.keyBed, in: RoundedRectangle(cornerRadius: .cornerRadius))
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, isShort ? 8 : 16)
+        .stage()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("screen-game")
+        .onAppear {
+            session.sound = sound
+            session.start()
+        }
+        .onDisappear { session.stop() }
+        .onNoteOn { session.noteOn($0.note, velocity: $0.velocity, source: $0.source, pressed: $0.held, at: $0.time) }
+        .onRelease { session.release($0.kind, at: $0.time) }
+        .onChange(of: session.feedbackCount) {
+            if session.feedback == .wrong { Haptics.error() } else { Haptics.tap() }
+        }
+        .task(id: session.feedbackCount) {
+            flashingNotes = session.wrongNotes
+            try? await Task.sleep(for: .seconds(0.6))
+            flashingNotes = []
+        }
+        .onChange(of: session.isFinished) { _, finished in
+            if finished { finish() }
+        }
+    }
+
+    private var needsKeyboard: Bool {
+        if case .ear(let ear) = session.question { return !ear.melody.isEmpty }
+        return true
+    }
+
+    private var keyboardRange: ClosedRange<Int> {
+        if session.game == .noteReading, case .staff(let staff) = session.question {
+            return Staff.keyboardRange(mode: session.level, clef: staff.clef)
+        }
+        return sizeClass == .regular || isShort ? 48...84 : 53...76
+    }
+
+    /// The top bar is only for a running round. The result screen has its own Done button.
+    @ViewBuilder
+    private var header: some View {
+        if result == nil {
+            HStack(spacing: 16) {
+                Button {
+                    session.stop()
+                    if session.score.correct > 0 { finish() } else { dismiss() }
+                } label: {
+                    Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
+                        .background(Circle().fill(Color.surface))
+                        .overlay(Circle().strokeBorder(Color.divider))
+                }
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("closeGame")
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(session.progressText).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Color.textSecondary)
+                        Spacer(minLength: 8)
+                        if session.score.combo >= 2 {
+                            Text("\(session.score.combo) in a row")
+                                .font(.caption.weight(.semibold)).monospacedDigit()
+                                .foregroundStyle(Color.accent)
+                                .accessibilityIdentifier("combo")
+                        }
+                    }
+                    // A timed round shows the time left, so the bar empties; a round of questions fills it.
+                    ProgressBar(value: session.game.roundSeconds == nil ? session.roundProgress : 1 - session.roundProgress)
+                }
+                if isShort { points.frame(minWidth: 44, alignment: .trailing) }
+            }
+        }
+    }
+
+    /// The points, big above the question, so the learner sees them grow while they play.
+    private var points: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("\(session.score.points)").font(.system(isShort ? .title2 : .largeTitle, design: .serif).weight(.semibold).monospacedDigit())
+                .foregroundStyle(Color.textPrimary)
+                .contentTransition(.numericText())
+                .animation(.easeOut(duration: 0.2), value: session.score.points)
+                .accessibilityIdentifier("score")
+            if session.score.multiplier > 1 {
+                Text("x\(session.score.multiplier)").font(.headline).foregroundStyle(Color.accent)
+            }
+        }
+    }
+
+    private var feedback: some View {
+        Text(session.message)
+            .font(.title3)
+            .foregroundStyle(session.feedback == .wrong ? Color.wrongNote : .onTime)
+            .multilineTextAlignment(.center)
+            .frame(minHeight: 30)
+            .accessibilityIdentifier("feedback")
+    }
+
+    private func finish() {
+        guard result == nil else { return }
+        let key = session.game.usesKey ? session.key.name : nil
+        let best = progress.bestGameScore(game: session.game, level: session.level, key: key)
+        let isRecord = session.score.points > best
+        result = GameResult(score: session.score, best: max(best, session.score.points), isRecord: isRecord)
+        progress.recordGameScore(session.score, game: session.game, level: session.level, key: key)
+        // Only a round played to its end counts as done on home.
+        if session.isFinished {
+            progress.logPlay(TodayItem.warmUp(session.game, level: session.level).key, result: session.score.accuracy)
+        }
+        progress.recordSkillPasses(PathProgress.skillsPassed(byRound: session.score, game: session.game, level: session.level))
+        progress.recordPracticeDay()
+    }
+}
+
+struct GameResult {
+    let score: GameScore
+    let best: Int
+    let isRecord: Bool
+}
+
+/// A brass bar for the round. The round clock moves it once a second, so it eases between steps.
+private struct ProgressBar: View {
+    let value: Double
+
+    var body: some View {
+        Capsule().fill(Color.divider)
+            .frame(height: 10)
+            .overlay(alignment: .leading) {
+                GeometryReader { geometry in
+                    Capsule().fill(Color.accent)
+                        .frame(width: geometry.size.width * min(max(value, 0), 1))
+                }
+            }
+            .animation(.linear(duration: 1), value: value)
+            .accessibilityHidden(true)
+    }
+}
+
+struct QuestionView: View {
+    let session: GameSession
+    var isShort = false
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .largeTitle) private var bigSize: CGFloat = 88
+
+    var body: some View {
+        switch session.question {
+        case .chord(let chord, let prompt):
+            VStack(spacing: 8) {
+                Eyebrow(text: session.game == .chordFamilies ? "Play in \(session.key.name)" : "Play")
+                bigText(prompt)
+                    .accessibilityIdentifier("prompt")
+                if session.game == .chordFamilies {
+                    Text(session.key.numerals.joined(separator: "  ")).font(.callout.monospaced()).foregroundStyle(Color.textSecondary)
+                }
+                Text("Any inversion. Tap the notes one by one, or hold them.")
+                    .font(.footnote).foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .opacity(chord.quality == .major && session.questionNumber < 2 ? 1 : 0)
+            }
+        case .staff(let staff):
+            VStack(spacing: isShort ? 8 : 16) {
+                Eyebrow(text: staff.clef == .treble ? "Treble clef" : "Bass clef")
+                StaffView(question: staff)
+                    .frame(maxWidth: 420, minHeight: isShort ? 110 : 180, maxHeight: isShort ? 140 : 260)
+            }
+        case .ear(let ear):
+            VStack(spacing: isShort ? 12 : 24) {
+                Text(ear.prompt).font(.system(.title2, design: .serif).weight(.semibold)).multilineTextAlignment(.center)
+                Button { session.playQuestion() } label: {
+                    Label("Play again", systemImage: "speaker.wave.2.fill")
+                }
+                .buttonStyle(.secondary)
+                .accessibilityIdentifier("replay")
+                // Four answers in a row only fit the width of a phone in landscape.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: verticalSizeClass == .compact ? 4 : 2), spacing: 12) {
+                    ForEach(ear.choices, id: \.self) { choice in
+                        let isWrong = session.wrongChoices.contains(choice)
+                        Button { session.choose(choice) } label: {
+                            Text(choice).font(.cardTitle)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: isShort ? 48 : 64)
+                                .padding(.horizontal, 8)
+                                .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+                                .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(isWrong ? Color.wrongNote : .divider))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(isWrong ? Color.wrongNote : .textPrimary)
+                        .opacity(isWrong ? 0.5 : 1)
+                        .disabled(isWrong)
+                        .accessibilityIdentifier("choice-\(choice)")
+                    }
+                }
+                .frame(maxWidth: isShort ? 760 : 520)
+            }
+        case .progression:
+            VStack(spacing: isShort ? 8 : 12) {
+                if session.countIn > 0 {
+                    Eyebrow(text: "Get ready…")
+                    bigText("\(session.countIn)")
+                } else {
+                    Eyebrow(text: "Now")
+                    // Name and numeral side by side when the screen is short.
+                    let numeral = session.currentChord.flatMap { session.key.numeral(for: $0) } ?? ""
+                    if isShort {
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            bigText(session.currentChord?.name ?? "")
+                            Text(numeral).font(.cardTitle).foregroundStyle(Color.accent)
+                        }
+                    } else {
+                        bigText(session.currentChord?.name ?? "")
+                        Text(numeral).font(.cardTitle).foregroundStyle(Color.accent)
+                    }
+                }
+                HStack(spacing: 12) {
+                    ForEach(0..<Progression.beatsPerBar, id: \.self) { beat in
+                        let isCurrent = beat == session.beat && session.countIn == 0
+                        Circle().fill(isCurrent ? Color.accent : .divider)
+                            .frame(width: 16, height: 16)
+                    }
+                }
+                .padding(.vertical, isShort ? 0 : 8)
+                if let next = session.nextChord {
+                    Text("Next: \(next.name)").font(.headline).foregroundStyle(Color.textSecondary)
+                }
+            }
+        case .rhythm(let rhythm):
+            RhythmQuestionView(session: session, rhythm: rhythm, isShort: isShort)
+        case .touch(let touch):
+            VStack(spacing: 8) {
+                Eyebrow(text: "Play")
+                bigText(touch.prompt)
+                    .italic(touch.prompt.count <= 6)
+                    .accessibilityIdentifier("prompt")
+                Text(touch.detail).font(.callout).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func bigText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: isShort ? bigSize * 0.6 : bigSize, weight: .medium, design: .serif))
+            .foregroundStyle(Color.textPrimary)
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+    }
+}
+
+private struct RhythmQuestionView: View {
+    let session: GameSession
+    let rhythm: Score
+    var isShort = false
+
+    private var prompt: String {
+        guard let follower = session.rhythmFollower, !follower.isFinished else { return session.rhythmPlayer.isPlaying ? "Listen" : "Read the rhythm" }
+        return session.countIn > 0 ? "Get ready… \(session.countIn)" : "Tap now"
+    }
+
+    var body: some View {
+        // The staff gets the width of its bars and the header, and the height of a treble staff, in staff spaces.
+        let spaces = 10.5 + ScoreLayout(score: rhythm).weights.reduce(0, +)
+        VStack(spacing: isShort ? 8 : 16) {
+            Eyebrow(text: prompt)
+                .accessibilityIdentifier("rhythmPrompt")
+            GeometryReader { geometry in
+                GrandStaffView(score: rhythm, hands: .right, cursor: session.rhythmPlayer.current?.start, marks: session.rhythmMarks,
+                               showsFingers: false, showsBass: false, spacing: geometry.size.width / spaces)
+            }
+            .aspectRatio(spaces / 10.5, contentMode: .fit)
+            .frame(maxWidth: 12 * spaces)
+            .padding(12)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+            HStack(spacing: 16) {
+                legend("On time", .onTime)
+                legend("Early or late", .offBeat)
+                legend("Missed", .missedNote)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.textSecondary)
+            HStack(spacing: 12) {
+                Button { session.listenToRhythm() } label: {
+                    Label("Listen", systemImage: "speaker.wave.2.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.secondary)
+                .accessibilityIdentifier("listenRhythm")
+                Button { session.playRhythm() } label: {
+                    Label(session.canStartRhythm && session.rhythmFollower != nil ? "Try again" : "Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("playRhythm")
+            }
+            .disabled(!session.canStartRhythm)
+            .frame(maxWidth: 420)
+        }
+    }
+
+    private func legend(_ title: String, _ color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 9, height: 9)
+            Text(title)
+        }
+    }
+}
+
+private struct ResultView: View {
+    let result: GameResult
+    var isShort = false
+    let onDone: () -> Void
+
+    var body: some View {
+        VStack(spacing: isShort ? 12 : 24) {
+            Spacer(minLength: 0)
+            VStack(spacing: 8) {
+                if result.isRecord {
+                    Label("New best score", systemImage: "star.fill")
+                        .font(.headline).foregroundStyle(Color.accent)
+                } else {
+                    Text("Round done, your best is \(result.best)").font(.headline).foregroundStyle(Color.textSecondary)
+                }
+                Text("\(result.score.points)")
+                    .font(.system(size: isShort ? 56 : 88, weight: .semibold, design: .serif).monospacedDigit())
+                    .foregroundStyle(Color.textPrimary)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("finalScore")
+                Text("\(result.score.correct) right, \(result.score.accuracy.formatted(.percent.precision(.fractionLength(0)))) first time, best combo \(result.score.bestCombo)")
+                    .font(.system(.title3, design: .serif))
+                    .foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: 520)
+            Spacer(minLength: 0)
+            Button { onDone() } label: {
+                Text("Done").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.primary)
+            .frame(maxWidth: 520)
+            .accessibilityIdentifier("doneGame")
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("gameResult")
+    }
+}

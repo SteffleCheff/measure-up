@@ -1,0 +1,53 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # macOS minutes are free for public repositories only, so a private copy
+    # runs these checks only when started by hand.
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Content
+        run: python3 -I tools/check-content.py MeasureUp/Resources/Content
+
+      - name: Pick a simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
+             | select(.name | startswith("iPhone"))] | last | .udid')
+          test -n "$udid" && test "$udid" != null
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$udid"
+
+      - name: Unit tests
+        run: |
+          xcodebuild test -project MeasureUp.xcodeproj -scheme MeasureUp \
+            -destination "id=$SIMULATOR" -derivedDataPath build/ci \
+            -only-testing:MeasureUpTests -quiet
+
+      - name: UI tests
+        run: |
+          xcodebuild test -project MeasureUp.xcodeproj -scheme MeasureUp \
+            -destination "id=$SIMULATOR" -derivedDataPath build/ci \
+            -only-testing:MeasureUpUITests -resultBundlePath build/ui-tests.xcresult -quiet
+
+      - name: Keep the UI test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-tests
+          path: build/ui-tests.xcresult
+          if-no-files-found: ignore
