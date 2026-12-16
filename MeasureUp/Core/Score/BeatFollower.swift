@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Plays a passage at a steady tempo and checks that each moment comes on its beat.
+/// Plays a passage at its tempo and checks that each moment comes on its beat.
 /// Beats are counted from the start of the passage: 0 is its first beat, the count-in bar is negative.
 @Observable
 final class BeatFollower {
@@ -20,7 +20,10 @@ final class BeatFollower {
     static let chordSpread: TimeInterval = 0.15
 
     let moments: [ScoreMoment]
-    let secondsPerBeat: TimeInterval
+    /// In beats of the score, see `firstBeat`.
+    let tempo: TempoMap
+    /// At the first beat, the tempo of the count-in.
+    var secondsPerBeat: TimeInterval { tempo.secondsPerBeat(at: firstBeat) }
     /// The length of each bar of the passage, in beats.
     let barLengths: [Double]
     /// The count-in bar is as long as the first bar.
@@ -37,9 +40,13 @@ final class BeatFollower {
     /// Notes played for each moment, with the time they went down.
     @ObservationIgnored private var hits: [[Int: Date]]
 
-    init(moments: [ScoreMoment], secondsPerBeat: TimeInterval, barLengths: [Double], firstBeat: Double) {
+    convenience init(moments: [ScoreMoment], secondsPerBeat: TimeInterval, barLengths: [Double], firstBeat: Double) {
+        self.init(moments: moments, tempo: TempoMap(secondsPerBeat: secondsPerBeat), barLengths: barLengths, firstBeat: firstBeat)
+    }
+
+    init(moments: [ScoreMoment], tempo: TempoMap, barLengths: [Double], firstBeat: Double) {
         self.moments = moments
-        self.secondsPerBeat = secondsPerBeat
+        self.tempo = tempo
         self.barLengths = barLengths
         self.firstBeat = firstBeat
         marks = Array(repeating: nil, count: moments.count)
@@ -57,12 +64,18 @@ final class BeatFollower {
         isFinished = false
     }
 
+    /// The count-in goes at the tempo of the first beat.
+    private var countInSeconds: TimeInterval { beatsPerBar * secondsPerBeat }
+
     func beat(at time: Date) -> Double? {
-        startDate.map { time.timeIntervalSince($0) / secondsPerBeat - beatsPerBar }
+        startDate.map { start in
+            let seconds = time.timeIntervalSince(start) - countInSeconds
+            return seconds < 0 ? seconds / secondsPerBeat : tempo.beat(after: seconds, from: firstBeat) - firstBeat
+        }
     }
 
     func date(ofBeat beat: Double) -> Date? {
-        startDate?.addingTimeInterval((beat + beatsPerBar) * secondsPerBeat)
+        startDate?.addingTimeInterval(countInSeconds + (beat < 0 ? beat * secondsPerBeat : tempo.seconds(from: firstBeat, to: firstBeat + beat)))
     }
 
     func dueDate(of index: Int) -> Date? { date(ofBeat: moments[index].start - firstBeat) }
@@ -124,7 +137,8 @@ final class BeatFollower {
         guard !isFinished, let index = moments.indices.last(where: { hits[$0][note] != nil }),
               marks[index] != nil, marks[index] != .missed,
               let beats = moments[index].events.map(\.beats).max(), beats >= 2,
-              let due = dueDate(of: index), time < due.addingTimeInterval((beats - 0.5) * secondsPerBeat) else { return }
+              let due = dueDate(of: index),
+              time < due.addingTimeInterval(tempo.seconds(from: moments[index].start, to: moments[index].start + beats - 0.5)) else { return }
         marks[index] = .missed
     }
 

@@ -9,10 +9,14 @@ final class ScorePlayer {
         /// When `firstBeat` is heard.
         let start: Date
         let firstBeat: Double
-        let secondsPerBeat: Double
+        let tempo: TempoMap
 
-        /// Before `start` the beat is below `firstBeat`, so notes keep falling towards the keys during a count-in.
-        func beat(at date: Date) -> Double { firstBeat + date.timeIntervalSince(start) / secondsPerBeat }
+        /// Before `start` the beat is below `firstBeat`, so notes keep falling towards the keys during a count-in, at
+        /// the tempo of the first beat.
+        func beat(at date: Date) -> Double {
+            let seconds = date.timeIntervalSince(start)
+            return seconds < 0 ? firstBeat + seconds / tempo.secondsPerBeat(at: firstBeat) : tempo.beat(after: seconds, from: firstBeat)
+        }
     }
 
     /// Notes are handed to the audio engine this far ahead, so a busy screen cannot make them late.
@@ -46,23 +50,23 @@ final class ScorePlayer {
         let firstBeat = beats?.lowerBound ?? score.startBeat(ofBar: bars.lowerBound)
         let endBeat = beats?.upperBound ?? score.startBeat(ofBar: bars.upperBound + 1)
         moments = ScoreMoment.moments(in: score, bars: bars, hands: hands).filter { (firstBeat..<endBeat).contains($0.start) }
-        let secondsPerBeat = 60 / (Double(score.tempo) * tempo)
+        let tempoMap = score.tempoMap(share: tempo)
         // A caller's delay already leaves the engine time to start, and keeps the notes in step with clicks set at the same delay.
         let wait = max(delay, Self.lead)
         let startDate = Date.now + wait
         let begin = ContinuousClock.now + .seconds(wait)
         let moments = self.moments
         self.sound = sound
-        timing = Timing(start: startDate, firstBeat: firstBeat, secondsPerBeat: secondsPerBeat)
+        timing = Timing(start: startDate, firstBeat: firstBeat, tempo: tempoMap)
         isPlaying = true
 
         // Sound: every note on an exact audio frame from one anchor, a little ahead of time.
         let anchor = sound.frame(heardAt: startDate)
         let group = group
-        let durations = moments.map { $0.events.map { score.soundingBeats(of: $0) * secondsPerBeat * 0.95 } }
+        let durations = moments.map { $0.events.map { tempoMap.seconds(from: $0.start, to: $0.start + score.soundingBeats(of: $0)) * 0.95 } }
         scheduling = Task {
             for (index, moment) in moments.enumerated() {
-                let offset = (moment.start - firstBeat) * secondsPerBeat
+                let offset = tempoMap.seconds(from: firstBeat, to: moment.start)
                 try? await Task.sleep(until: begin + .seconds(offset - Self.lookahead))
                 guard !Task.isCancelled else { return }
                 for (event, duration) in zip(moment.events, durations[index]) {
@@ -74,11 +78,11 @@ final class ScorePlayer {
         // Cursor: moves when each moment is heard.
         playback = Task {
             for index in moments.indices {
-                try? await Task.sleep(until: begin + .seconds((moments[index].start - firstBeat) * secondsPerBeat))
+                try? await Task.sleep(until: begin + .seconds(tempoMap.seconds(from: firstBeat, to: moments[index].start)))
                 guard !Task.isCancelled else { return }
                 currentIndex = index
             }
-            try? await Task.sleep(until: begin + .seconds((endBeat - firstBeat) * secondsPerBeat))
+            try? await Task.sleep(until: begin + .seconds(tempoMap.seconds(from: firstBeat, to: endBeat)))
             guard !Task.isCancelled else { return }
             currentIndex = nil
             playback = nil
