@@ -342,7 +342,8 @@ private nonisolated struct Font {
         return unicode.merging(differences) { _, difference in difference }
     }
 
-    /// Reads the bfchar and bfrange sections of a ToUnicode CMap. A range that maps to an array is skipped.
+    /// Reads the bfchar and bfrange sections of a ToUnicode CMap. A range maps to a first value that counts up, or to an
+    /// array with the text of each code, as Qt writes it (Sibelius on Windows exports PDFs through Qt).
     static func cmap(_ stream: CGPDFStreamRef) -> [Int: String] {
         var format = CGPDFDataFormat.raw
         guard let data = CGPDFStreamCopyData(stream, &format) as Data?, let text = String(data: data, encoding: .isoLatin1) else { return [:] }
@@ -352,19 +353,43 @@ private nonisolated struct Font {
             }
             return String(decoding: units, as: UTF16.self)
         }
-        var unicode: [Int: String] = [:]
-        for block in text.split(separator: "beginbfchar").dropFirst() {
-            for match in block.prefix(upTo: block.range(of: "endbf")?.lowerBound ?? block.endIndex).matches(of: /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/) {
-                if let code = Int(match.1, radix: 16) { unicode[code] = string(match.2) }
+        /// The hex strings and array brackets of a section, in order.
+        func tokens(after keyword: String) -> [[Substring]] {
+            text.split(separator: keyword).dropFirst().map { block in
+                block.prefix(upTo: block.range(of: "endbf")?.lowerBound ?? block.endIndex).matches(of: /<[0-9a-fA-F]*>|\[|\]/).map(\.output)
             }
         }
-        for block in text.split(separator: "beginbfrange").dropFirst() {
-            for match in block.prefix(upTo: block.range(of: "endbf")?.lowerBound ?? block.endIndex).matches(of: /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/) {
-                guard let low = Int(match.1, radix: 16), let high = Int(match.2, radix: 16), low <= high,
-                      let last = string(match.3).unicodeScalars.last else { continue }
-                let prefix = String(string(match.3).unicodeScalars.dropLast())
-                for code in low...high {
-                    unicode[code] = prefix + (Unicode.Scalar(last.value + UInt32(code - low)).map(String.init) ?? "")
+        func hex(_ token: Substring) -> Substring? { token.first == "<" ? token.dropFirst().dropLast() : nil }
+        var unicode: [Int: String] = [:]
+        for block in tokens(after: "beginbfchar") {
+            for pair in stride(from: 0, to: block.count - 1, by: 2) {
+                if let code = hex(block[pair]).flatMap({ Int($0, radix: 16) }), let value = hex(block[pair + 1]) { unicode[code] = string(value) }
+            }
+        }
+        for block in tokens(after: "beginbfrange") {
+            var index = 0
+            while index + 2 < block.count {
+                guard let low = hex(block[index]).flatMap({ Int($0, radix: 16) }), let high = hex(block[index + 1]).flatMap({ Int($0, radix: 16) }) else {
+                    index += 1
+                    continue
+                }
+                index += 2
+                if block[index] == "[" {
+                    index += 1
+                    var code = low
+                    while index < block.count, let value = hex(block[index]) {
+                        if code <= high { unicode[code] = string(value) }
+                        code += 1
+                        index += 1
+                    }
+                    index += 1
+                } else if let value = hex(block[index]) {
+                    index += 1
+                    guard low <= high, let last = string(value).unicodeScalars.last else { continue }
+                    let prefix = String(string(value).unicodeScalars.dropLast())
+                    for code in low...high {
+                        unicode[code] = prefix + (Unicode.Scalar(last.value + UInt32(code - low)).map(String.init) ?? "")
+                    }
                 }
             }
         }
