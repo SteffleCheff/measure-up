@@ -59,7 +59,7 @@ nonisolated struct TempoMap: Equatable, Sendable {
     }
 }
 
-extension Score {
+nonisolated extension Score {
     /// The printed tempo at `beat`, in quarter notes per minute.
     func tempo(atBeat beat: Double) -> Int { changes?.last { $0.tempo != nil && $0.start <= beat }?.tempo ?? tempo }
 
