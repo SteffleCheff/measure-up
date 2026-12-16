@@ -122,12 +122,19 @@ nonisolated private final class TapState: @unchecked Sendable {
     func convert(_ buffer: AVAudioPCMBuffer) -> [Float] {
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * NoteRecognizer.sampleRate / buffer.format.sampleRate) + 32
         let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity)!
-        var isGiven = false
+        // The converter asks for input until it gets none; it gets this one buffer once.
+        let given = GivenFlag()
         converter.convert(to: output, error: nil) { _, status in
-            status.pointee = isGiven ? .noDataNow : .haveData
-            defer { isGiven = true }
-            return isGiven ? nil : buffer
+            status.pointee = given.isGiven ? .noDataNow : .haveData
+            defer { given.isGiven = true }
+            return given.isGiven ? nil : buffer
         }
         return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
     }
+}
+
+/// A flag the converter's input block can set. The block runs synchronously inside `convert`,
+/// so no lock is needed; the class only tells Swift 6 the capture is safe.
+nonisolated private final class GivenFlag: @unchecked Sendable {
+    var isGiven = false
 }
