@@ -34,11 +34,11 @@ It must report no errors. Fix warnings unless there is a reason.
 - `key`: `C`, `G`, `F`, `Bb`, `Am`, `F#m`, ... The app draws the key signature
   and spells black keys with sharps or flats to match.
 - `timeSignature`: `[4,4]`, `[3,4]`, `[2,4]`, `[3,8]`, `[6,8]` or `[12,8]`.
-- `changes`: optional, for a song whose key or time signature changes, in order:
-  `[{"start": 32, "key": "G"}, {"start": 64, "timeSignature": [2, 4]}]`.
-  Each starts on a bar line and holds until the next one. `key` and
-  `timeSignature` above are the ones at the start. The app starts a new line
-  of music at each change.
+- `changes`: optional, for a song whose key, time signature or tempo changes, in order:
+  `[{"start": 32, "key": "G"}, {"start": 64, "timeSignature": [2, 4]}, {"start": 96, "tempo": 120}]`.
+  Each starts on a bar line and holds until the next one. `key`,
+  `timeSignature` and `tempo` above are the ones at the start. The app starts
+  a new line of music at each new key or time signature.
 - `tempo`: quarter notes per minute.
 - `start`, `beats`: in quarter-note beats from the start (0.5 = eighth).
   Bar = floor(start / beatsPerBar) + 1, where beatsPerBar is in quarter

@@ -43,6 +43,7 @@ nonisolated enum SheetMusicPDF {
     /// line of music always starts one. The songs get the ids `<id>-1`, `<id>-2` and so on.
     static func songs(from pages: [PDFPageContent], id: String, source: String) throws -> [Result<Score, UnreadSong>] {
         typealias System = (staves: [Staff], page: PDFPageContent, words: [Word], heading: [Word], title: String?, titleSize: CGFloat?, isFirstOnPage: Bool)
+        typealias SongSystem = (staves: [Staff], page: PDFPageContent, words: [Word], tempos: [(x: CGFloat, tempo: Int)])
         // The pages do not depend on each other, so they are read at the same time on all cores.
         let pageSystems = Mutex([[System]](repeating: [], count: pages.count))
         DispatchQueue.concurrentPerform(iterations: pages.count) { index in
@@ -63,7 +64,7 @@ nonisolated enum SheetMusicPDF {
             }
             pageSystems.withLock { $0[index] = systems }
         }
-        var found: [(title: String?, heading: [Word], systems: [(staves: [Staff], page: PDFPageContent, words: [Word])])] = []
+        var found: [(title: String?, heading: [Word], systems: [SongSystem])] = []
         var smallestTitle: CGFloat?
         for system in pageSystems.withLock({ $0.flatMap { $0 } }) {
             // Song titles are about as big as each other. A smaller label like "Refrain" above a time change is no title.
@@ -77,7 +78,7 @@ nonisolated enum SheetMusicPDF {
                 found.append((system.title, system.heading, []))
                 if hasTitle { smallestTitle = min(smallestTitle ?? .infinity, system.titleSize!) }
             }
-            found[found.count - 1].systems.append((system.staves, system.page, system.words))
+            found[found.count - 1].systems.append((system.staves, system.page, system.words, tempoMarks(in: system.heading, aboveY: system.staves[0].top)))
         }
         guard !found.isEmpty else { throw noMusic }
         // The songs of a book do not depend on each other, so they are read at the same time on all cores.
@@ -101,7 +102,8 @@ nonisolated enum SheetMusicPDF {
     }
 
     /// One song from its systems and the text above its first system.
-    static func score(of songSystems: [(staves: [Staff], page: PDFPageContent, words: [Word])], title: String, heading: [Word], id: String, source: String) throws -> Score {
+    static func score(of songSystems: [(staves: [Staff], page: PDFPageContent, words: [Word], tempos: [(x: CGFloat, tempo: Int)])], title: String,
+                      heading: [Word], id: String, source: String) throws -> Score {
         var clefs: [Int] = []
         let systems = try songSystems.map { try SystemMusic(staves: $0.staves, page: $0.page, words: $0.words, clefs: &clefs) }
         guard let first = systems.first else { throw noMusic }
@@ -113,21 +115,30 @@ nonisolated enum SheetMusicPDF {
 
         var notes: [TimedNote] = [], chords: [ScoreChord] = [], changes: [ScoreChange] = []
         var time = timeSignature, barLength = Score.beats(in: time), fifths = first.fifths
+        let printedTempo = tempo(in: heading, aboveY: first.top)
+        var currentTempo = printedTempo ?? 90
         // Where the time signature in use starts, as a beat and a bar number.
         var meter = (start: 0.0, bar: 1)
         // Where the next bar as printed starts. A bar can be printed in two parts, before and after a line break.
         var position = 0.0
         var shortBar: (number: Int, length: Double, endsLine: Bool)?
-        for system in systems {
+        for (system, songSystem) in zip(systems, songSystems) {
             var columns: [(x: CGFloat, time: Double)] = []
+            // A tempo mark stands above the first note of its bar.
+            var barTempos: [Int: Int] = [:]
+            for mark in songSystem.tempos {
+                barTempos[system.bars.lastIndex { ($0.map(\.x).min() ?? .infinity) <= mark.x + system.gap * 2 } ?? 0] = mark.tempo
+            }
             for (index, bar) in system.bars.enumerated() {
                 var number = meter.bar + Int(((position - meter.start) / barLength).rounded(.down))
                 let change = index == 0 ? (fifths: system.fifths, timeSignature: system.timeSignature) : system.changes[index]
                 let newTime = change?.timeSignature.flatMap { $0 == time ? nil : $0 }, newFifths = change?.fifths.flatMap { $0 == fifths ? nil : $0 }
-                if newTime != nil || newFifths != nil {
+                let newTempo = barTempos[index].flatMap { $0 == currentTempo ? nil : $0 }
+                if newTime != nil || newFifths != nil || newTempo != nil {
                     if let newTime { (time, barLength, meter) = (newTime, Score.beats(in: newTime), (position, number)) }
                     fifths = newFifths ?? fifths
-                    changes.append(ScoreChange(start: position, key: newFifths.map { majorKeys[$0 + 7] }, timeSignature: newTime))
+                    currentTempo = newTempo ?? currentTempo
+                    changes.append(ScoreChange(start: position, key: newFifths.map { majorKeys[$0 + 7] }, timeSignature: newTime, tempo: newTempo))
                     number = meter.bar + Int(((position - meter.start) / barLength).rounded(.down))
                 }
                 // Where voices crowd together, the notes of one beat can stand further apart than usual, and those of
@@ -177,7 +188,6 @@ nonisolated enum SheetMusicPDF {
         }
         tie(&notes)
 
-        let printedTempo = tempo(in: heading, aboveY: first.top)
         let bars = Score(id: id, title: title, composer: "", arranger: nil, source: source, key: majorKeys[first.fifths + 7], timeSignature: timeSignature,
                          tempo: printedTempo ?? 90, chords: chords.isEmpty || systems.contains(where: { $0.chords == nil }) ? nil : chords,
                          changes: changes.isEmpty ? nil : changes, events: [])
@@ -362,12 +372,22 @@ nonisolated enum SheetMusicPDF {
 
     /// A metronome mark like "♩ = 70" above the first staff.
     static func tempo(in words: [Word], aboveY top: CGFloat) -> Int? {
+        tempoMarks(in: words, aboveY: top).first?.tempo
+    }
+
+    /// The metronome marks like "♩ = 120" in the text above `top`, with the x where each starts.
+    /// shortcut: the note before "=" is taken as a quarter; a dotted quarter mark in 6/8 comes out too slow, upgrade when a song does that.
+    static func tempoMarks(in words: [Word], aboveY top: CGFloat) -> [(x: CGFloat, tempo: Int)] {
         let lines = Dictionary(grouping: words.filter { $0.y > top }) { ($0.y / 2).rounded() }
-        for line in lines.values {
-            let text = line.sorted { $0.x < $1.x }.map(\.text).joined(separator: " ")
-            if let match = text.firstMatch(of: /=\s*(\d{2,3})/), let tempo = Int(match.1) { return tempo }
+        return lines.sorted { $0.key < $1.key }.flatMap { line in
+            // "= 120", "=120" or "♩=120", with the x of the word that holds the "=".
+            let words = line.value.sorted { $0.x < $1.x }
+            return words.indices.compactMap { index -> (x: CGFloat, tempo: Int)? in
+                guard let equals = words[index].text.firstIndex(of: "=") else { return nil }
+                let text = ([String(words[index].text[equals...])] + words[(index + 1)...].prefix(1).map(\.text)).joined(separator: " ")
+                return text.firstMatch(of: /^=\s*(\d{2,3})/).flatMap { Int($0.1) }.map { (words[index].x, $0) }
+            }
         }
-        return nil
     }
 }
 
@@ -591,7 +611,11 @@ nonisolated struct PageMusic {
     static func words(in content: PDFPageContent) -> [Word] {
         // A sign like a flat can sit a little higher and be bigger than the letters around it, so first find the lines.
         var lines: [[PDFPageContent.Glyph]] = []
-        for glyph in content.glyphs.filter({ Symbol($0) == nil && !$0.font.hasPrefix("Opus") }).sorted(by: { $0.origin.y > $1.origin.y }) {
+        // OpusTextStd writes tempo marks like "♩ = 120": its letters are note symbols, its digits and signs text.
+        let isText = { (glyph: PDFPageContent.Glyph) in
+            !glyph.font.hasPrefix("Opus") || glyph.font.contains("Text") && !glyph.text.contains(where: \.isLetter)
+        }
+        for glyph in content.glyphs.filter({ Symbol($0) == nil && isText($0) }).sorted(by: { $0.origin.y > $1.origin.y }) {
             if let first = lines.last?.first, first.origin.y - glyph.origin.y < first.size / 2 {
                 lines[lines.count - 1].append(glyph)
             } else {

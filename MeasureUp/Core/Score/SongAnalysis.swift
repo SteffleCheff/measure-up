@@ -61,7 +61,7 @@ nonisolated struct SongAnalysis: Equatable, Sendable {
             return offBeat > 0 && offBeat + score.soundingBeats(of: note) > beat
         }
         isSyncopated = !notes.isEmpty && Double(syncopated.count) / Double(notes.count) >= PathTuning.syncopatedShare
-        let seconds = Double(score.startBeat(ofBar: score.barCount + 1)) * 60 / Double(score.tempo)
+        let seconds = score.tempoMap().seconds(from: 0, to: score.startBeat(ofBar: score.barCount + 1))
         notesPerSecond = Double(Set(notes.map(\.start)).count) / max(seconds, 1)
         let range = { (hand: [ScoreEvent]) in (hand.flatMap(\.midi).max() ?? 0) - (hand.flatMap(\.midi).min() ?? 0) }
         rightRange = range(right)

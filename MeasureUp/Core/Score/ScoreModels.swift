@@ -11,11 +11,11 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     let key: String
     /// [beats per bar, beat unit], e.g. [4, 4] or [3, 4]. The time signature at the start, see `timeSignature(ofBar:)`.
     let timeSignature: [Int]
-    /// Quarter notes per minute.
+    /// Quarter notes per minute at the start, see `tempo(atBeat:)`.
     let tempo: Int
     /// Chord names shown above the staff, each from its `start` until the next one.
     var chords: [ScoreChord]? = nil
-    /// Where the key or time signature changes, in order.
+    /// Where the key, time signature or tempo changes, in order.
     var changes: [ScoreChange]? = nil
     let events: [ScoreEvent]
     /// Only set on songs the learner imported.
@@ -65,8 +65,8 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     /// C major when the name is unknown.
     func keySignature(ofBar bar: Int) -> Key { Key(name: key(ofBar: bar)) ?? Key(tonic: 0, mode: .major) }
 
-    /// The bars that start with a new key or time signature.
-    var changeBars: Set<Int> { Set((changes ?? []).map { bar(atBeat: $0.start) }) }
+    /// The bars that start with a new key or time signature. A new tempo alone starts no new line.
+    var changeBars: Set<Int> { Set((changes ?? []).filter { $0.key != nil || $0.timeSignature != nil }.map { bar(atBeat: $0.start) }) }
 
     func events(inBars bars: ClosedRange<Int>, hands: Hands) -> [ScoreEvent] {
         events.filter { bars.contains(bar(atBeat: $0.start)) && hands.includes($0.hand) }
@@ -80,11 +80,13 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// A new key, time signature or both from `start` on. `start` is on a bar line.
+/// A new key, time signature or tempo from `start` on. `start` is on a bar line.
 nonisolated struct ScoreChange: Codable, Hashable, Sendable {
     let start: Double
     var key: String? = nil
     var timeSignature: [Int]? = nil
+    /// Quarter notes per minute.
+    var tempo: Int? = nil
 }
 
 nonisolated struct ScoreChord: Codable, Hashable, Sendable {

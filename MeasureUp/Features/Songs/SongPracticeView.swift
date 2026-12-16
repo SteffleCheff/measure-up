@@ -230,7 +230,7 @@ struct SongPracticeView: View {
     private var fallingTiming: ScorePlayer.Timing? {
         if let timing = player.timing { return timing }
         guard isBeatRunning, let beatFollower, let start = beatFollower.date(ofBeat: 0) else { return nil }
-        return ScorePlayer.Timing(start: start, firstBeat: beatFollower.firstBeat, secondsPerBeat: beatFollower.secondsPerBeat)
+        return ScorePlayer.Timing(start: start, firstBeat: beatFollower.firstBeat, tempo: beatFollower.tempo)
     }
 
     /// The beat at the keys while no music runs: the moment due, or where a run in time ended.
@@ -489,7 +489,7 @@ struct SongPracticeView: View {
         player.stop()
         stopBeat()
         let follower = BeatFollower(moments: ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands),
-                                    secondsPerBeat: 60 / (Double(score.tempo) * tempo),
+                                    tempo: score.tempoMap(share: tempo),
                                     barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound))
         // A short lead lets the audio engine start before the first click is due.
         follower.start(at: .now + 0.3)
