@@ -375,6 +375,12 @@ struct SheetMusicPDFTests {
         #expect(score.tempo(atBeat: 4) == 120)
     }
 
+    @Test func readsATempoMarkInTheOpusTextFont() {
+        // Sibelius can write the whole "♩ = 120" in OpusTextStd, where "q" draws the quarter note.
+        let content = PDFPageContent.read(TestPDF.document("BT /OT 10 Tf 1 0 0 1 100 700 Tm (q = 120) Tj ET").page(at: 1)!)
+        #expect(SheetMusicPDF.tempoMarks(in: SheetMusicPDF.PageMusic.words(in: content), aboveY: 600).map(\.tempo) == [120])
+    }
+
     @Test func aTimeChangeUnderALabelIsNoNewSong() throws {
         // A "Refrain" label bigger than the lyrics but smaller than the title, and 3/4 at the start of the second line.
         let music = song("Waltz Later", bottom: 700, titleSize: 24) + song("Refrain", bottom: 600, titleSize: 16, quarters: 3, timeSignature: "\u{E083}")

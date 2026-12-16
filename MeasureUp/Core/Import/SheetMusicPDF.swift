@@ -611,7 +611,11 @@ nonisolated struct PageMusic {
     static func words(in content: PDFPageContent) -> [Word] {
         // A sign like a flat can sit a little higher and be bigger than the letters around it, so first find the lines.
         var lines: [[PDFPageContent.Glyph]] = []
-        for glyph in content.glyphs.filter({ Symbol($0) == nil && !$0.font.hasPrefix("Opus") }).sorted(by: { $0.origin.y > $1.origin.y }) {
+        // OpusTextStd writes tempo marks like "♩ = 120": its letters are note symbols, its digits and signs text.
+        let isText = { (glyph: PDFPageContent.Glyph) in
+            !glyph.font.hasPrefix("Opus") || glyph.font.contains("Text") && !glyph.text.contains(where: \.isLetter)
+        }
+        for glyph in content.glyphs.filter({ Symbol($0) == nil && isText($0) }).sorted(by: { $0.origin.y > $1.origin.y }) {
             if let first = lines.last?.first, first.origin.y - glyph.origin.y < first.size / 2 {
                 lines[lines.count - 1].append(glyph)
             } else {

@@ -5,7 +5,7 @@ import Testing
 
 /// Builds small one-page PDFs like notation programs export them. The fonts are not embedded: reading needs only
 /// their names, encodings and widths. /M is a SMuFL music font, /T a text font with every glyph 0.6 em wide,
-/// /O the Opus font of Finale songbooks.
+/// /O the Opus font of Finale songbooks, /OT its text font.
 enum TestPDF {
     /// The SMuFL code points that /M draws: code 1 is the first, and so on.
     static let music = ["\u{E0A4}", "\u{E0A3}", "\u{E0A2}", "\u{E050}", "\u{E062}", "\u{E262}", "\u{E260}", "\u{E084}",
@@ -23,13 +23,14 @@ enum TestPDF {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 842] /Resources << /Font << /M 4 0 R /T 6 0 R /O 9 0 R >> >> /Contents 7 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 842] /Resources << /Font << /M 4 0 R /T 6 0 R /O 9 0 R /OT 10 0 R >> >> /Contents 7 0 R >>",
             "<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Bravura /Encoding /Identity-H /DescendantFonts [5 0 R] /ToUnicode 8 0 R >>",
             "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Bravura /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 0 >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [\(Array(repeating: "600", count: 95).joined(separator: " "))] >>",
             "<< /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream",
             "<< /Length \(cmap.utf8.count) >>\nstream\n\(cmap)\nendstream",
             "<< /Type /Font /Subtype /Type1 /BaseFont /OpusStd /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /OpusTextStd /Encoding /WinAnsiEncoding >>",
         ]
         var pdf = "%PDF-1.4\n", offsets: [Int] = []
         for (index, object) in objects.enumerated() {
