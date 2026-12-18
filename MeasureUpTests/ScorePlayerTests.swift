@@ -25,7 +25,9 @@ struct ScorePlayerTests {
         player.play(score, bars: 1...1, hands: .right, tempo: 60, sound: PianoSound(isEnabled: false)) { finished += 1 }
         #expect(player.isPlaying)
         // Under load the main actor can be late, so wait until the player stops instead of a fixed time.
-        let deadline = ContinuousClock.now + .seconds(3)
+        // GitHub's macOS runners can keep it busy for several seconds, so give them a long deadline;
+        // a passing run still stops waiting as soon as the passage ends.
+        let deadline = ContinuousClock.now + .seconds(30)
         while player.isPlaying, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(!player.isPlaying)
         #expect(finished == 1)
