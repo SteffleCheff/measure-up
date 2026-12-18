@@ -51,6 +51,28 @@ struct TodayPlanTests {
         #expect(TodayPlan.saved("", on: Self.today, songs: songs) == nil)
     }
 
+    @Test func thePlanIsKeptForTheLearnersOwnDayNotTheDayInUTC() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let evening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 23, minute: 30))!
+        let songs = [PathProgressTests.waltz]
+        let items = TodayPlan.items(states: Self.newLearner, song: PathProgressTests.waltz)
+        let record = TodayPlan.record(items, on: evening, calendar: calendar)
+        // 23:30 in New York is already the next day in UTC, and so is 08:00 the next morning.
+        let nextMorning = calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 8))!
+        #expect(TodayPlan.saved(record, on: nextMorning, calendar: calendar, songs: songs) == nil)
+        let earlierThatEvening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 18))!
+        #expect(TodayPlan.saved(record, on: earlierThatEvening, calendar: calendar, songs: songs) == items)
+    }
+
+    @Test func aFullDayKeepsThePlanAndThenTheLatestNotes() {
+        let notes = Array(1...12)
+        #expect(TodayPlan.fitting(notes, room: 4, keepingFirst: 3) == [1, 2, 3, 12])
+        #expect(TodayPlan.fitting(notes, room: 4) == [9, 10, 11, 12])
+        #expect(TodayPlan.fitting(Array(1...3), room: 4, keepingFirst: 3) == [1, 2, 3])
+        #expect(TodayPlan.fitting(notes, room: 2, keepingFirst: 3) == [1, 2, 3], "the plan always keeps its place")
+    }
+
     @Test func aPlanWithASongNoLongerInTheLibraryIsMadeAgain() {
         let items = TodayPlan.items(states: Self.newLearner, song: PathProgressTests.waltz)
         let record = TodayPlan.record(items, on: Self.today)
