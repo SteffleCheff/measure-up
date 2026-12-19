@@ -29,8 +29,7 @@ final class ScorePlayer {
     /// Stored, not computed from `playback`, so SwiftUI hears when it changes.
     private(set) var isPlaying = false
     private(set) var timing: Timing?
-    /// Ends when the passage played to the end or was stopped, so a caller can wait for it instead of guessing how long it takes.
-    @ObservationIgnored private(set) var playback: Task<Void, Never>?
+    @ObservationIgnored private var playback: Task<Void, Never>?
     @ObservationIgnored private var scheduling: Task<Void, Never>?
     @ObservationIgnored private weak var sound: PianoSound?
     private let group = ScorePlayer.nextGroup()
