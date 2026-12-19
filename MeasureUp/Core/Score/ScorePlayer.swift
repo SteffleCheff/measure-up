@@ -34,6 +34,22 @@ final class ScorePlayer {
     @ObservationIgnored private var scheduling: Task<Void, Never>?
     @ObservationIgnored private weak var sound: PianoSound?
     private let group = ScorePlayer.nextGroup()
+    private let startTimeline: Timeline
+
+    /// Waits until this many seconds after the start of a passage, or until the task is cancelled.
+    typealias Wait = @MainActor (TimeInterval) async -> Void
+    /// Starts the timeline of a passage now.
+    typealias Timeline = @MainActor () -> Wait
+
+    /// `timeline` is the real clock in the app; tests pass a clock they move by hand, so they never wait for real time.
+    init(timeline: @escaping Timeline = ScorePlayer.realTime) {
+        startTimeline = timeline
+    }
+
+    static func realTime() -> Wait {
+        let start = ContinuousClock.now
+        return { seconds in try? await Task.sleep(until: start + .seconds(seconds)) }
+    }
 
     private static var groups = 0
     private static func nextGroup() -> Int {
@@ -55,7 +71,7 @@ final class ScorePlayer {
         // A caller's delay already leaves the engine time to start, and keeps the notes in step with clicks set at the same delay.
         let wait = max(delay, Self.lead)
         let startDate = Date.now + wait
-        let begin = ContinuousClock.now + .seconds(wait)
+        let waitUntil = startTimeline()
         let moments = self.moments
         self.sound = sound
         timing = Timing(start: startDate, firstBeat: firstBeat, tempo: tempoMap)
@@ -68,7 +84,7 @@ final class ScorePlayer {
         scheduling = Task {
             for (index, moment) in moments.enumerated() {
                 let offset = tempoMap.seconds(from: firstBeat, to: moment.start)
-                try? await Task.sleep(until: begin + .seconds(offset - Self.lookahead))
+                await waitUntil(wait + offset - Self.lookahead)
                 guard !Task.isCancelled else { return }
                 for (event, duration) in zip(moment.events, durations[index]) {
                     sound.play(event.midi, atFrame: anchor, offset: offset, duration: duration, group: group)
@@ -79,11 +95,11 @@ final class ScorePlayer {
         // Cursor: moves when each moment is heard.
         playback = Task {
             for index in moments.indices {
-                try? await Task.sleep(until: begin + .seconds(tempoMap.seconds(from: firstBeat, to: moments[index].start)))
+                await waitUntil(wait + tempoMap.seconds(from: firstBeat, to: moments[index].start))
                 guard !Task.isCancelled else { return }
                 currentIndex = index
             }
-            try? await Task.sleep(until: begin + .seconds(tempoMap.seconds(from: firstBeat, to: endBeat)))
+            await waitUntil(wait + tempoMap.seconds(from: firstBeat, to: endBeat))
             guard !Task.isCancelled else { return }
             currentIndex = nil
             playback = nil
