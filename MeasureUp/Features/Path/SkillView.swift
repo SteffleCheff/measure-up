@@ -125,7 +125,7 @@ struct SkillView: View {
                         Card {
                             VStack(spacing: 0) {
                                 ForEach(songs) { song in
-                                    NavigationLink { SongSetupScreen(score: song) } label: { songRow(song) }
+                                    NavigationLink { SongPracticeView(score: song) } label: { songRow(song) }
                                         .buttonStyle(.plain)
                                     if song.id != songs.last?.id { Divider() }
                                 }
@@ -263,12 +263,5 @@ struct SkillView: View {
     }
 }
 
-/// The song setup, opened from the path.
-private struct SongSetupScreen: View {
-    let score: Score
-    @State private var isPlaying = false
-
-    var body: some View { SongSetupView(score: score, isPlaying: $isPlaying) }
-}
 
 extension GameSession: Identifiable {}

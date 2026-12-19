@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// All songs. Pick one to set up what to practise, or import songs from a sheet music PDF.
-/// On a wide screen the setup of the picked song shows beside the list, on iPhone it opens on top.
+/// All songs. Pick one to practise it straight away, or import songs from a sheet music PDF.
+/// On a wide screen the practice of a tapped song takes the whole width, and the Songs button brings the list back
+/// beside it. On iPhone it opens on top.
 struct SongsView: View {
     @Environment(\.library) private var library
     @Environment(AppEnvironment.self) private var app
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var selectedID: Score.ID?
+    /// Wide screens: the list hides while a tapped song is practised.
     @State private var isPractising = false
     @State private var isPickingPDF = false
     @State private var isEnteringLink = false
@@ -39,9 +41,22 @@ struct SongsView: View {
             songList(shown: shown, mine: mine, checked: checked)
         } detail: {
             if let score = library.songs.first(where: { $0.id == selectedID }) {
-                NavigationStack { SongSetupView(score: score, isPlaying: $isPractising) }
-                    // A new song starts with its own settings and without the practice of the last one.
-                    .id(score.id)
+                NavigationStack {
+                    SongPracticeView(score: score)
+                        .toolbar {
+                            if isWide {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Songs", systemImage: isPractising ? "sidebar.left" : "arrow.up.left.and.arrow.down.right") {
+                                        withAnimation { isPractising.toggle() }
+                                    }
+                                    .accessibilityLabel(isPractising ? "Show Songs" : "Practise Full Screen")
+                                    .accessibilityIdentifier("songs-toggleList")
+                                }
+                            }
+                        }
+                }
+                // A new song starts with its own settings and without the practice of the last one.
+                .id(score.id)
             } else {
                 ContentUnavailableView("No Song Selected", systemImage: "music.note.list")
             }
@@ -49,7 +64,7 @@ struct SongsView: View {
         .navigationSplitViewStyle(.balanced)
         .showsSongbookHeader(isWide && !isPractising)
         .background(Color.appBackground.ignoresSafeArea())
-        // A large iPhone in landscape has a regular width, but is too short for the list beside the setup.
+        // A large iPhone in landscape has a regular width, but is too short for the list beside the practice.
         .environment(\.horizontalSizeClass, isWide ? .regular : .compact)
         // Set here, not on the pushed screens: inside the split view a hidden tab bar asked for there stays on iPhone.
         // On iPad the tabs float at the top and stay, because the navigation bars slide under them when they come back.
@@ -57,6 +72,11 @@ struct SongsView: View {
         .toolbar(isEditing || !isWide && selectedID != nil ? .hidden : .visible, for: .tabBar)
         .onChange(of: isWide, initial: true) {
             if isWide, selectedID == nil { selectedID = mine.first?.id ?? shown.first?.id }
+            if !isWide { isPractising = false }
+        }
+        // A song the learner taps gets the whole width. The first song, picked so the screen is not empty, stays beside the list.
+        .onChange(of: selectedID) { old, new in
+            if isWide, old != nil, new != nil { withAnimation { isPractising = true } }
         }
         .fileImporter(isPresented: $isPickingPDF, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { importSong(from: url) }
@@ -95,8 +115,8 @@ struct SongsView: View {
         .onAppear {
             guard let screen = AppEnvironment.startScreen, screen.hasPrefix("song-"),
                   let song = library.songs.first(where: { $0.id == "ode-to-joy" }) else { return }
+            // The practice clears the start screen, after it opened its settings for "song-setup".
             selectedID = song.id
-            if screen == "song-setup" { AppEnvironment.startScreen = nil }
         }
         // While a song is practised the songbook gives it the whole screen and cannot be pulled down.
         .preference(key: SongbookBusyKey.self, value: isPractising || !isWide && selectedID != nil)
@@ -183,7 +203,7 @@ struct SongsView: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        // On iPhone a song's setup is pushed over the list and the header goes with it. Beside the setup on a wide screen
+        // On iPhone a song's practice is pushed over the list and the header goes with it. Beside the practice on a wide screen
         // it is above both, see body.
         .showsSongbookHeader(!isWide)
         .pullsDownToCloseSongbook()
