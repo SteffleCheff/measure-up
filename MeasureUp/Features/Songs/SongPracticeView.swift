@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What to practise of a song, picked on the setup screen.
+/// What to practise of a song, picked in the practice settings.
 struct PracticeSettings: Hashable {
     var bars: ClosedRange<Int>
     var hands: Hands
@@ -24,9 +24,16 @@ enum SongView: String {
 
 /// Plays a passage of a song on its sheet music. At my pace the cursor waits for the right notes.
 /// In time the cursor moves on the beat and each note is marked on time, early, late or missed.
+/// A song opens straight away with the choices kept for it. The practice settings open over it at any time:
+/// opening them pauses the music, and new choices start the passage again and are kept for the next time.
 struct SongPracticeView: View {
     let score: Score
-    let settings: PracticeSettings
+    /// Whether the learner can change the settings. A skill test keeps the settings of its test.
+    let isAdjustable: Bool
+    @State private var settings: PracticeSettings
+    /// The choices the settings edit, taken over when they close.
+    @State private var draft: PracticeSettings
+    @State private var showsSettings = false
 
     @Environment(PianoSound.self) private var sound
     @Environment(NoteInput.self) private var input
@@ -52,9 +59,16 @@ struct SongPracticeView: View {
     @State private var beatNow = Date.now
     @State private var isLandscape = false
 
-    init(score: Score, settings: PracticeSettings) {
+    /// The song with the choices kept for it, which the learner can change.
+    init(score: Score) {
+        self.init(score: score, settings: .saved(for: score), isAdjustable: true)
+    }
+
+    init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false) {
         self.score = score
-        self.settings = settings
+        self.isAdjustable = isAdjustable
+        _settings = State(initialValue: settings)
+        _draft = State(initialValue: settings)
         _follower = State(initialValue: ScoreFollower(score: score, bars: settings.bars, hands: settings.hands))
         _tempo = State(initialValue: settings.tempo)
     }
@@ -88,7 +102,18 @@ struct SongPracticeView: View {
         .stage()
         .navigationTitle(score.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isAdjustable {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Practice Settings", systemImage: "slider.horizontal.3") { openSettings() }
+                        .accessibilityIdentifier("song-settings")
+                }
+            }
+        }
         .settingsButton()
+        .sheet(isPresented: $showsSettings, onDismiss: applySettings) {
+            SongSettingsView(score: score, settings: $draft)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-songPractice")
         .onNoteOn { handle($0) }
@@ -97,7 +122,13 @@ struct SongPracticeView: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { restart() }
         }
-        .onAppear { lastSongID = score.id }
+        .onAppear {
+            lastSongID = score.id
+            // The screenshots and UI tests open a song by launch argument, with its settings open or not, and only once.
+            guard isAdjustable, let screen = AppEnvironment.startScreen, screen == "song-setup" || screen == "song-practice" else { return }
+            AppEnvironment.startScreen = nil
+            if screen == "song-setup" { openSettings() }
+        }
         .onDisappear {
             player.stop()
             accompaniment.stop()
@@ -152,9 +183,24 @@ struct SongPracticeView: View {
     }
 
     /// The passage, and with the microphone on the last note it heard, so the learner sees it hears the piano.
+    /// Tapping the passage opens the settings that pick it.
     private var passageRow: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(passage).font(.footnote.weight(.medium)).foregroundStyle(Color.textSecondary).lineLimit(2)
+            if isAdjustable {
+                Button(action: openSettings) {
+                    HStack(spacing: 4) {
+                        Text(passage).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Color.accent)
+                    .lineLimit(2)
+                }
+                .accessibilityHint("Opens the practice settings")
+                .accessibilityIdentifier("song-passage")
+            } else {
+                Text(passage).font(.footnote.weight(.medium)).foregroundStyle(Color.textSecondary).lineLimit(2)
+            }
             if microphone.isListening {
                 let heard = input.lastNoteOn.flatMap { $0.source == .microphone ? Note.name($0.note) : nil }
                 Label(heard.map { "Heard \($0)" } ?? "Play a note", systemImage: "mic.fill")
@@ -269,7 +315,7 @@ struct SongPracticeView: View {
                 if !isCompactHeight { ProgressRing(value: 1, size: 44) }
                 Text("Well played").font(.cardTitle).foregroundStyle(Color.textPrimary)
                 HStack(spacing: 12) {
-                    Button("Change settings") { dismiss() }
+                    Button("Change settings") { isAdjustable ? openSettings() : dismiss() }
                         .buttonStyle(.secondary)
                         .accessibilityIdentifier("song-changeSettings")
                     Button("Play again", systemImage: "arrow.counterclockwise") { restart() }
@@ -463,6 +509,26 @@ struct SongPracticeView: View {
     }
 
     // MARK: Actions
+
+    /// Pauses the music and opens the settings on the choices of now.
+    private func openSettings() {
+        player.stop()
+        stopBeat()
+        draft = settings
+        showsSettings = true
+    }
+
+    /// New choices are kept for the song and start the passage again with them. The same choices leave the practice as it was.
+    private func applySettings() {
+        guard isAdjustable, draft != settings else { return }
+        draft.save(for: score)
+        settings = draft
+        tempo = draft.tempo
+        accompaniment.stop()
+        beatFollower = nil
+        flashedNote = nil
+        follower = ScoreFollower(score: score, bars: draft.bars, hands: draft.hands)
+    }
 
     static let slowestTempo = 0.4
 
