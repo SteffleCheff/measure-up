@@ -95,7 +95,7 @@ final class MotionUITests: XCTestCase {
         XCTAssertTrue(song.waitForExistence(timeout: 10))
         sleep(2)
         song.tap()
-        XCTAssertTrue(app.buttons["startSong"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["song-settings"].waitForExistence(timeout: 5))
         sleep(2)
         app.navigationBars.buttons.firstMatch.tap()
         sleep(2)
