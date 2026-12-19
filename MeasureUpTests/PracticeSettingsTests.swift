@@ -50,4 +50,25 @@ struct PracticeSettingsTests {
         defaults.set(9, forKey: "song.s.lastBar")
         #expect(PracticeSettings.saved(for: score, in: defaults).bars == 4...4)
     }
+
+    @Test func aSongNeverSetUpHasNoSummary() {
+        #expect(PracticeSettings.savedSummary(for: score, in: emptyDefaults()) == nil)
+    }
+
+    @Test func theSummarySaysWhereTheSongStarts() {
+        let defaults = emptyDefaults()
+        PracticeSettings(bars: 2...3, hands: .right, tempo: 0.8, inTime: true, click: true, view: .sheetMusic, repeats: false,
+                         playsOtherHand: false).save(for: score, in: defaults)
+        #expect(PracticeSettings.savedSummary(for: score, in: defaults) == "Bars 2 to 3, right hand, in time at 80%")
+        PracticeSettings(bars: 1...4, hands: .both, tempo: 0.6, inTime: false, click: true, view: .sheetMusic, repeats: false,
+                         playsOtherHand: false).save(for: score, in: defaults)
+        #expect(PracticeSettings.savedSummary(for: score, in: defaults) == "Whole song, both hands")
+    }
+
+    @Test func savingCountsUp() {
+        let defaults = emptyDefaults()
+        PracticeSettings.saved(for: score, in: defaults).save(for: score, in: defaults)
+        PracticeSettings.saved(for: score, in: defaults).save(for: score, in: defaults)
+        #expect(defaults.integer(forKey: PracticeSettings.savedVersionKey) == 2)
+    }
 }

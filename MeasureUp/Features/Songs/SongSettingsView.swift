@@ -19,6 +19,27 @@ extension PracticeSettings {
                                 playsOtherHand: value("playsOtherHand", false))
     }
 
+    /// Counts the saves, so a list of songs can show new settings as soon as they are kept.
+    static let savedVersionKey = "song.settingsSaved"
+
+    /// The settings a song opens with, like "Bars 5 to 12, right hand, in time at 80%", once the learner changed any.
+    /// nil for a song never set up, which opens whole.
+    static func savedSummary(for score: Score, in defaults: UserDefaults = .standard) -> String? {
+        guard defaults.object(forKey: key("firstBar", of: score)) != nil else { return nil }
+        return saved(for: score, in: defaults).summary(barCount: score.barCount)
+    }
+
+    /// "Whole song, both hands" or "Bars 5 to 12, right hand, in time at 80%".
+    func summary(barCount: Int) -> String {
+        let passage = bars == 1...barCount ? "Whole song" : bars.count == 1 ? "Bar \(bars.lowerBound)" : "Bars \(bars.lowerBound) to \(bars.upperBound)"
+        let hand = switch hands {
+        case .both: "both hands"
+        case .right: "right hand"
+        case .left: "left hand"
+        }
+        return [passage, hand, inTime ? "in time at \(Int((tempo * 100).rounded()))%" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+
     /// Where a choice for the song is kept, like "song.ode-to-joy.firstBar".
     private static func key(_ name: String, of score: Score) -> String { "song.\(score.id).\(name)" }
 
@@ -34,6 +55,7 @@ extension PracticeSettings {
         defaults.set(view.rawValue, forKey: key("view"))
         defaults.set(repeats, forKey: key("repeats"))
         defaults.set(playsOtherHand, forKey: key("playsOtherHand"))
+        defaults.set(defaults.integer(forKey: Self.savedVersionKey) + 1, forKey: Self.savedVersionKey)
     }
 }
 
