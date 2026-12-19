@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import MeasureUp
 
-@MainActor
+// A playback that never ends fails here instead of hanging the run.
+@MainActor @Suite(.timeLimit(.minutes(1)))
 struct ScorePlayerTests {
     let score = Score(id: "s", title: "S", composer: "C", arranger: nil, source: "src", key: "C", timeSignature: [4, 4], tempo: 100, events: [
         ScoreEvent(start: 0, beats: 1, midi: [60], hand: .right, finger: 1),
@@ -18,15 +19,14 @@ struct ScorePlayerTests {
         #expect(!player.isPlaying)
     }
 
-    @Test func shortPassageEndsByItselfAndCallsOnFinish() async throws {
+    @Test func shortPassageEndsByItselfAndCallsOnFinish() async {
         let player = ScorePlayer()
         var finished = 0
         // 60 times the score tempo: the whole bar takes about 40 ms.
         player.play(score, bars: 1...1, hands: .right, tempo: 60, sound: PianoSound(isEnabled: false)) { finished += 1 }
         #expect(player.isPlaying)
-        // Under load the main actor can be late, so wait until the player stops instead of a fixed time.
-        let deadline = ContinuousClock.now + .seconds(3)
-        while player.isPlaying, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        // Waits for the end itself, however late a busy machine runs it.
+        await player.playback?.value
         #expect(!player.isPlaying)
         #expect(finished == 1)
     }
@@ -39,12 +39,14 @@ struct ScorePlayerTests {
         player.stop()
     }
 
-    @Test func stopDoesNotCallOnFinish() async throws {
+    @Test func stopDoesNotCallOnFinish() async {
         let player = ScorePlayer()
         var finished = 0
         player.play(score, bars: 1...1, hands: .right, tempo: 60, sound: PianoSound(isEnabled: false)) { finished += 1 }
+        let playback = player.playback
         player.stop()
-        try await Task.sleep(for: .milliseconds(300))
+        // The stopped playback ends without calling onFinish.
+        await playback?.value
         #expect(finished == 0)
     }
 }
