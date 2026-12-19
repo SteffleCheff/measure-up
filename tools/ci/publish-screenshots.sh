@@ -36,7 +36,9 @@ python3 -I - "$shots" "$base" body.md <<'PY'
 import os, sys
 shots, base, path = sys.argv[1:]
 sha = os.environ["SHA"]
-names = sorted({f.split("-", 1)[1][:-4] for f in os.listdir(shots) if f.endswith(".png")})
+order = ["home", "songs", "path", "games", "song-setup", "song-practice"]
+names = sorted({f.split("-", 1)[1][:-4] for f in os.listdir(shots) if f.endswith(".png")},
+               key=lambda name: (order.index(name) if name in order else len(order), name))
 rows = "\n".join(
     f'| {name} | <img src="{base}/iphone-{name}.png" width="250"> | <img src="{base}/ipad-{name}.png" width="400"> |'
     for name in names)
