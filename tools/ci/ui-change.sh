@@ -12,7 +12,9 @@ while IFS= read -r file; do
   case $file in
     MeasureUp/Assets.xcassets/*) ;;
     MeasureUp/*.swift)
-      { git show "$head:$file" 2>/dev/null; git show "$base:$file" 2>/dev/null; } | grep -q '^import SwiftUI' || continue ;;
+      # Read into a variable first: with pipefail, `grep -q` closing the pipe early would fail the pipeline.
+      contents=$(git show "$head:$file" 2>/dev/null || true; git show "$base:$file" 2>/dev/null || true)
+      grep -q '^import SwiftUI' <<< "$contents" || continue ;;
     *) continue ;;
   esac
   echo "UI change: $file" >&2
