@@ -23,11 +23,12 @@ struct MicrophoneTapTests {
         }
     }
 
-    /// Feeds the samples in 4800-frame buffers like iOS delivers, and collects the events until the model is done.
+    /// Feeds the samples in 4800-frame buffers like iOS delivers, and collects the events once the model is done.
     func hear(_ samples: [Float]) async throws -> (events: [NoteRecognizer.Event], start: Date) {
         var heard: [NoteRecognizer.Event] = []
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1))
-        let tap = MicrophoneListener.makeTap(format: format, recognizer: try NoteRecognizer()) { heard += $0 }
+        let queue = DispatchQueue(label: "NoteRecognizerTests")
+        let tap = MicrophoneListener.makeTap(format: format, recognizer: try NoteRecognizer(), queue: queue) { heard += $0 }
         let start = MIDIManager.date(of: mach_absolute_time())
         for offset in stride(from: 0, to: samples.count, by: 4800) {
             let chunk = samples[offset..<min(offset + 4800, samples.count)]
@@ -36,10 +37,10 @@ struct MicrophoneTapTests {
             for (index, sample) in chunk.enumerated() { buffer.floatChannelData![0][index] = sample }
             tap(buffer, AVAudioTime(hostTime: mach_absolute_time()))
         }
-        var lastCount = -1
-        while heard.count != lastCount {
-            lastCount = heard.count
-            try await Task.sleep(for: .seconds(1))
+        // The queue is serial: once it reaches this block, the model has looked at every window, and each window's events
+        // are already on the main queue ahead of the resume.
+        await withCheckedContinuation { continuation in
+            queue.async { DispatchQueue.main.async { continuation.resume() } }
         }
         return (heard, start)
     }
