@@ -82,9 +82,9 @@ enum TodayPlan {
     }
 
     /// The plan is made once a day and kept as "day|key,key", so it does not change under the learner's hands.
-    static func saved(_ record: String, on day: Date = .now, songs: [Score]) -> [TodayItem]? {
+    static func saved(_ record: String, on day: Date = .now, calendar: Calendar = .current, songs: [Score]) -> [TodayItem]? {
         let parts = record.split(separator: "|", maxSplits: 1).map(String.init)
-        guard parts.count == 2, parts[0] == dayKey(day) else { return nil }
+        guard parts.count == 2, parts[0] == dayKey(day, calendar: calendar) else { return nil }
         let keys = parts[1].split(separator: ",")
         let items = keys.compactMap { TodayItem(key: String($0), songs: songs) }
         // A song of the plan that is no longer in the library (removed or deleted) would leave a gap: plan the day
@@ -92,8 +92,8 @@ enum TodayPlan {
         return items.isEmpty || items.count != keys.count ? nil : items
     }
 
-    static func record(_ items: [TodayItem], on day: Date = .now) -> String {
-        "\(dayKey(day))|\(items.map(\.key).joined(separator: ","))"
+    static func record(_ items: [TodayItem], on day: Date = .now, calendar: Calendar = .current) -> String {
+        "\(dayKey(day, calendar: calendar))|\(items.map(\.key).joined(separator: ","))"
     }
 
     /// The result of an item today, or nil if not done yet. A test is done when passed today, or when its game was played.
@@ -103,5 +103,19 @@ enum TodayPlan {
         return item.skill?.gameKey.flatMap { key in plays.last { $0.item == key }?.result }
     }
 
-    private static func dayKey(_ day: Date) -> String { day.formatted(.iso8601.year().month().day()) }
+    /// The learner's own day, not the day in UTC: a plan made in the evening west of Greenwich would otherwise still be
+    /// "today" the next morning, and one made after midnight east of it would belong to the day before.
+    private static func dayKey(_ day: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// The notes of a day that fit in its bar, at most `room` of them: the first `kept` (today's plan) always, then the
+    /// latest of the others. A day with more notes than room would squeeze them into columns too narrow to read.
+    static func fitting<Note>(_ notes: [Note], room: Int, keepingFirst kept: Int = 0) -> [Note] {
+        let kept = min(max(kept, 0), notes.count)
+        let room = max(room, kept)
+        guard notes.count > room else { return notes }
+        return Array(notes.prefix(kept)) + Array(notes.suffix(room - kept))
+    }
 }

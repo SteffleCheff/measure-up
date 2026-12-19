@@ -14,6 +14,7 @@ struct HomeView: View {
     @AppStorage("home.pinchShown") private var pinchShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     /// 0 shows the days, 1 the whole path, and anything between while pinching. `-screen mid-zoom` stops halfway, for screenshots.
     @State private var zoom: CGFloat = ["path": 1, "mid-zoom": 0.5][AppEnvironment.startScreen ?? ""] ?? 0
     @State private var zoomAtStart: CGFloat?
@@ -29,6 +30,9 @@ struct HomeView: View {
     @State private var daysBackAtStart: CGFloat?
     /// Today's results as drawn. They catch up after a screen closes, so the learner sees the note ink in.
     @State private var shownResults: [String: Double] = [:]
+    /// The day home shows as today. Home stays open overnight (an iPad keeps the app for days), so it moves on by
+    /// itself at midnight and when the app comes back, with a new plan and no results yet.
+    @State private var day = Calendar.current.startOfDay(for: .now)
     /// The number of passed skills as the header shows it. It counts up after a note inks in.
     @State private var shownPassed: Int?
     /// Set from the start, so home is out of reach under it from the first frame.
@@ -58,7 +62,7 @@ struct HomeView: View {
     var body: some View {
         let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
         let plan = todayPlan(states: states)
-        let pages = [DayPage(day: Calendar.current.startOfDay(for: .now), notes: todayNotes(plan: plan))] + pastPages()
+        let pages = [DayPage(day: day, notes: todayNotes(plan: plan))] + pastPages()
         let next = plan.first { shownResults[$0.key] == nil }
         let page = min(max(Int(daysBack.rounded()), 0), pages.count - 1)
         Group {
@@ -92,12 +96,12 @@ struct HomeView: View {
                                                                          passed: Set(progress.skillsLastPassed.keys)))
         }
         .onAppear {
-            if TodayPlan.saved(planRecord, songs: library.songs) == nil { planRecord = TodayPlan.record(plan) }
-            shownResults = todayResults(plan: plan)
-            shownPassed = states.values.filter(\.isPassed).count
+            startDay()
             clearStartScreen()
             refreshPeek()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in startDay() }
+        .onChange(of: scenePhase) { if scenePhase == .active { startDay() } }
         .onChange(of: library.songs.count) { refreshPeek() }
         .onChange(of: lastSongID) { refreshPeek() }
         .onChange(of: opened == nil) {
@@ -113,7 +117,7 @@ struct HomeView: View {
 
     private func score(pages: [DayPage], page: Int, plan: [TodayItem], next: TodayItem?, states: [String: PathProgress.State]) -> some View {
         GeometryReader { geometry in
-            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, states: states,
+            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, states: states, planCount: plan.count,
                       nextDetail: next.map { $0.detail(lastSongID: lastSongID, hands: songHands($0)) } ?? "",
                       startHint: midi.isConnected || microphone.isListening ? "Tap the note, or play a song's first notes." : "Tap the note to start.",
                       pickedSkill: plan.lazy.compactMap { if case .test(let id) = $0 { id } else { nil } }.first,
@@ -445,7 +449,6 @@ struct HomeView: View {
 
     /// Made once a day and kept, so the plan does not change under the learner's hands.
     private func todayPlan(states: [String: PathProgress.State]) -> [TodayItem] {
-        // shortcut: a plan made before midnight stays until home appears again. Refresh on the day change if that confuses.
         TodayPlan.saved(planRecord, songs: library.songs)
             ?? TodayPlan.items(states: states, piece: PathProgress.nextPiece(songs: PathProgress.analyse(library.songs), states: states,
                                                                              bests: { progress.songBests(for: $0.id) }, finished: isFinished),
@@ -471,6 +474,21 @@ struct HomeView: View {
         return Skill.all.lazy.filter { states[$0.id] == .next }.compactMap { PathProgress.songs(for: $0, in: songs).first }.first
     }
 
+    /// Keeps today's plan and draws today's results as they are, when home appears and again whenever the day has
+    /// changed since: yesterday's plan and notes never stay on screen as today's.
+    private func startDay() {
+        let today = Calendar.current.startOfDay(for: .now)
+        let isNewDay = today != day
+        day = today
+        let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
+        let plan = todayPlan(states: states)
+        if TodayPlan.saved(planRecord, songs: library.songs) == nil { planRecord = TodayPlan.record(plan) }
+        guard isNewDay || shownPassed == nil else { return }
+        shownResults = todayResults(plan: plan)
+        shownPassed = states.values.filter(\.isPassed).count
+        daysBack = 0
+    }
+
     /// The result of each plan item done today, and of everything else played today.
     private func todayResults(plan: [TodayItem]) -> [String: Double] {
         let calendar = Calendar.current
@@ -481,10 +499,14 @@ struct HomeView: View {
         return results
     }
 
-    /// The plan, then whatever else was played today, as far as it is drawn yet.
+    /// The plan, then whatever else was played today in the order it was last played, as far as it is drawn yet.
     private func todayNotes(plan: [TodayItem]) -> [DayNote] {
         let covered = Set(plan.map(\.key) + plan.compactMap(\.skill).compactMap(\.gameKey))
-        let extras = shownResults.keys.sorted().filter { !covered.contains($0) }.compactMap { TodayItem(key: $0, songs: library.songs) }
+        let played = progress.plays.filter { Calendar.current.isDateInToday($0.date) }.map(\.item)
+        let lastPlayed = Dictionary(played.enumerated().map { ($1, $0) }, uniquingKeysWith: max)
+        let extras = shownResults.keys.filter { !covered.contains($0) }
+            .sorted { (lastPlayed[$0] ?? .max, $0) < (lastPlayed[$1] ?? .max, $1) }
+            .compactMap { TodayItem(key: $0, songs: library.songs) }
         return (plan + extras).map { note($0, on: .now, result: shownResults[$0.key]) }
     }
 
@@ -704,6 +726,9 @@ private struct HomeLayout {
 
     func slotWidth(count: Int) -> CGFloat { (content.width * 0.98 - notesMinX) / CGFloat(max(count, 1)) }
 
+    /// How many notes a day's bar holds with room for their heads and two lines of label each: four on iPhone and iPad.
+    var noteRoom: Int { max(1, Int((content.width * 0.98 - notesMinX) / (dayGap * 2.3))) }
+
     func dayNote(page: Int, index: Int, count: Int, line: Int) -> CGPoint {
         CGPoint(x: pageX(page) + content.minX + notesMinX + slotWidth(count: count) * (CGFloat(index) + 0.5), y: dayLineY(line))
     }
@@ -732,6 +757,8 @@ private struct HomeScore: View, Animatable {
     let pages: [DayPage]
     let next: TodayItem?
     let states: [String: PathProgress.State]
+    /// The first notes of today that are its plan. They always keep their place in the bar.
+    let planCount: Int
     let nextDetail: String
     let startHint: String
     /// The skill today's plan tests.
@@ -761,6 +788,7 @@ private struct HomeScore: View, Animatable {
                                 detailHeight: isLarge ? largeDetailHeight : detailHeight, lineNamesWidth: lineNamesWidth * (isLarge ? 1.4 : 1))
         let visible = pages.indices.filter { abs(daysBack - CGFloat($0)) < 1.5 }
         let dayOpacity = max(0, 1 - zoom * 2)
+        let today = notes(of: 0, layout: layout)
         ZStack(alignment: .topLeading) {
             staff(layout, visible: visible)
             ForEach(visible, id: \.self) { page in
@@ -772,11 +800,12 @@ private struct HomeScore: View, Animatable {
                     .position(x: layout.clefX(page: page), y: layout.dayLineY(2) - layout.dayGap * 0.35)
                     .opacity(dayOpacity)
                     .accessibilityHidden(true)
-                ForEach(Array(pages[page].notes.enumerated()), id: \.element.id) { index, note in
-                    dayNote(note, page: page, index: index, layout: layout)
+                let dayNotes = notes(of: page, layout: layout)
+                ForEach(Array(dayNotes.enumerated()), id: \.element.id) { index, note in
+                    dayNote(note, page: page, index: index, count: dayNotes.count, layout: layout)
                 }
                 detail(page: page, layout: layout).opacity(dayOpacity)
-                if page + 1 < pages.count, let last = pages[page + 1].notes.last {
+                if page + 1 < pages.count, let last = notes(of: page + 1, layout: layout).last {
                     // The end of the day before shows at the left margin, so the learner sees there is more that way.
                     DayNoteHead(height: layout.dayGap * 0.95, ink: last.ink, isNext: false, isOpening: false)
                         .position(x: layout.barX(page: page) - layout.dayGap * 1.1, y: layout.dayLineY(last.line))
@@ -785,8 +814,8 @@ private struct HomeScore: View, Animatable {
                         .accessibilityHidden(true)
                 }
             }
-            if let next, let index = pages[0].notes.firstIndex(where: { $0.item == next }) {
-                let note = layout.dayNote(page: 0, index: index, count: pages[0].notes.count, line: pages[0].notes[index].line)
+            if let next, let index = today.firstIndex(where: { $0.item == next }) {
+                let note = layout.dayNote(page: 0, index: index, count: today.count, line: today[index].line)
                 Capsule()
                     .fill(Color.accent)
                     .frame(width: 3, height: 6 * layout.dayGap)
@@ -798,6 +827,11 @@ private struct HomeScore: View, Animatable {
             if zoom > 0 { path(layout) }
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// The notes of a day that fit in its bar: today's plan, then the latest of what else was played.
+    private func notes(of page: Int, layout: HomeLayout) -> [DayNote] {
+        TodayPlan.fitting(pages[page].notes, room: layout.noteRoom, keepingFirst: page == 0 ? planCount : 0)
     }
 
     /// Under the staff: what the next note of today is and how to start it, or how to use a day before.
@@ -888,8 +922,7 @@ private struct HomeScore: View, Animatable {
 
     // MARK: Days
 
-    private func dayNote(_ note: DayNote, page: Int, index: Int, layout: HomeLayout) -> some View {
-        let count = pages[page].notes.count
+    private func dayNote(_ note: DayNote, page: Int, index: Int, count: Int, layout: HomeLayout) -> some View {
         let onDay = layout.dayNote(page: page, index: index, count: count, line: note.line)
         // Today's notes fly to their skill on the path; a note without one fades.
         let landing = page == 0 ? note.skill.flatMap(layout.skillNote) : nil
