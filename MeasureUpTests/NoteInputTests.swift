@@ -2,24 +2,22 @@ import SwiftUI
 import Testing
 @testable import MeasureUp
 
-@MainActor
+// The tests wait for the view to report, not for a time; a view that never reports fails here instead of hanging the run.
+@MainActor @Suite(.timeLimit(.minutes(1)))
 struct NoteInputTests {
     /// A chord over Bluetooth MIDI arrives as several note-ons in one turn of the main queue.
     @Test func viewHearsEveryNoteOfAChordThatArrivesAtOnce() async throws {
         let input = NoteInput()
         let heard = Heard()
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Probe(heard: heard).environment(input))
-        window.isHidden = false
-        try await Task.sleep(for: .milliseconds(300))
+        let window = try show(Probe(heard: heard).environment(input))
+        await heard.until { heard.hasAppeared }
 
         for note in [48, 60, 64, 67] { input.noteOn(note, source: .midi) }
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { heard.notes.count >= 4 }
         #expect(heard.notes == [48, 60, 64, 67])
 
         input.noteOn(72, source: .midi)
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { heard.notes.count >= 5 }
         #expect(heard.notes == [48, 60, 64, 67, 72])
         window.isHidden = true
     }
@@ -41,15 +39,15 @@ struct NoteInputTests {
         let input = NoteInput()
         let heard = Heard()
         let window = try show(Probe(heard: heard).environment(input))
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { heard.hasAppeared }
 
         for note in [48, 60, 64] { input.noteOn(note, source: .midi) }
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { heard.helds.count >= 3 }
         #expect(heard.helds == [[48], [48, 60], [48, 60, 64]])
 
         input.noteOff(60, source: .midi)
         input.noteOn(67, source: .midi)
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { heard.helds.count >= 4 }
         #expect(heard.helds.last == [48, 64, 67])
         window.isHidden = true
     }
@@ -60,11 +58,12 @@ struct NoteInputTests {
         input.noteOn(64, source: .midi)
         let heard = Heard()
         let window = try show(Probe(heard: heard).environment(input))
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { heard.hasAppeared }
         #expect(heard.notes.isEmpty)
 
+        // Notes are delivered in order, so 60 and 64 would come before 67 if they were delivered at all.
         input.noteOn(67, source: .midi)
-        try await Task.sleep(for: .milliseconds(300))
+        await heard.until { !heard.notes.isEmpty }
         #expect(heard.notes == [67])
         window.isHidden = true
     }
@@ -108,10 +107,36 @@ struct NoteInputTests {
     }
 }
 
+/// What the probe view reported, and a way to wait for it instead of guessing how long SwiftUI takes.
 @MainActor
 private final class Heard {
-    var notes: [Int] = []
-    var helds: [Set<Int>] = []
+    private(set) var notes: [Int] = []
+    private(set) var helds: [Set<Int>] = []
+    private(set) var hasAppeared = false
+    private var waiting: [(isReady: () -> Bool, resume: CheckedContinuation<Void, Never>)] = []
+
+    func record(_ noteOn: NoteInput.NoteOn) {
+        notes.append(noteOn.note)
+        helds.append(noteOn.held)
+        wakeReady()
+    }
+
+    func appeared() {
+        hasAppeared = true
+        wakeReady()
+    }
+
+    /// Returns once `isReady` is true, checked each time the view reports something.
+    func until(_ isReady: @escaping () -> Bool) async {
+        guard !isReady() else { return }
+        await withCheckedContinuation { waiting.append((isReady, $0)) }
+    }
+
+    private func wakeReady() {
+        let ready = waiting.filter { $0.isReady() }
+        waiting.removeAll { $0.isReady() }
+        ready.forEach { $0.resume.resume() }
+    }
 }
 
 private struct Probe: View {
@@ -120,6 +145,8 @@ private struct Probe: View {
 
     var body: some View {
         Color.clear
-            .onNoteOn { heard.notes.append($0.note); heard.helds.append($0.held) }
+            .onNoteOn { heard.record($0) }
+            // On the next turn of the main queue, so every onAppear of this view, also the one of onNoteOn, has run.
+            .onAppear { Task { heard.appeared() } }
     }
 }
