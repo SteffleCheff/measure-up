@@ -4,7 +4,7 @@ extension PracticeSettings {
     /// The choices kept for a song, so it opens where the last practice left off.
     /// A song never practised opens whole, with both hands, at the learner's own pace, and at 60% when they switch to in time.
     static func saved(for score: Score, in defaults: UserDefaults = .standard) -> PracticeSettings {
-        let key = { "song.\(score.id).\($0)" }
+        let key = { (name: String) in Self.key(name, of: score) }
         func value<T>(_ name: String, _ fallback: T) -> T { defaults.object(forKey: key(name)) as? T ?? fallback }
         // Kept inside the score in case it got shorter.
         let last = min(max(value("lastBar", score.barCount), 1), score.barCount)
@@ -19,9 +19,12 @@ extension PracticeSettings {
                                 playsOtherHand: value("playsOtherHand", false))
     }
 
+    /// Where a choice for the song is kept, like "song.ode-to-joy.firstBar".
+    private static func key(_ name: String, of score: Score) -> String { "song.\(score.id).\(name)" }
+
     /// Keeps the choices for the song, under the same keys the setup screen used, so nothing a learner picked before is lost.
     func save(for score: Score, in defaults: UserDefaults = .standard) {
-        let key = { "song.\(score.id).\($0)" }
+        let key = { (name: String) in Self.key(name, of: score) }
         defaults.set(bars.lowerBound, forKey: key("firstBar"))
         defaults.set(bars.upperBound, forKey: key("lastBar"))
         defaults.set(hands.rawValue, forKey: key("hands"))
