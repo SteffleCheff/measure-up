@@ -579,7 +579,7 @@ struct HomeView: View {
             GameView(session: session)
         case .song(let score, let hands, _):
             NavigationStack {
-                SongPracticeView(score: score, settings: settings(for: score, hands: hands)).closeButton { self.opened = nil }
+                SongPracticeView(score: score, settings: settings(for: score, hands: hands), isAdjustable: true).closeButton { self.opened = nil }
             }
         case .skill(let skill, _):
             NavigationStack { SkillView(skill: skill).closeButton { self.opened = nil } }
@@ -588,7 +588,7 @@ struct HomeView: View {
 
     /// The settings kept for the song, with today's hands when home picked them.
     private func settings(for score: Score, hands: Hands?) -> PracticeSettings {
-        var settings = SongSetupView.savedSettings(for: score)
+        var settings = PracticeSettings.saved(for: score)
         if let hands {
             settings.hands = hands
             settings.playsOtherHand = settings.playsOtherHand && hands != .both
@@ -1159,7 +1159,7 @@ extension TodayItem {
         case .warmUp(let game, let level):
             return "Warm-up, \(game.levels[level])"
         case .song(let score):
-            let bars = SongSetupView.savedSettings(for: score).bars
+            let bars = PracticeSettings.saved(for: score).bars
             let start = hands == .right ? "Right hand first, bars" : score.id == lastSongID ? "Go on with bars" : "A first song, bars"
             return "\(start) \(bars.lowerBound) to \(bars.upperBound)"
         case .test(let id):
