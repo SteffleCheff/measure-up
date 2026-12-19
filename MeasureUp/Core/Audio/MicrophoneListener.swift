@@ -77,10 +77,11 @@ final class MicrophoneListener {
     }
 
     /// The tap runs on an audio thread. It keeps the last two seconds of sound at the model's sample rate.
-    /// Every `hop` samples the model looks at them on a queue of its own, and the events hop to the main queue.
-    nonisolated static func makeTap(format: AVAudioFormat, recognizer: NoteRecognizer,
+    /// Every `hop` samples the model looks at them on `queue`, a serial queue of its own, and the events hop to the main queue.
+    /// A test passes its own queue, so it can wait until the model has looked at all it was given.
+    nonisolated static func makeTap(format: AVAudioFormat, recognizer: NoteRecognizer, queue: DispatchQueue = DispatchQueue(label: "NoteRecognizer"),
                                     onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) -> AVAudioNodeTapBlock {
-        let state = TapState(from: format)
+        let state = TapState(from: format, queue: queue)
         return { buffer, time in
             let window: (samples: [Float], end: Date)? = state.lock.withLock {
                 if state.firstSample == nil { state.firstSample = MIDIManager.date(of: time.isHostTimeValid ? time.hostTime : 0) }
@@ -107,14 +108,15 @@ nonisolated private final class TapState: @unchecked Sendable {
     static let hop = 2_205
 
     let lock = NSLock()
-    let queue = DispatchQueue(label: "NoteRecognizer")
+    let queue: DispatchQueue
     let converter: AVAudioConverter
     var samples: [Float] = []
     var firstSample: Date?
     var converted = 0
     var sinceLastWindow = 0
 
-    init(from format: AVAudioFormat) {
+    init(from format: AVAudioFormat, queue: DispatchQueue) {
+        self.queue = queue
         converter = AVAudioConverter(from: format, to: AVAudioFormat(standardFormatWithSampleRate: NoteRecognizer.sampleRate, channels: 1)!)!
         converter.downmix = true
     }
