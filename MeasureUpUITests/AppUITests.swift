@@ -243,7 +243,9 @@ final class AppUITests: XCTestCase {
         let app = launch()
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
         openSong(app, "ode-to-joy")
-        XCTAssertFalse(app.navigationBars["Ode to Joy"].buttons["openSettings"].exists, "only the main screens show the gear")
+        // A song opens straight into practice, which keeps the gear beside its own practice settings, so a piano can be paired mid-song.
+        XCTAssertTrue(app.navigationBars["Ode to Joy"].buttons["openSettings"].exists, "the practice shows the gear")
+        XCTAssertTrue(app.navigationBars["Ode to Joy"].buttons["song-settings"].exists, "and its own practice settings")
         app.navigationBars.buttons.firstMatch.tap()
 
         // The gear is home's, under the songbook.
