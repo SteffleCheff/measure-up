@@ -524,7 +524,10 @@ private struct SongCard: View {
                     .accessibilityHidden(true)
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary).lineLimit(2)
+                        // Two lines kept for every title, so all cards have one height.
+                        Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                            .lineLimit(2, reservesSpace: true)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
                         Text(detail ?? artist).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
                         if let saved {
                             Text(saved).font(.footnote).foregroundStyle(Color.accent).lineLimit(1)
@@ -533,8 +536,8 @@ private struct SongCard: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // A ring of empty progress on every new song says nothing.
-                    if total > 0 { ProgressRing(value: total) }
+                    // A ring of empty progress on every new song says nothing; its room stays, so the titles line up.
+                    ProgressRing(value: total).opacity(total > 0 ? 1 : 0)
                 }
             }
         }
