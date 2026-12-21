@@ -89,6 +89,31 @@ struct BeatFollowerTests {
         #expect(follower.clicks[4].at == time + 2)
     }
 
+    @Test func quickNotesGetANarrowerBand() {
+        let note = { (start: Double, midi: Int) in
+            ScoreMoment(start: start, events: [ScoreEvent(start: start, beats: 0.25, midi: [midi], hand: .right, finger: nil)])
+        }
+        // Sixteenths at 120 bpm are 0.125 s apart: 0.2 s off would be the place of another note.
+        let follower = BeatFollower(moments: [note(0, 60), note(0.25, 62), note(0.5, 64)], secondsPerBeat: 0.5, barLengths: [4], firstBeat: 0)
+        follower.start(at: time)
+        follower.noteOn(60, at: time + 2.2)
+        #expect(follower.wrongNotes == 1)
+        follower.noteOn(62, at: time + 2.13)
+        #expect(follower.marks[1] == .onTime)
+    }
+
+    @Test func sixEightClicksInDottedQuarters() {
+        let score = SongAnalysisTests.score([SongAnalysisTests.note(0, 1.5, [60])])
+        #expect(score.clickBeats(ofBar: 1) == 1)
+        let sixEight = Score(id: "s", title: "S", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [6, 8], tempo: 120,
+                             events: [ScoreEvent(start: 0, beats: 1.5, midi: [60], hand: .right, finger: nil)])
+        let follower = BeatFollower(moments: ScoreMoment.moments(in: sixEight, bars: 1...1, hands: .right), tempo: sixEight.tempoMap(),
+                                    barLengths: [3], firstBeat: 0, clickBeats: sixEight.clickBeats(ofBar: 1))
+        follower.start(at: time)
+        #expect(follower.clicks.map(\.isBarStart) == [true, false, true, false], "two clicks in a bar, not three")
+        #expect(follower.clicks[1].at == time + 0.75)
+    }
+
     @Test func clicksFollowEachBarLength() {
         let note = { (start: Double) in ScoreMoment(start: start, events: [ScoreEvent(start: start, beats: 1, midi: [60], hand: .right, finger: nil)]) }
         // A 2/4 bar before a 4/4 bar: the count-in is as long as the first bar.

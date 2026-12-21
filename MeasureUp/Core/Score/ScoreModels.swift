@@ -57,6 +57,22 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
 
     func beatsPerBar(ofBar bar: Int) -> Double { Self.beats(in: timeSignature(ofBar: bar)) }
 
+    /// From one metronome click to the next, in quarter notes: a dotted quarter in 6/8, 9/8 and 12/8, which are counted in groups of three.
+    func clickBeats(ofBar bar: Int) -> Double {
+        let signature = timeSignature(ofBar: bar)
+        return signature[1] == 8 && [6, 9, 12].contains(signature[0]) ? 1.5 : 1
+    }
+
+    /// Only these bars and hands, starting at beat 0, to see what a passage asks for by itself.
+    func passage(bars: ClosedRange<Int>, hands: Hands) -> Score {
+        let first = startBeat(ofBar: bars.lowerBound)
+        return Score(id: id, title: title, composer: composer, arranger: arranger, source: source, key: key(ofBar: bars.lowerBound),
+                     timeSignature: timeSignature(ofBar: bars.lowerBound), tempo: tempo(atBeat: first),
+                     events: events(inBars: bars, hands: hands).map {
+                         ScoreEvent(start: $0.start - first, beats: $0.beats, midi: $0.midi, hand: $0.hand, finger: $0.finger, tie: $0.tie)
+                     })
+    }
+
     func key(ofBar bar: Int) -> String {
         let start = startBeat(ofBar: bar)
         return changes?.last { $0.key != nil && $0.start <= start }?.key ?? key

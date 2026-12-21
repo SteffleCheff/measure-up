@@ -17,6 +17,8 @@ final class BeatFollower {
     // In seconds, not beats: human timing error stays about the same at any tempo.
     static let onTimeBand: TimeInterval = 0.10
     static let closeBand: TimeInterval = 0.25
+    /// Quick notes get less: half the time to the nearest note, or a note played with the next one would still count.
+    static let bandShare = 0.5
     static let chordSpread: TimeInterval = 0.15
 
     let moments: [ScoreMoment]
@@ -29,6 +31,10 @@ final class BeatFollower {
     /// The count-in bar is as long as the first bar.
     var beatsPerBar: Double { barLengths.first ?? 4 }
     let firstBeat: Double
+    /// From one click to the next, in beats. See `Score.clickBeats(ofBar:)`.
+    let clickBeats: Double
+    /// How far off each moment may be and still count, in seconds.
+    let bands: [TimeInterval]
     private(set) var startDate: Date?
     /// One per moment, nil while it is still pending.
     private(set) var marks: [Mark?]
@@ -44,11 +50,17 @@ final class BeatFollower {
         self.init(moments: moments, tempo: TempoMap(secondsPerBeat: secondsPerBeat), barLengths: barLengths, firstBeat: firstBeat)
     }
 
-    init(moments: [ScoreMoment], tempo: TempoMap, barLengths: [Double], firstBeat: Double) {
+    init(moments: [ScoreMoment], tempo: TempoMap, barLengths: [Double], firstBeat: Double, clickBeats: Double = 1) {
         self.moments = moments
         self.tempo = tempo
         self.barLengths = barLengths
         self.firstBeat = firstBeat
+        self.clickBeats = clickBeats
+        let gaps = zip(moments, moments.dropFirst()).map { tempo.seconds(from: $0.start, to: $1.start) }
+        bands = moments.indices.map { index in
+            let nearest = min(index > 0 ? gaps[index - 1] : .infinity, index < gaps.count ? gaps[index] : .infinity)
+            return min(Self.closeBand, nearest * Self.bandShare)
+        }
         marks = Array(repeating: nil, count: moments.count)
         hits = Array(repeating: [:], count: moments.count)
         wrongNotesByMoment = Array(repeating: 0, count: moments.count)
@@ -85,7 +97,8 @@ final class BeatFollower {
         var barStart = -beatsPerBar, clicks: [(at: Date, isBarStart: Bool)] = []
         for length in [beatsPerBar] + barLengths where barStart < endBeat {
             // A bar of 3/8 is 1.5 quarter beats, so it is clicked in eighths.
-            for beat in stride(from: barStart, to: barStart + length, by: length.rounded() == length ? 1 : 0.5) {
+            let isWhole = (length / clickBeats).rounded() == length / clickBeats
+            for beat in stride(from: barStart, to: barStart + length, by: isWhole ? clickBeats : 0.5) {
                 if let date = date(ofBeat: beat) { clicks.append((date, beat == barStart)) }
             }
             barStart += length
@@ -112,7 +125,7 @@ final class BeatFollower {
         let match = moments.indices
             .filter { marks[$0] == nil && moments[$0].notes.contains(note) && hits[$0][note] == nil }
             .compactMap { index in dueDate(of: index).map { (index, offset: time.timeIntervalSince($0)) } }
-            .filter { abs($0.offset) <= Self.closeBand }
+            .filter { abs($0.offset) <= bands[$0.0] }
             .min { abs($0.offset) < abs($1.offset) }
         guard let index = match?.0 else {
             let nearest = moments.indices.min { abs(time.timeIntervalSince(dueDate(of: $0)!)) < abs(time.timeIntervalSince(dueDate(of: $1)!)) }
@@ -129,7 +142,7 @@ final class BeatFollower {
             return
         }
         let offset = first.timeIntervalSince(dueDate(of: index)!)
-        marks[index] = abs(offset) <= Self.onTimeBand ? .onTime : offset < 0 ? .early : .late
+        marks[index] = abs(offset) <= min(Self.onTimeBand, bands[index]) ? .onTime : offset < 0 ? .early : .late
     }
 
     /// A note of two beats or more let go too early is marked missed. Half a beat of slack leaves room to lift before the next note.
@@ -150,7 +163,7 @@ final class BeatFollower {
     /// Marks moments whose window has passed as missed. Call it on every frame or beat.
     func update(at time: Date) {
         for index in moments.indices where marks[index] == nil {
-            if let due = dueDate(of: index), time.timeIntervalSince(due) > Self.closeBand {
+            if let due = dueDate(of: index), time.timeIntervalSince(due) > bands[index] {
                 marks[index] = .missed
             }
         }
