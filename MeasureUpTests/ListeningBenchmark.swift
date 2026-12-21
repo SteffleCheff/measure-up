@@ -30,8 +30,9 @@ nonisolated struct ListeningBenchmark {
         Way(name: "planner, lookahead 90 ms", lookahead: 0.09, planner: LookPlanner(lookahead: 0.09)),
         Way(name: "planner, lookahead 70 ms", lookahead: 0.07, planner: LookPlanner(lookahead: 0.07)),
         Way(name: "planner, lookahead 60 ms", lookahead: 0.06, planner: LookPlanner(lookahead: 0.06)),
-        Way(name: "every 25 ms, lookahead 90 ms", lookahead: 0.09,
-            planner: LookPlanner(lookahead: 0.09, shortestHop: 0.025, restHop: 0.025, listensForStrikes: false, skipsSilence: false)),
+        Way(name: "planner, lookahead 60 ms, rest 150 ms", lookahead: 0.06, planner: LookPlanner(lookahead: 0.06, restHop: 0.15)),
+        Way(name: "every 50 ms, lookahead 60 ms, no looks in silence", lookahead: 0.06,
+            planner: LookPlanner(lookahead: 0.06, shortestHop: 0.05, restHop: 0.05, listensForStrikes: false)),
     ]
 
     struct Onset { let note: Int; let time: Double; let heardAt: Double }

@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// Decides when the model looks at the microphone's sound. A look costs the same whatever the sound, so the planner
@@ -5,8 +6,9 @@ import Foundation
 /// moment, and otherwise only now and then, for keys let go and for soft keys the planner did not notice.
 /// In silence, with no key sounding, it does not look at all.
 ///
-/// A strike shows as a jump in the loudness of the sound's changes from one sample to the next, which stresses the
-/// hammer's click over the ringing of keys already down. The planner works in samples at `NoteRecognizer.sampleRate`.
+/// A strike shows as new energy at some pitches from one frame to the next (spectral flux): a key struck while
+/// others ring adds its own partials, even when the whole sound gets no louder. The planner works in samples at
+/// `NoteRecognizer.sampleRate`, with the model's frames.
 nonisolated struct LookPlanner {
     /// The model's frame: it reads the sound in steps of this many samples.
     static let frame = 256
@@ -33,9 +35,17 @@ nonisolated struct LookPlanner {
     private var soundSince = 0
     private var analysed = 0
     private var pending: [Float] = []
-    private var lastSample: Float = 0
-    /// The loudness of the changes in the last few frames.
-    private var recentChange: [Float] = []
+    /// The spectrum of the last frame, and the flux of the recent frames, newest last.
+    private var lastSpectrum: [Float]?
+    private var recentFlux: [Float] = []
+    private var lastFrame = [Float](repeating: 0, count: frame)
+    /// A strike is a peak of the flux this many times its median lately, plus `fluxFloor`.
+    private static let fluxRise: Float = 1.5
+    private static let fluxFloor: Float = 0.5
+    private static let fluxHistory = 20
+    nonisolated(unsafe) private static let dft = vDSP.DFT(count: 2 * frame, direction: .forward, transformType: .complexComplex, ofType: Float.self)!
+    private static let window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: 2 * frame, isHalfWindow: false)
+    private static let zeros = [Float](repeating: 0, count: 2 * frame)
     /// The loudness of the room: the quietest frame lately, which rises slowly so that it follows a noisier room.
     private var roomLoudness: Float?
 
@@ -60,18 +70,10 @@ nonisolated struct LookPlanner {
         var offset = 0
         while pending.count - offset >= Self.frame {
             let frameStart = analysed
-            var energy: Float = 0
-            var change: Float = 0
-            for index in offset..<offset + Self.frame {
-                let sample = pending[index]
-                energy += sample * sample
-                change += (sample - lastSample) * (sample - lastSample)
-                lastSample = sample
-            }
+            let current = Array(pending[offset..<offset + Self.frame])
             offset += Self.frame
             analysed += Self.frame
-            let loudness = (energy / Float(Self.frame)).squareRoot()
-            let changeLoudness = (change / Float(Self.frame)).squareRoot()
+            let loudness = vDSP.rootMeanSquare(current)
             let room = min(0.01, loudness < (roomLoudness ?? .infinity) ? loudness : roomLoudness! * 1.001)
             roomLoudness = room
             // A room can hum or hiss: a frame is quiet when it is not much louder than the room.
@@ -81,11 +83,29 @@ nonisolated struct LookPlanner {
                 if quietSince != nil { soundSince = frameStart }
                 quietSince = nil
             }
-            if listensForStrikes, loudness >= silence, changeLoudness > 2 * (recentChange.max() ?? 0) { strikes.append(frameStart) }
-            recentChange.append(changeLoudness)
-            if recentChange.count > 3 { recentChange.removeFirst() }
+            if listensForStrikes { listen(to: current, startingAt: frameStart, loudness: loudness) }
+            lastFrame = current
         }
         pending.removeFirst(offset)
+    }
+
+    /// Finds strikes: a frame whose flux peaks above the recent flux. A peak is known one frame later,
+    /// and it is put at the start of the two frames that showed it.
+    private mutating func listen(to current: [Float], startingAt frameStart: Int, loudness: Float) {
+        let (real, imaginary) = Self.dft.transform(inputReal: vDSP.multiply(lastFrame + current, Self.window), inputImaginary: Self.zeros)
+        let magnitudes = vDSP.hypot(real[...Self.frame], imaginary[...Self.frame])
+        let spectrum = magnitudes.map { log1p(100 * $0 / Float(2 * Self.frame)) }
+        let flux = lastSpectrum.map { zip(spectrum, $0).reduce(0) { $0 + max(0, $1.0 - $1.1) } } ?? 0
+        lastSpectrum = spectrum
+        recentFlux.append(flux)
+        if recentFlux.count > Self.fluxHistory + 3 { recentFlux.removeFirst() }
+        guard recentFlux.count >= 3, loudness >= silence else { return }
+        let (before, peak, after) = (recentFlux[recentFlux.count - 3], recentFlux[recentFlux.count - 2], recentFlux[recentFlux.count - 1])
+        let history = recentFlux.dropLast(3).sorted()
+        let median = history.isEmpty ? 0 : history[history.count / 2]
+        if peak >= before, peak >= after, peak > Self.fluxRise * median + Self.fluxFloor {
+            strikes.append(frameStart - 2 * Self.frame)
+        }
     }
 
     /// Whether the model should look at the sound now. `heard` samples came in so far, the last look ended at

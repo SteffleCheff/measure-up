@@ -43,9 +43,9 @@ nonisolated struct LookPlannerTests {
         let strike = Int(3 * rate)
         let looks = looks(room(3) + note(1), planner: planner)
         let first = try #require(looks.first { $0 > strike })
-        // The planner hears the strike in the model's frame that holds it.
-        let readable = strike / LookPlanner.frame * LookPlanner.frame + planner.lookahead + 2 * LookPlanner.frame
-        #expect(first >= readable && first < readable + 221, "\(first - strike)")
+        // The planner puts a strike at the start of the model's frames that show it, so up to two frames early.
+        let delay = first - strike
+        #expect(delay >= planner.lookahead && delay < planner.lookahead + 3 * LookPlanner.frame + 221, "\(delay)")
     }
 
     @Test func keepsLookingWhileAKeySounds() {
