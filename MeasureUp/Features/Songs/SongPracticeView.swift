@@ -68,6 +68,8 @@ struct SongPracticeView: View {
     }
 
     init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false) {
+        // Choices kept from before, or bars picked for another hand, may leave the hand without notes.
+        let settings = settings.playable(in: score)
         self.score = score
         self.isAdjustable = isAdjustable
         _settings = State(initialValue: settings)
@@ -569,7 +571,10 @@ struct SongPracticeView: View {
     private func startBeat() {
         player.stop()
         stopBeat()
-        let follower = BeatFollower(moments: ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands),
+        let moments = ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands)
+        // Nothing to play for the picked hand in these bars, so there is no run to start.
+        guard !moments.isEmpty else { return }
+        let follower = BeatFollower(moments: moments,
                                     tempo: score.tempoMap(share: tempo),
                                     barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound),
                                     clickBeats: score.clickBeats(ofBar: settings.bars.lowerBound))

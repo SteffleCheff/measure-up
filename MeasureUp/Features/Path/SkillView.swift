@@ -243,7 +243,8 @@ struct SkillView: View {
             if let song = songs.first { songTest = inTime(song, hands: PathProgress.testHands(for: skill, in: song)) }
         case .reading:
             guard let song = unseen else { return }
-            songTest = SongTest(score: song, settings: PracticeSettings(bars: 1...min(8, song.barCount), hands: .right, tempo: 1, inTime: false,
+            let bars = 1...min(8, song.barCount)
+            songTest = SongTest(score: song, settings: PracticeSettings(bars: bars, hands: song.playableHands(.right, inBars: bars), tempo: 1, inTime: false,
                                                                         click: false, view: .sheetMusic, repeats: false, playsOtherHand: false,
                                                                         showsKeys: false))
         }

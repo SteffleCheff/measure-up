@@ -51,6 +51,15 @@ struct PracticeSettingsTests {
         #expect(PracticeSettings.saved(for: score, in: defaults).bars == 4...4)
     }
 
+    /// The song has only right-hand notes.
+    @Test func aHandWithoutNotesOpensWithBothHands() {
+        var settings = PracticeSettings.saved(for: score, in: emptyDefaults())
+        settings.hands = .left
+        #expect(settings.playable(in: score).hands == .both)
+        settings.hands = .right
+        #expect(settings.playable(in: score) == settings)
+    }
+
     @Test func aSongNeverSetUpHasNoSummary() {
         #expect(PracticeSettings.savedSummary(for: score, in: emptyDefaults()) == nil)
     }
