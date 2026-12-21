@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What to practise of a song, picked on the setup screen.
+/// What to practise of a song, picked in the practice settings.
 struct PracticeSettings: Hashable {
     var bars: ClosedRange<Int>
     var hands: Hands
@@ -24,9 +24,16 @@ enum SongView: String {
 
 /// Plays a passage of a song on its sheet music. At my pace the cursor waits for the right notes.
 /// In time the cursor moves on the beat and each note is marked on time, early, late or missed.
+/// A song opens straight away with the choices kept for it. The practice settings open over it at any time:
+/// opening them pauses the music, and new choices start the passage again and are kept for the next time.
 struct SongPracticeView: View {
     let score: Score
-    let settings: PracticeSettings
+    /// Whether the learner can change the settings. A skill test keeps the settings of its test.
+    let isAdjustable: Bool
+    @State private var settings: PracticeSettings
+    /// The choices the settings edit, taken over when they close.
+    @State private var draft: PracticeSettings
+    @State private var showsSettings = false
 
     @Environment(PianoSound.self) private var sound
     @Environment(NoteInput.self) private var input
@@ -52,9 +59,16 @@ struct SongPracticeView: View {
     @State private var beatNow = Date.now
     @State private var isLandscape = false
 
-    init(score: Score, settings: PracticeSettings) {
+    /// The song with the choices kept for it, which the learner can change.
+    init(score: Score) {
+        self.init(score: score, settings: .saved(for: score), isAdjustable: true)
+    }
+
+    init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false) {
         self.score = score
-        self.settings = settings
+        self.isAdjustable = isAdjustable
+        _settings = State(initialValue: settings)
+        _draft = State(initialValue: settings)
         _follower = State(initialValue: ScoreFollower(score: score, bars: settings.bars, hands: settings.hands))
         _tempo = State(initialValue: settings.tempo)
     }
@@ -68,8 +82,8 @@ struct SongPracticeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             if showsFallingNotes { fallingNotes } else { sheet }
+            transport
             // Landscape has no height to spare for the summary, so it covers the keys there.
             if let summary = visibleSummary, !(isOneRow && showsKeyboard) { beatSummary(summary) }
             if showsKeyboard {
@@ -88,7 +102,11 @@ struct SongPracticeView: View {
         .stage()
         .navigationTitle(score.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { titleView } }
         .settingsButton()
+        .sheet(isPresented: $showsSettings, onDismiss: applySettings) {
+            SongSettingsView(score: score, settings: $draft)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-songPractice")
         .onNoteOn { handle($0) }
@@ -97,7 +115,13 @@ struct SongPracticeView: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { restart() }
         }
-        .onAppear { lastSongID = score.id }
+        .onAppear {
+            lastSongID = score.id
+            // The screenshots and UI tests open a song by launch argument, with its settings open or not, and only once.
+            guard isAdjustable, let screen = AppEnvironment.startScreen, screen == "song-setup" || screen == "song-practice" else { return }
+            AppEnvironment.startScreen = nil
+            if screen == "song-setup" { openSettings() }
+        }
         .onDisappear {
             player.stop()
             accompaniment.stop()
@@ -137,24 +161,56 @@ struct SongPracticeView: View {
     private var isCompactHeight: Bool { verticalSizeClass == .compact }
     private var isOneRow: Bool { isCompactHeight || isLandscape }
 
-    /// The passage and the buttons in one row, so the music gets the height. An upright iPhone shows the buttons as icons only.
-    private var header: some View {
-        HStack(spacing: 12) {
-            passageRow
-            Group {
-                if horizontalSizeClass == .regular || isOneRow { controls.labelStyle(.titleAndIcon) } else { controls.labelStyle(.iconOnly) }
+    /// The title, and under it what is practised. Tapping that opens the practice settings: the one way in, which also
+    /// says what is set.
+    private var titleView: some View {
+        VStack(spacing: 1) {
+            Text(score.title).font(.system(.headline, design: .serif).bold()).foregroundStyle(Color.textPrimary).lineLimit(1)
+            if isAdjustable {
+                Button(action: openSettings) {
+                    HStack(spacing: 3) {
+                        Text(shortPassage)
+                        Image(systemName: "chevron.down").imageScale(.small)
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color.accent)
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(passage)
+                .accessibilityHint("Opens the practice settings")
+                .accessibilityIdentifier("song-settings")
+            } else {
+                Text(shortPassage).font(.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
             }
-            .fixedSize()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, isCompactHeight ? 4 : 8)
-        .padding(.bottom, isCompactHeight ? 8 : 12)
     }
 
-    /// The passage, and with the microphone on the last note it heard, so the learner sees it hears the piano.
-    private var passageRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(passage).font(.footnote.weight(.medium)).foregroundStyle(Color.textSecondary).lineLimit(2)
+    /// "Bars 1 to 8, right hand, 60%", or "at my pace" instead of the tempo. VoiceOver reads it for the subtitle.
+    private var passage: String {
+        let bars = settings.bars.count == 1 ? "Bar \(settings.bars.lowerBound)" : "Bars \(settings.bars.lowerBound) to \(settings.bars.upperBound)"
+        return "\(bars), \(handsName), \(settings.inTime ? "\(Int((tempo * 100).rounded()))%" : "at my pace")"
+    }
+
+    /// "Bars 1–8 · right hand · 60%": short enough for one line under the title.
+    private var shortPassage: String {
+        let bars = settings.bars.count == 1 ? "Bar \(settings.bars.lowerBound)" : "Bars \(settings.bars.lowerBound)–\(settings.bars.upperBound)"
+        return ([bars, handsName] + (settings.inTime ? ["\(Int((tempo * 100).rounded()))%"] : [])).joined(separator: " · ")
+    }
+
+    private var handsName: String {
+        switch settings.hands {
+        case .right: "right hand"
+        case .left: "left hand"
+        case .both: "both hands"
+        }
+    }
+
+    /// The buttons that play, between the music and the keys, where the hands already are. At my pace Listen and
+    /// Restart sit at the two ends; in time the count-in fills the middle. With the microphone on, the last note it
+    /// heard shows above them, so the learner sees it hears the piano.
+    private var transport: some View {
+        VStack(spacing: 6) {
             if microphone.isListening {
                 let heard = input.lastNoteOn.flatMap { $0.source == .microphone ? Note.name($0.note) : nil }
                 Label(heard.map { "Heard \($0)" } ?? "Play a note", systemImage: "mic.fill")
@@ -163,43 +219,43 @@ struct SongPracticeView: View {
                     .lineLimit(1)
                     .accessibilityIdentifier("song-microphone")
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// "Bars 1 to 8, right hand, 60%", or "at my pace" instead of the tempo.
-    private var passage: String {
-        let bars = settings.bars.count == 1 ? "Bar \(settings.bars.lowerBound)" : "Bars \(settings.bars.lowerBound) to \(settings.bars.upperBound)"
-        let hands = switch settings.hands {
-        case .right: "right hand"
-        case .left: "left hand"
-        case .both: "both hands"
-        }
-        return "\(bars), \(hands), \(settings.inTime ? "\(Int((tempo * 100).rounded()))%" : "at my pace")"
-    }
-
-    private var controls: some View {
-        HStack(spacing: 10) {
-            Button(player.isPlaying ? "Stop" : "Listen", systemImage: player.isPlaying ? "stop.fill" : "ear") {
-                player.isPlaying ? player.stop() : listen()
-            }
-            .buttonStyle(.secondary)
-            .disabled(isBeatRunning)
-            .accessibilityIdentifier("song-listen")
-            if settings.inTime {
-                Button(isBeatRunning ? "Stop" : "Start with count-in", systemImage: isBeatRunning ? "stop.fill" : "metronome") {
-                    isBeatRunning ? stopBeat() : startBeat()
+            HStack(spacing: 10) {
+                // In time on an iPhone the count-in needs the width, so Listen shows as its icon.
+                if settings.inTime && horizontalSizeClass == .compact && !isOneRow {
+                    listenButton.labelStyle(.iconOnly)
+                } else {
+                    listenButton.labelStyle(.titleAndIcon)
                 }
-                .buttonStyle(.primary)
-                // The main action keeps its words even where the other buttons show only icons.
-                .labelStyle(.titleAndIcon)
-                .accessibilityIdentifier("song-beat")
-            } else {
-                Button("Restart", systemImage: "arrow.counterclockwise") { restart() }
-                    .buttonStyle(.secondary)
-                    .accessibilityIdentifier("song-restart")
+                if settings.inTime {
+                    Button { isBeatRunning ? stopBeat() : startBeat() } label: {
+                        Label(isBeatRunning ? "Stop" : "Start with count-in", systemImage: isBeatRunning ? "stop.fill" : "metronome")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("song-beat")
+                } else {
+                    Spacer(minLength: 0)
+                    Button("Restart", systemImage: "arrow.counterclockwise") { restart() }
+                        .buttonStyle(.secondary)
+                        .accessibilityIdentifier("song-restart")
+                }
             }
+            .frame(maxWidth: 640)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, isCompactHeight ? 12 : 16)
+        // The sheet music keeps a margin under it, the falling notes run down to the keys.
+        .padding(.top, showsFallingNotes ? 10 : 0)
+        .padding(.bottom, isCompactHeight ? 6 : 10)
+    }
+
+    private var listenButton: some View {
+        Button(player.isPlaying ? "Stop" : "Listen", systemImage: player.isPlaying ? "stop.fill" : "ear") {
+            player.isPlaying ? player.stop() : listen()
+        }
+        .buttonStyle(.secondary)
+        .disabled(isBeatRunning)
+        .accessibilityIdentifier("song-listen")
     }
 
     /// The sheet music on a page of its own.
@@ -230,7 +286,7 @@ struct SongPracticeView: View {
     private var fallingTiming: ScorePlayer.Timing? {
         if let timing = player.timing { return timing }
         guard isBeatRunning, let beatFollower, let start = beatFollower.date(ofBeat: 0) else { return nil }
-        return ScorePlayer.Timing(start: start, firstBeat: beatFollower.firstBeat, secondsPerBeat: beatFollower.secondsPerBeat)
+        return ScorePlayer.Timing(start: start, firstBeat: beatFollower.firstBeat, tempo: beatFollower.tempo)
     }
 
     /// The beat at the keys while no music runs: the moment due, or where a run in time ended.
@@ -269,7 +325,7 @@ struct SongPracticeView: View {
                 if !isCompactHeight { ProgressRing(value: 1, size: 44) }
                 Text("Well played").font(.cardTitle).foregroundStyle(Color.textPrimary)
                 HStack(spacing: 12) {
-                    Button("Change settings") { dismiss() }
+                    Button("Change settings") { isAdjustable ? openSettings() : dismiss() }
                         .buttonStyle(.secondary)
                         .accessibilityIdentifier("song-changeSettings")
                     Button("Play again", systemImage: "arrow.counterclockwise") { restart() }
@@ -464,6 +520,26 @@ struct SongPracticeView: View {
 
     // MARK: Actions
 
+    /// Pauses the music and opens the settings on the choices of now.
+    private func openSettings() {
+        player.stop()
+        stopBeat()
+        draft = settings
+        showsSettings = true
+    }
+
+    /// New choices are kept for the song and start the passage again with them. The same choices leave the practice as it was.
+    private func applySettings() {
+        guard isAdjustable, draft != settings else { return }
+        draft.save(for: score)
+        settings = draft
+        tempo = draft.tempo
+        accompaniment.stop()
+        beatFollower = nil
+        flashedNote = nil
+        follower = ScoreFollower(score: score, bars: draft.bars, hands: draft.hands)
+    }
+
     static let slowestTempo = 0.4
 
     /// One tenth slower, rounded so repeated steps land on 0.5 and 0.4, not 0.39999.
@@ -489,7 +565,7 @@ struct SongPracticeView: View {
         player.stop()
         stopBeat()
         let follower = BeatFollower(moments: ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands),
-                                    secondsPerBeat: 60 / (Double(score.tempo) * tempo),
+                                    tempo: score.tempoMap(share: tempo),
                                     barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound))
         // A short lead lets the audio engine start before the first click is due.
         follower.start(at: .now + 0.3)

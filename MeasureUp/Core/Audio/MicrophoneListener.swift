@@ -97,17 +97,6 @@ final class MicrophoneListener {
             return noErr
         }
     }
-
-    /// A tap that feeds a `ListeningStream`, for sound that comes as `AVAudioPCMBuffer`s.
-    nonisolated static func makeTap(format: AVAudioFormat, recognizer: NoteRecognizer,
-                                    onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) -> AVAudioNodeTapBlock {
-        let stream = ListeningStream(sampleRate: format.sampleRate, recognizer: recognizer, onEvents: onEvents)
-        return { buffer, time in
-            guard let channel = buffer.floatChannelData?[0] else { return }
-            stream.receive(Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))),
-                           hostTime: time.isHostTimeValid ? time.hostTime : 0)
-        }
-    }
 }
 
 /// Turns the microphone's sound into note events with `NoteRecognizer`.
@@ -139,6 +128,8 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     private var converted = 0
     private var lookedUntil = 0
     private var isRecognizing = false
+    /// Waiting for the model to have looked at all the sound it was given.
+    private var idleWaiters: [@Sendable () -> Void] = []
 
     init(sampleRate: Double, recognizer: NoteRecognizer, onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
         self.recognizer = recognizer
@@ -158,9 +149,25 @@ nonisolated final class ListeningStream: @unchecked Sendable {
         }
     }
 
+    /// Calls `body` on the main queue once the model has looked at all the sound given so far, after that look's events.
+    /// Sound shorter than a `hop` after the last look waits for more. Tests use this instead of waiting a guessed time.
+    func whenIdle(_ body: @escaping @Sendable () -> Void) {
+        audioQueue.async { [self] in
+            idleWaiters.append(body)
+            recognizeIfDue()
+        }
+    }
+
     /// On `audioQueue`.
     private func recognizeIfDue() {
-        guard converted - lookedUntil >= Self.hop, !isRecognizing, let firstSample else { return }
+        guard !isRecognizing else { return }
+        guard converted - lookedUntil >= Self.hop, let firstSample else {
+            let waiters = idleWaiters
+            idleWaiters = []
+            // Behind the events of the last look, which are already on the main queue.
+            for waiter in waiters { DispatchQueue.main.async(execute: waiter) }
+            return
+        }
         // The sample after the last one kept, and the first one kept.
         let keptFrom = converted - samples.count
         let end = max(min(converted, lookedUntil + Self.longestStep), keptFrom + min(samples.count, NoteRecognizer.windowLength))

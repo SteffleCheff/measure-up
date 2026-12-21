@@ -23,36 +23,17 @@ struct MicrophoneTapTests {
         }
     }
 
-    /// Feeds the samples in 480-frame buffers as fast as a microphone gives them, and collects the events until the model is done.
-    /// The model skips looks while it is busy, so sound that came faster than that would skip notes.
+    /// Feeds the samples in 4800-frame buffers like a tap delivers, all at once, and collects the events once the model is done.
+    /// The stream catches up on sound that comes faster than the model looks, so no time needs to pass.
     func hear(_ samples: [Float]) async throws -> (events: [NoteRecognizer.Event], start: Date) {
         var heard: [NoteRecognizer.Event] = []
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1))
-        var longestDelay: TimeInterval = 0
-        let tap = MicrophoneListener.makeTap(format: format, recognizer: try NoteRecognizer()) { events in
-            heard += events
-            for case .on(_, let time) in events { longestDelay = max(longestDelay, Date.now.timeIntervalSince(time)) }
+        let stream = ListeningStream(sampleRate: sampleRate, recognizer: try NoteRecognizer()) { heard += $0 }
+        let hostTime = mach_absolute_time()
+        let start = MIDIManager.date(of: hostTime)
+        for offset in stride(from: 0, to: samples.count, by: 4800) {
+            stream.receive(Array(samples[offset..<min(offset + 4800, samples.count)]), hostTime: hostTime)
         }
-        // The sound starts when the first buffer goes in, which can be a moment after the loop starts.
-        var start = Date.distantPast
-        let clock = ContinuousClock()
-        let started = clock.now
-        for offset in stride(from: 0, to: samples.count, by: 480) {
-            try await clock.sleep(until: started + .seconds(Double(offset) / sampleRate))
-            let chunk = samples[offset..<min(offset + 480, samples.count)]
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk.count)))
-            buffer.frameLength = AVAudioFrameCount(chunk.count)
-            for (index, sample) in chunk.enumerated() { buffer.floatChannelData![0][index] = sample }
-            let hostTime = mach_absolute_time()
-            if offset == 0 { start = MIDIManager.date(of: hostTime) }
-            tap(buffer, AVAudioTime(hostTime: hostTime))
-        }
-        var lastCount = -1
-        while heard.count != lastCount {
-            lastCount = heard.count
-            try await Task.sleep(for: .seconds(1))
-        }
-        print("Longest time from a key going down to the app hearing it: \(Int(longestDelay * 1000)) ms")
+        await withCheckedContinuation { continuation in stream.whenIdle { continuation.resume() } }
         return (heard, start)
     }
 
