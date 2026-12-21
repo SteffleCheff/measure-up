@@ -28,6 +28,9 @@ nonisolated struct LookPlanner {
     private(set) var strikes: [Int] = []
     /// The first sample of the quiet that lasts until now, or nil while there is sound.
     private(set) var quietSince: Int? = 0
+    /// Where the sound after the last quiet began: the rest of the time between looks counts from there,
+    /// because a look right as the sound comes back can not read it yet.
+    private var soundSince = 0
     private var analysed = 0
     private var pending: [Float] = []
     private var lastSample: Float = 0
@@ -75,6 +78,7 @@ nonisolated struct LookPlanner {
             if loudness < max(silence, 2 * room) {
                 if quietSince == nil { quietSince = frameStart }
             } else {
+                if quietSince != nil { soundSince = frameStart }
                 quietSince = nil
             }
             if listensForStrikes, loudness >= silence, changeLoudness > 2 * (recentChange.max() ?? 0) { strikes.append(frameStart) }
@@ -100,6 +104,6 @@ nonisolated struct LookPlanner {
         }
         // Quiet, nothing sounding, and the second look has read past the start of the quiet: nothing left to hear.
         if skipsSilence, !isSounding, let quietSince, lookedUntil - secondLook > quietSince { return false }
-        return sinceLastLook >= restHop
+        return heard - max(lookedUntil, skipsSilence ? soundSince : 0) >= restHop
     }
 }

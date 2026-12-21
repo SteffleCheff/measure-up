@@ -91,10 +91,11 @@ nonisolated struct ListeningBenchmark {
         return run
     }
 
-    static func percentile(_ values: [Double], _ fraction: Double) -> Double {
-        guard !values.isEmpty else { return .nan }
+    /// The value `fraction` of the way up, in whole milliseconds, or "-" when there are none.
+    static func milliseconds(_ values: [Double], _ fraction: Double) -> String {
+        guard !values.isEmpty else { return "-" }
         let sorted = values.sorted()
-        return sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * fraction + 0.5))]
+        return "\(Int(sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * fraction + 0.5))] * 1000))"
     }
 
     @Test(.enabled(if: !recordings.isEmpty, "needs recordings in build/recordings"))
@@ -122,7 +123,7 @@ nonisolated struct ListeningBenchmark {
                 let matched = latencies.count
                 let late = latencies.filter { $0 > 0.3 }.count
                 report += "-- \(way.name): \(run.onsets.count) notes, \(matched) of the reference's \(reference.count)"
-                    + ", latency median \(Int(Self.percentile(latencies, 0.5) * 1000)) ms, 90% \(Int(Self.percentile(latencies, 0.9) * 1000)) ms"
+                    + ", latency median \(Self.milliseconds(latencies, 0.5)) ms, 90% \(Self.milliseconds(latencies, 0.9)) ms"
                     + ", \(late) late (>300 ms), \(run.looks) looks, model \(String(format: "%.1f", run.modelSeconds / seconds * 100))% of the time\n"
                 var total = totals[way.name] ?? (0, 0, 0, [], 0, 0, 0, 0)
                 total.heard += run.onsets.count; total.matched += matched; total.reference += reference.count
@@ -133,10 +134,10 @@ nonisolated struct ListeningBenchmark {
         report += "\n=== All recordings and the quiet room\n"
         for way in Self.ways {
             guard let total = totals[way.name] else { continue }
-            let mean = total.latencies.reduce(0, +) / Double(max(1, total.latencies.count))
+            let mean = total.latencies.isEmpty ? "-" : "\(Int(total.latencies.reduce(0, +) / Double(total.latencies.count) * 1000))"
             report += "-- \(way.name): heard \(total.matched)/\(total.reference) reference notes, \(total.heard - total.matched) extra"
-                + ", latency mean \(Int(mean * 1000)) ms, median \(Int(Self.percentile(total.latencies, 0.5) * 1000)) ms"
-                + ", 90% \(Int(Self.percentile(total.latencies, 0.9) * 1000)) ms, \(total.late) late"
+                + ", latency mean \(mean) ms, median \(Self.milliseconds(total.latencies, 0.5)) ms"
+                + ", 90% \(Self.milliseconds(total.latencies, 0.9)) ms, \(total.late) late"
                 + ", \(total.looks) looks, model busy \(String(format: "%.1f", total.model / total.seconds * 100))% of the time\n"
         }
         print(report)
