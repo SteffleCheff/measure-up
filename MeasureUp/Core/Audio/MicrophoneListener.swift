@@ -130,11 +130,11 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     /// Waiting for the model to have looked at all the sound it was given.
     private var idleWaiters: [@Sendable () -> Void] = []
 
-    /// Without a `planner`, the stream plans its looks for the recognizer's `lookahead` and `secondLook`.
+    /// Without a `planner`, the stream plans its looks for the recognizer's `lookahead` and `laterLooks`.
     init(sampleRate: Double, recognizer: NoteRecognizer, planner: LookPlanner? = nil,
          onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
         self.recognizer = recognizer
-        self.planner = planner ?? LookPlanner(lookahead: recognizer.lookahead, secondLook: recognizer.secondLook ?? 0)
+        self.planner = planner ?? LookPlanner(lookahead: recognizer.lookahead, laterLooks: recognizer.laterLooks)
         self.onEvents = onEvents
         resampler = Resampler(from: sampleRate)
     }

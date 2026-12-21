@@ -5,8 +5,8 @@ import Foundation
 /// (Bittner et al., "A Lightweight Instrument-Agnostic Model for Polyphonic Note Transcription", 2022; Apache 2.0, see Resources/BasicPitch).
 /// The model sees two seconds at a time and is unsure about their last moments, because little sound follows them.
 /// So it reads the notes `lookahead` before the end of the sound: the app hears a key that much later, but with the time it went down.
-/// Near the end the model still misses a key now and then, so it looks at each moment again `secondLook` later, with more sound
-/// after it, and adds the keys it missed, also with the time they went down.
+/// Near the end the model still misses a key now and then, so it looks at each moment again after each of `laterLooks`,
+/// with more sound after it, and adds the keys it missed, also with the time they went down.
 nonisolated final class NoteRecognizer {
     enum Event: Equatable { case on(Int, at: Date), off(Int) }
 
@@ -16,7 +16,8 @@ nonisolated final class NoteRecognizer {
     let lookahead: TimeInterval
     private let onsetThreshold: Float
     private let noteThreshold: Float
-    let secondLook: TimeInterval?
+    /// Longer than `lookahead`, shortest first.
+    let laterLooks: [TimeInterval]
     /// A0, the model's first key.
     private static let lowestNote = 21
     /// The same note heard again this soon is the same key.
@@ -29,14 +30,15 @@ nonisolated final class NoteRecognizer {
     private var lastOnset: [Int: Date] = [:]
     /// The notes before this time were read from an earlier window.
     private var readUntil = Date.distantPast
-    /// The same for the second look.
-    private var secondReadUntil = Date.distantPast
+    /// The same for each later look.
+    private var laterReadUntil: [Date]
 
-    init(lookahead: TimeInterval = 0.12, onsetThreshold: Float = 0.6, noteThreshold: Float = 0.4, secondLook: TimeInterval? = 0.5) throws {
+    init(lookahead: TimeInterval = 0.12, laterLooks: [TimeInterval] = [0.5], onsetThreshold: Float = 0.6, noteThreshold: Float = 0.4) throws {
         self.lookahead = lookahead
         self.onsetThreshold = onsetThreshold
         self.noteThreshold = noteThreshold
-        self.secondLook = secondLook
+        self.laterLooks = laterLooks.sorted()
+        laterReadUntil = laterLooks.map { _ in .distantPast }
         let configuration = MLModelConfiguration()
         // The Neural Engine is quickest, and it leaves the graphics chip free to draw the app.
         configuration.computeUnits = .cpuAndNeuralEngine
@@ -73,10 +75,11 @@ nonisolated final class NoteRecognizer {
             events.append(.on(midi, at: time))
         }
 
-        if let secondLook {
-            let readFrom = max(secondReadUntil, windowStart)
-            secondReadUntil = end.addingTimeInterval(-secondLook)
-            for frame in 1..<frames - 1 where time(frame) >= readFrom && time(frame) < secondReadUntil {
+        // The oldest moments first, so that the strikes come in order.
+        for (index, later) in laterLooks.enumerated().reversed() {
+            let readFrom = max(laterReadUntil[index], windowStart)
+            laterReadUntil[index] = end.addingTimeInterval(-later)
+            for frame in 1..<frames - 1 where time(frame) >= readFrom && time(frame) < laterReadUntil[index] {
                 for key in 0..<keys where isStrike(frame, key) && isNew(Self.lowestNote + key, time(frame)) {
                     strike(Self.lowestNote + key, time(frame))
                 }

@@ -21,18 +21,25 @@ nonisolated struct ListeningBenchmark {
     struct Way {
         let name: String
         let lookahead: TimeInterval
+        let laterLooks: [TimeInterval]
         let planner: LookPlanner
+
+        init(_ name: String, lookahead: TimeInterval, laterLooks: [TimeInterval] = [0.5], planner: LookPlanner? = nil) {
+            self.name = name
+            self.lookahead = lookahead
+            self.laterLooks = laterLooks
+            self.planner = planner ?? LookPlanner(lookahead: lookahead, laterLooks: laterLooks)
+        }
     }
 
     static let ways: [Way] = [
-        Way(name: "before: every 50 ms, lookahead 120 ms", lookahead: 0.12, planner: .everyHop),
-        Way(name: "planner, lookahead 120 ms", lookahead: 0.12, planner: LookPlanner(lookahead: 0.12)),
-        Way(name: "planner, lookahead 90 ms", lookahead: 0.09, planner: LookPlanner(lookahead: 0.09)),
-        Way(name: "planner, lookahead 70 ms", lookahead: 0.07, planner: LookPlanner(lookahead: 0.07)),
-        Way(name: "planner, lookahead 60 ms", lookahead: 0.06, planner: LookPlanner(lookahead: 0.06)),
-        Way(name: "planner, lookahead 60 ms, rest 150 ms", lookahead: 0.06, planner: LookPlanner(lookahead: 0.06, restHop: 0.15)),
-        Way(name: "every 50 ms, lookahead 60 ms, no looks in silence", lookahead: 0.06,
-            planner: LookPlanner(lookahead: 0.06, shortestHop: 0.05, restHop: 0.05, listensForStrikes: false)),
+        Way("before: every 50 ms, lookahead 120 ms", lookahead: 0.12, planner: .everyHop),
+        Way("planner, lookahead 90 ms", lookahead: 0.09),
+        Way("planner, lookahead 60 ms, again at 120 ms", lookahead: 0.06, laterLooks: [0.12, 0.5]),
+        Way("planner, lookahead 70 ms, again at 120 ms", lookahead: 0.07, laterLooks: [0.12, 0.5]),
+        Way("planner, lookahead 60 ms, again at 100 ms", lookahead: 0.06, laterLooks: [0.1, 0.5]),
+        Way("planner, lookahead 50 ms, again at 100 ms", lookahead: 0.05, laterLooks: [0.1, 0.5]),
+        Way("planner, lookahead 70 ms, again at 150 ms", lookahead: 0.07, laterLooks: [0.15, 0.5]),
     ]
 
     struct Onset { let note: Int; let time: Double; let heardAt: Double }
@@ -59,8 +66,8 @@ nonisolated struct ListeningBenchmark {
     final class Flag: @unchecked Sendable { var isSet = false }
 
     /// Plays `sound` through a recognizer and planner like `ListeningStream` does, on a clock of its own.
-    static func run(_ sound: [Float], lookahead: TimeInterval, secondLook: TimeInterval?, planner: LookPlanner) throws -> Run {
-        let recognizer = try NoteRecognizer(lookahead: lookahead, secondLook: secondLook)
+    static func run(_ sound: [Float], lookahead: TimeInterval, laterLooks: [TimeInterval], planner: LookPlanner) throws -> Run {
+        let recognizer = try NoteRecognizer(lookahead: lookahead, laterLooks: laterLooks)
         var planner = planner
         let start = Date(timeIntervalSinceReferenceDate: 0)
         let rate = NoteRecognizer.sampleRate
@@ -109,10 +116,10 @@ nonisolated struct ListeningBenchmark {
         var totals: [String: (heard: Int, matched: Int, reference: Int, latencies: [Double], late: Int, looks: Int, model: Double, seconds: Double)] = [:]
         for (name, sound) in inputs {
             let seconds = Double(sound.count) / rate
-            let reference = try Self.run(sound, lookahead: 1.0, secondLook: nil, planner: .everyHop).onsets
+            let reference = try Self.run(sound, lookahead: 1.0, laterLooks: [], planner: .everyHop).onsets
             report += "\n=== \(name), \(String(format: "%.1f", seconds)) s, reference \(reference.count) notes\n"
             for way in Self.ways {
-                let run = try Self.run(sound, lookahead: way.lookahead, secondLook: 0.5, planner: way.planner)
+                let run = try Self.run(sound, lookahead: way.lookahead, laterLooks: way.laterLooks, planner: way.planner)
                 var unmatched = reference
                 var latencies: [Double] = []
                 for onset in run.onsets {

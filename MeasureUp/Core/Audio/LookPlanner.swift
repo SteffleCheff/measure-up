@@ -15,8 +15,11 @@ nonisolated struct LookPlanner {
 
     /// How long before the end of the sound the model reads its first look, in samples.
     let lookahead: Int
-    /// How long before the end the model looks again (`NoteRecognizer.secondLook`), in samples.
-    let secondLook: Int
+    /// How long before the end the model looks again after a strike, the shortest of `NoteRecognizer.laterLooks`
+    /// below `restHop`, in samples, or nil.
+    let followUp: Int?
+    /// The longest of the later looks: until it has read past the start of a quiet, the planner keeps looking.
+    let lastLook: Int
     /// The shortest time between two looks.
     let shortestHop: Int
     /// The time between looks when no key was struck. With `listensForStrikes` off, every look comes this often.
@@ -26,8 +29,9 @@ nonisolated struct LookPlanner {
     /// Below this loudness (RMS) a frame is never a strike.
     let silence: Float
 
-    /// The strikes heard, by their first sample, that no look has read yet.
+    /// The strikes heard, by their first sample, that no look has read yet, and those that the follow-up look has not.
     private(set) var strikes: [Int] = []
+    private(set) var followUps: [Int] = []
     /// The first sample of the quiet that lasts until now, or nil while there is sound.
     private(set) var quietSince: Int? = 0
     /// Where the sound after the last quiet began: the rest of the time between looks counts from there,
@@ -49,11 +53,12 @@ nonisolated struct LookPlanner {
     /// The loudness of the room: the quietest frame lately, which rises slowly so that it follows a noisier room.
     private var roomLoudness: Float?
 
-    init(lookahead: TimeInterval = 0.12, secondLook: TimeInterval = 0.5, shortestHop: TimeInterval = 0.02,
+    init(lookahead: TimeInterval = 0.12, laterLooks: [TimeInterval] = [0.5], shortestHop: TimeInterval = 0.02,
          restHop: TimeInterval = 0.25, listensForStrikes: Bool = true, skipsSilence: Bool = true, silence: Float = 0.002) {
         let samples = { (seconds: TimeInterval) in Int(seconds * NoteRecognizer.sampleRate) }
         self.lookahead = samples(lookahead)
-        self.secondLook = samples(secondLook)
+        followUp = laterLooks.filter { $0 < restHop }.min().map(samples)
+        lastLook = samples(laterLooks.max() ?? lookahead)
         self.shortestHop = samples(shortestHop)
         self.restHop = samples(restHop)
         self.listensForStrikes = listensForStrikes
@@ -112,18 +117,19 @@ nonisolated struct LookPlanner {
     /// `lookedUntil`, and `isSounding` says if the model hears keys down. `flush` looks at all sound not seen yet.
     mutating func shouldLook(heard: Int, lookedUntil: Int, isSounding: Bool, flush: Bool = false) -> Bool {
         let sinceLastLook = heard - lookedUntil
-        // A look that ended `lookahead` after a strike read it already.
-        strikes.removeAll { $0 <= lookedUntil - lookahead - 2 * Self.frame }
+        // A strike can be read once it is `lookahead` old, and the model's frame after it is in the window too.
+        let margin = 2 * Self.frame
+        // A look that ended that long after a strike read it already.
+        let read = strikes.filter { $0 <= lookedUntil - lookahead - margin }
+        strikes.removeAll { $0 <= lookedUntil - lookahead - margin }
+        if followUp != nil { followUps += read }
+        if let followUp { followUps.removeAll { $0 <= lookedUntil - followUp - margin } }
         guard sinceLastLook >= shortestHop else { return false }
         if flush { return true }
-        // A strike can be read once it is `lookahead` old, and the model's frame after it is in the window too.
-        let readable = heard - lookahead - 2 * Self.frame
-        if listensForStrikes, let first = strikes.first, first <= readable {
-            strikes.removeAll { $0 <= readable }
-            return true
-        }
-        // Quiet, nothing sounding, and the second look has read past the start of the quiet: nothing left to hear.
-        if skipsSilence, !isSounding, let quietSince, lookedUntil - secondLook > quietSince { return false }
+        if listensForStrikes, let first = strikes.first, first <= heard - lookahead - margin { return true }
+        if listensForStrikes, let followUp, let first = followUps.first, first <= heard - followUp - margin { return true }
+        // Quiet, nothing sounding, and the last look has read past the start of the quiet: nothing left to hear.
+        if skipsSilence, !isSounding, let quietSince, lookedUntil - lastLook > quietSince { return false }
         return heard - max(lookedUntil, skipsSilence ? soundSince : 0) >= restHop
     }
 }
