@@ -34,11 +34,11 @@ struct ProgressStoreTests {
         let score = Score(id: "s", title: "S", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
                           events: (0..<4).map { ScoreEvent(start: Double($0) * 4, beats: 4, midi: [60], hand: .right, finger: nil) }
                               + [ScoreEvent(start: 12, beats: 4, midi: [48], hand: .left, finger: nil)])
-        store.logRun(of: score, bars: 1...4, hands: .left, cleanBars: [4])
+        store.logRun(of: score, bars: 1...4, hands: .left, cleanBars: [4], tempo: nil)
         #expect(store.plays.last?.result == 1, "a perfect left hand")
-        store.logRun(of: score, bars: 1...4, hands: .right, cleanBars: [1, 2, 3])
+        store.logRun(of: score, bars: 1...4, hands: .right, cleanBars: [1, 2, 3], tempo: nil)
         #expect(store.plays.last?.result == 0.75, "a missed bar with notes still counts")
-        store.logRun(of: score, bars: 1...3, hands: .left, cleanBars: [])
+        store.logRun(of: score, bars: 1...3, hands: .left, cleanBars: [], tempo: nil)
         #expect(store.plays.count == 2, "a passage without notes logs nothing")
     }
 
@@ -75,6 +75,41 @@ struct ProgressStoreTests {
         #expect(store.bestAccuracy(game: .noteReading, level: 1, key: nil) == 0)
         #expect(store.songProgress(for: SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self)).songs.first { $0.id == "ode-to-joy" }!).total > 0)
         #expect(store.practiceDays.count == 1)
+    }
+
+    /// The play record as it was before it kept the bars, hands and tempo of a run.
+    enum EarlierSchema {
+        @Model
+        final class PlayRecord {
+            var date: Date
+            var item: String
+            var result: Double
+
+            init(date: Date, item: String, result: Double) {
+                self.date = date
+                self.item = item
+                self.result = result
+            }
+        }
+    }
+
+    @Test func opensAStoreWithRunsSavedWithoutTheirBars() throws {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID()).store")
+        do {
+            let earlier = try ModelContainer(for: Schema([EarlierSchema.PlayRecord.self]), configurations: ModelConfiguration(url: url))
+            earlier.mainContext.insert(EarlierSchema.PlayRecord(date: wednesday, item: "song:s", result: 0.9))
+            try earlier.mainContext.save()
+        }
+        let container = try ProgressSchema.makeContainer(url: url)
+        let play = try #require(ProgressStore(context: container.mainContext).plays.first)
+        #expect(play.date == wednesday && play.item == "song:s" && play.result == 0.9)
+        #expect(play.firstBar == nil && play.lastBar == nil && play.hands == nil && play.tempo == nil)
+    }
+
+    @Test func aRunKeepsItsBarsHandsAndTempo() throws {
+        store.logRun(of: PathProgressTests.duet, bars: 2...5, hands: .both, cleanBars: [2, 3, 4, 5], tempo: 0.8)
+        let play = try #require(ProgressStore(context: container.mainContext).plays.first)
+        #expect(play.firstBar == 2 && play.lastBar == 5 && play.hands == Hands.both.rawValue && play.tempo == 0.8)
     }
 
     @Test func songRunKeepsTheBestPerBarAndPart() throws {
