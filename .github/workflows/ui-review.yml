@@ -1,0 +1,30 @@
+name: ui-review
+on:
+  push:
+    branches: [test/ui-review-screens]
+permissions:
+  contents: write
+jobs:
+  tour:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tour
+        run: |
+          mkdir -p /tmp/review
+          pick() { xcrun simctl list devices available --json | jq -r --arg p "$1" '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($p))] | last | .udid'; }
+          xcodebuild build-for-testing -project MeasureUp.xcodeproj -scheme MeasureUp -destination "generic/platform=iOS Simulator" -derivedDataPath build/r -quiet
+          for name in "iPhone" "iPad Pro"; do
+            udid=$(pick "$name"); xcrun simctl boot "$udid" || true; xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+            xcodebuild test-without-building -project MeasureUp.xcodeproj -scheme MeasureUp -destination "id=$udid" -derivedDataPath build/r -only-testing:MeasureUpUITests/ReviewTour 2>&1 | grep -E "TOUR|error:|Test Case|FAILED|SUCCEEDED" | tee -a /tmp/review/log.txt || true
+            xcrun simctl shutdown "$udid"
+          done
+          for f in /tmp/review/*.png; do sips -Z 1400 "$f" >/dev/null; done
+      - name: Keep
+        if: always()
+        run: |
+          mkdir -p review && cp /tmp/review/* review/
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -f review && git commit -qm "test: add the review pictures" && git push origin HEAD:test/ui-review-screens
