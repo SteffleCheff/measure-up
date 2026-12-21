@@ -353,10 +353,66 @@ final class AppUITests: XCTestCase {
         return false
     }
 
+    /// A new learner starts with a lesson, not a test: read, find the keys, and the lesson inks in on home.
+    @MainActor
+    func testLearnTheFirstLesson() {
+        let app = launch(screen: nil)
+        let note = element(app, "today-lesson:keys")
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "home-next").label, "Find your way on the keys")
+        screenshot(app, "home-lessons")
+        note.tap()
+        XCTAssertTrue(element(app, "screen-lesson").waitForExistence(timeout: 5))
+        let title = element(app, "lesson-title")
+        screenshot(app, "lesson-sit")
+        app.buttons["lesson-next"].tap()
+        screenshot(app, "lesson-black-keys")
+        app.buttons["lesson-next"].tap()
+        XCTAssertEqual(title.label, "Find C")
+        element(app, "key-62").tap()
+        for key in [48, 60, 72] { element(app, "key-\(key)").tap() }
+        XCTAssertTrue(app.buttons["lesson-next"].waitForExistence(timeout: 3))
+        screenshot(app, "lesson-found")
+        for keys in [[53, 65], [50, 62], [60]] {
+            app.buttons["lesson-next"].tap()
+            for key in keys { element(app, "key-\(key)").tap() }
+            XCTAssertTrue(app.buttons["lesson-next"].waitForExistence(timeout: 3))
+        }
+        app.buttons["lesson-next"].tap()
+        XCTAssertEqual(element(app, "lesson-result").label, "You learned it")
+        screenshot(app, "lesson-learned")
+        app.buttons["lesson-done"].tap()
+        XCTAssertTrue(app.buttons["Lessons, 1 of 8 learned"].waitForExistence(timeout: 5))
+    }
+
+    /// A wrong key: the coach names the spot, the drill plays only that spot, then the whole phrase comes again.
+    @MainActor
+    func testPractiseTheSpotTheCoachNames() {
+        let app = launch(screen: nil)
+        XCTAssertTrue(element(app, "home-lessons").waitForExistence(timeout: 5))
+        element(app, "home-lessons").tap()
+        XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
+        screenshot(app, "lessons")
+        element(app, "lesson-right-five").tap()
+        XCTAssertTrue(element(app, "screen-lesson").waitForExistence(timeout: 5))
+        for key in [60, 65, 62, 64] { element(app, "key-\(key)").tap() }
+        XCTAssertTrue(app.buttons["lesson-drill"].waitForExistence(timeout: 3))
+        XCTAssertTrue(element(app, "lesson-text").label.contains("F in place of D"), element(app, "lesson-text").label)
+        screenshot(app, "lesson-advice")
+        app.buttons["lesson-drill"].tap()
+        screenshot(app, "lesson-drill")
+        for _ in 0..<3 { for key in [60, 62] { element(app, "key-\(key)").tap() } }
+        XCTAssertEqual(element(app, "lesson-title").label, "The whole phrase again")
+        for key in [60, 62, 64] { element(app, "key-\(key)").tap() }
+        XCTAssertTrue(app.buttons["lesson-next"].waitForExistence(timeout: 3) || app.buttons["lesson-goOn"].exists)
+        app.buttons["closeLesson"].tap()
+        XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
+    }
+
     /// Home suggests a warm-up first and its note opens it. A round left before its end does not count as done.
     @MainActor
     func testTapTodaysNoteToStartIt() {
-        let app = launch(screen: nil)
+        let app = launch(screen: nil, withLessonsDone: true)
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
         // The warm-up game follows the next piece, so which game it is depends on the songs.
         let warmUp = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'today-game:'")).firstMatch
@@ -484,9 +540,10 @@ final class AppUITests: XCTestCase {
     }
 
     /// Most tests start in the songbook. `screen: nil` starts on home.
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false) -> XCUIApplication {
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withLessonsDone: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
+            + (withLessonsDone ? ["-withLessonsDone"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
         app.launch()
         return app

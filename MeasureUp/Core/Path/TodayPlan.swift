@@ -1,11 +1,15 @@
 import Foundation
 
-/// What to practise today, as the home screen suggests it: a warm-up game, a song, and the next test of the path.
+/// What to practise today, as the home screen suggests it: first a lesson and the proof of an earlier one, and once the
+/// lessons are done a warm-up game, a song, and the next test of the path.
 /// The learner can still pick anything in the songbook.
 enum TodayItem: Hashable, Identifiable {
     case warmUp(PracticeGame, level: Int)
     case song(Score)
     case test(Skill.ID)
+    case lesson(Lesson.ID)
+    /// What stayed from a lesson of an earlier day, played without help.
+    case proof(Lesson.ID)
 
     var id: String { key }
 
@@ -15,6 +19,8 @@ enum TodayItem: Hashable, Identifiable {
         case .warmUp(let game, let level): "game:\(game.rawValue):\(level)"
         case .song(let score): "song:\(score.id)"
         case .test(let skillID): "test:\(skillID)"
+        case .lesson(let id): "lesson:\(id)"
+        case .proof(let id): "proof:\(id)"
         }
     }
 
@@ -31,6 +37,12 @@ enum TodayItem: Hashable, Identifiable {
         case ("test", 2):
             guard Skill.all.contains(where: { $0.id == parts[1] }) else { return nil }
             self = .test(parts[1])
+        case ("lesson", 2):
+            guard Lesson.with(id: parts[1]) != nil else { return nil }
+            self = .lesson(parts[1])
+        case ("proof", 2):
+            guard Lesson.with(id: parts[1]) != nil else { return nil }
+            self = .proof(parts[1])
         default:
             return nil
         }
@@ -44,6 +56,18 @@ enum TodayItem: Hashable, Identifiable {
         case .song(let score): Skill.all.first { skill in
             if case .exercises(let exercises) = skill.test { exercises.contains { $0.score.id == score.id } } else { false }
         }
+        case .proof(let id): Skill.all.first { skill in
+            guard let exercise = Lesson.with(id: id)?.proves, case .exercises(let exercises) = skill.test else { return false }
+            return exercises == [exercise]
+        }
+        case .lesson: nil
+        }
+    }
+
+    var lesson: Lesson? {
+        switch self {
+        case .lesson(let id), .proof(let id): Lesson.with(id: id)
+        default: nil
         }
     }
 }
@@ -66,6 +90,17 @@ extension Skill {
 }
 
 enum TodayPlan {
+    /// While there are lessons, they lead the day: up to two proofs of lessons from earlier days to warm up, then the next
+    /// lesson (two on a day without proofs, they are short), then a song once the learner can play one. No tests yet:
+    /// the lessons teach first. Returns nil when no lesson and no proof is waiting.
+    static func lessonItems(_ lessons: [Lesson.ID: LessonProgress.State], states: [String: PathProgress.State], song: Score?) -> [TodayItem]? {
+        let due = Lesson.all.filter { lessons[$0.id] == .due }.prefix(2)
+        let new = Lesson.all.filter { lessons[$0.id] == .new }.prefix(due.isEmpty ? 2 : 1)
+        guard !due.isEmpty || !new.isEmpty else { return nil }
+        let playsSongs = lessons["first-tune"] != .new || states.values.contains { $0.isPassed }
+        return due.map { .proof($0.id) } + new.map { .lesson($0.id) } + (playsSongs ? song.map { [.song($0)] } ?? [] : [])
+    }
+
     /// The plan follows the next piece: its warm-up is the first skill the piece still misses that a game or exercise
     /// trains, and its test another skill it misses. Without a piece, or for what the piece leaves open, re-tests come
     /// first, then the next skill of each strand, like the path's own list. `song` is played when there is no piece.

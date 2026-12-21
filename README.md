@@ -7,6 +7,7 @@ MeasureUp helps adults who learn the piano on their own. You practise real songs
 - **Songs tab:** the songs that ship with the app, with the settings each one opens with. On iPad they are cards with a strip of their first bars. A song opens straight away, full screen, with the choices of its last practice, or the whole song with both hands at your own pace the first time. The practice settings open over it at any time, also during a pause and when you finish: which bars, which hands, the pace, the tempo and the view. Listen beside the bars plays them, so you hear that you picked the right place.
 - **Song practice:** the sheet music with a cursor. At my pace the music waits for each note. In time the music keeps going at the tempo you pick, and each note is marked on time, early, late or missed.
 - **Games tab:** six short games: chord sprint, chord families, ear training, note reading, progression player and rhythm tap.
+- **Lessons:** eight short lessons, "First notes", from finding the keys to a first tune in each hand. A lesson lets the learner hear and see something, try it in small steps, and practise the one spot that went wrong. Another day the learner shows it again without help. Until all are learned they lead the plan of the day, before any test.
 - **Path tab:** about 35 skills in five strands: technique, reading, rhythm, chords and harmony, and ear. Each skill has a test in a game, a song or a technique exercise. The app marks a skill as passed by itself when the learner passes its test, also in normal practice, and asks to check it again after a few weeks. Nothing in the songs or games is locked. The pass rules and the song difficulty are tuned in `Core/Path/PathTuning.swift`.
 
 ## The look
@@ -52,6 +53,7 @@ The app icon and how to render it again are in `docs/app-icon/`.
 ## Where things live
 
 - `MeasureUp/App`: app start, services, the Songs, Games and Path tabs.
+- `MeasureUp/Core/Lessons`: the lessons, the session that runs one, and the coach that finds the spot to practise.
 - `MeasureUp/Core/Path`: the skills, their pass rules, the technique exercises and the tuning table.
 - `MeasureUp/Core/MIDI`: note input from MIDI and the on-screen keys.
 - `MeasureUp/Core/Score`: sheet music model, song library, layout, notation, playback and following.

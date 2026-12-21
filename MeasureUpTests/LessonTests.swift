@@ -1,0 +1,192 @@
+import Foundation
+import Testing
+@testable import MeasureUp
+
+@MainActor
+struct LessonTests {
+    static let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    static func session(_ id: String, step: Int = 0, isProof: Bool = false) -> LessonSession {
+        let session = LessonSession(lesson: Lesson.with(id: id)!, isProof: isProof)
+        for _ in 0..<step { session.next() }
+        return session
+    }
+
+    /// Plays notes at the learner's pace, `seconds` apart, `pauses` longer before some of them.
+    static func play(_ session: LessonSession, _ notes: [Int], seconds: Double = 1, pauses: [Int: Double] = [:]) {
+        var time = start
+        for (index, note) in notes.enumerated() {
+            time += seconds + (pauses[index] ?? 0)
+            session.noteOn(note, at: time)
+        }
+    }
+
+    /// Plays every moment of a run in time, `offset` seconds off.
+    static func playInTime(_ session: LessonSession, leavingOut missing: Set<Int> = [], offset: Double = 0) throws {
+        let beat = try #require(session.startBeat(at: start))
+        for (index, moment) in beat.moments.enumerated() where !missing.contains(index) {
+            session.noteOn(moment.notes.min()!, at: beat.dueDate(of: index)! + offset)
+        }
+        session.tick(at: start + 120)
+    }
+
+    // MARK: Content
+
+    @Test func everyLessonHasStepsAProofAndItsOwnId() {
+        #expect(Set(Lesson.all.map(\.id)).count == Lesson.all.count)
+        for lesson in Lesson.all {
+            #expect(!lesson.steps.isEmpty && !lesson.proof.isEmpty, "\(lesson.id)")
+            #expect(TodayItem(key: "lesson:\(lesson.id)", songs: [])?.lesson?.id == lesson.id)
+            for score in (lesson.steps + lesson.proof).compactMap(\.score) {
+                #expect(!score.events.isEmpty && score.events.allSatisfy { $0.finger != nil && $0.midi.count == 1 }, "\(score.id) has a finger on every note")
+            }
+        }
+    }
+
+    @Test func aProofNeverLightsTheKeys() {
+        for lesson in Lesson.all {
+            for step in lesson.proof {
+                if case .play(_, let show, _) = step.task { #expect(show != .keys, "\(lesson.id)") }
+                if case .find(let find) = step.task { #expect(find.lit.isEmpty, "\(lesson.id)") }
+            }
+        }
+    }
+
+    @Test func theTunesAreTheOnesOfTheSongbook() throws {
+        let songs = SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self)).songs
+        func matches(_ song: String, _ phrase: Lesson.Phrase) throws {
+            let score = try #require(songs.first { $0.id == song })
+            var start = 0.0
+            var expected: [[Double]] = []
+            for note in phrase {
+                if note.key > 0 { expected.append([start, Double(note.key), note.beats]) }
+                start += note.beats
+            }
+            #expect(score.events.prefix(expected.count).map { [$0.start, Double($0.midi[0]), $0.beats] } == expected, "\(song)")
+        }
+        try matches("au-clair-de-la-lune", Lesson.auClair)
+        try matches("summ-summ-summ", Lesson.summ)
+    }
+
+    // MARK: The coach
+
+    @Test func aCleanPhraseMovesOn() {
+        let session = Self.session("right-five")
+        Self.play(session, [60, 62, 64])
+        #expect(session.phase == .stepDone)
+        session.next()
+        #expect(session.stepIndex == 1 && session.phase == .working)
+    }
+
+    @Test func aWrongKeyIsNamedAndDrilled() {
+        let session = Self.session("right-five")
+        Self.play(session, [60, 65, 62, 64])
+        #expect(session.phase == .advice(.wrongKey(index: 1, played: 65, times: 1)))
+        #expect(session.text(for: .wrongKey(index: 1, played: 65, times: 1)) == "You went too far right: F in place of D. D is under finger 2.")
+        session.startDrill()
+        #expect(session.phase == .drilling)
+        #expect(session.moments.map { $0.notes.min()! } == [60, 62, 60, 62, 60, 62], "only the move that went wrong, three times")
+        #expect(session.show == .keys)
+        Self.play(session, [60, 62, 60, 62, 60, 62])
+        #expect(session.phase == .working && session.isAgain && session.stepIndex == 0, "then the whole phrase again")
+        Self.play(session, [60, 62, 64])
+        #expect(session.phase == .stepDone)
+    }
+
+    @Test func aPauseAtTheSameMoveIsNoticed() {
+        // C D E F G F E D C, slow each time before the F.
+        let session = Self.session("right-five", step: 2)
+        Self.play(session, [60, 62, 64, 65, 67, 65, 64, 62, 60], pauses: [3: 2])
+        #expect(session.phase == .advice(.hesitates(index: 3, times: 1)))
+        #expect(session.text(for: .hesitates(index: 3, times: 1)) == "You slow down from E to F.")
+        #expect(session.text(for: .hesitates(index: 3, times: 2)) == "You slow down each time from E to F.")
+    }
+
+    @Test func evenPlayingIsNoPauseAtAnySpeed() {
+        for seconds in [0.4, 1, 3] {
+            let session = Self.session("right-five", step: 2)
+            Self.play(session, [60, 62, 64, 65, 67, 65, 64, 62, 60], seconds: seconds)
+            #expect(session.phase == .stepDone, "\(seconds) s")
+        }
+    }
+
+    @Test func inTimeAMissedBeatIsNamed() throws {
+        let session = Self.session("right-five", step: 3)
+        try Self.playInTime(session, leavingOut: [3])
+        #expect(session.phase == .advice(.offTheBeat(index: 3, times: 1)))
+    }
+
+    @Test func runningAheadGetsASlowerClick() throws {
+        let session = Self.session("right-five", step: 3)
+        try Self.playInTime(session, offset: -0.18)
+        #expect(session.phase == .advice(.rushes))
+        session.startDrill()
+        #expect(session.pace == .inTime(0.75 * LessonCoach.slowerShare))
+        try Self.playInTime(session)
+        #expect(session.phase == .working && session.isAgain)
+        try Self.playInTime(session)
+        #expect(session.phase == .stepDone)
+    }
+
+    @Test func aLongNoteLetGoTooEarlyIsNamed() throws {
+        let session = Self.session("beat", step: 1)
+        let beat = try #require(session.startBeat(at: Self.start))
+        for index in beat.moments.indices {
+            let due = beat.dueDate(of: index)!
+            session.noteOn(60, at: due)
+            session.noteOff(60, at: due + (index == 1 ? 0.5 : 1.8))
+        }
+        session.tick(at: Self.start + 60)
+        #expect(session.phase == .advice(.letsGo(index: 1, times: 1)))
+    }
+
+    // MARK: Finding keys and proofs
+
+    @Test func findingKeysNeedsDifferentOnes() {
+        let session = Self.session("keys", step: 2)
+        Self.play(session, [60, 60, 48])
+        #expect(session.found == [48, 60] && session.phase == .working)
+        Self.play(session, [72])
+        #expect(session.phase == .stepDone)
+    }
+
+    @Test func aProofRunsWithoutHelpAndGivesAShare() {
+        let session = Self.session("keys", isProof: true)
+        Self.play(session, [48, 60, 72, 53, 65, 60])
+        #expect(session.phase == .finished)
+        #expect(session.result == 1)
+    }
+
+    @Test func aWeakProofSaysWhatToWorkOnAndTheLessonStartsAgain() {
+        let session = Self.session("copy", isProof: true)
+        Self.play(session, [64, 67, 65, 65, 67])
+        #expect(session.stepIndex == 1)
+        Self.play(session, [60, 62, 64, 64, 62, 65, 60])
+        #expect(session.phase == .finished)
+        #expect(session.result! < LessonProgress.passShare)
+        #expect(session.weakSpot?.contains("G in place of F") == true)
+        session.startLesson()
+        #expect(!session.isProof && session.stepIndex == 0 && session.result == nil)
+    }
+
+    @Test func theProofOfAnExerciseAlsoPassesItsSkill() throws {
+        let store = ProgressStore(context: try ProgressSchema.makeContainer(inMemory: true).mainContext)
+        let session = Self.session("right-five", isProof: true)
+        try Self.playInTime(session)
+        #expect(session.result == 1 && session.provesSkill)
+        store.recordLesson(session.lesson, proof: session.result, provesSkill: session.provesSkill, at: Self.start)
+        #expect(Set(store.skillsLastPassed.keys) == ["five-finger-right"])
+        #expect(LessonProgress.states(plays: store.plays, now: Self.start)["right-five"] == .proved)
+    }
+
+    @Test func aLessonIsLearnedTodayAndDueTomorrow() {
+        let plays = [PlayRecord(date: Self.start, item: "lesson:keys", result: 1)]
+        #expect(LessonProgress.states(plays: plays, now: Self.start)["keys"] == .learned)
+        let tomorrow = Self.start.addingTimeInterval(86_400)
+        #expect(LessonProgress.states(plays: plays, now: tomorrow)["keys"] == .due)
+        let weak = plays + [PlayRecord(date: tomorrow, item: "proof:keys", result: 0.5)]
+        #expect(LessonProgress.states(plays: weak, now: tomorrow)["keys"] == .due, "a weak proof asks again")
+        let good = weak + [PlayRecord(date: tomorrow, item: "proof:keys", result: 0.9)]
+        #expect(LessonProgress.states(plays: good, now: tomorrow)["keys"] == .proved)
+    }
+}

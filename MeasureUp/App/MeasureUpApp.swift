@@ -26,7 +26,8 @@ struct MeasureUpApp: App {
 
 /// Builds the shared services once. The launch argument `-uiTesting` starts with empty settings, an in-memory store,
 /// no imported songs and no sound. Add `-withImportedSong` for one imported song, a copy of Ode to Joy, and
-/// `-withHistory` for two earlier days of practice, and `-withPassedRound` for a round today that passed the treble clef.
+/// `-withHistory` for two earlier days of practice, `-withPassedRound` for a round today that passed the treble clef, and
+/// `-withLessonsDone` for a learner who has shown every lesson.
 @MainActor @Observable
 final class AppEnvironment {
     static let isUITesting = CommandLine.arguments.contains("-uiTesting")
@@ -66,6 +67,9 @@ final class AppEnvironment {
             for (daysBack, item, result) in [(1, "game:noteReading:0", 0.92), (1, "song:au-clair-de-la-lune", 0.75), (3, "game:chordSprint:0", 0.6)] {
                 progress.logPlay(item, result: result, at: .now.addingTimeInterval(-86_400 * Double(daysBack)))
             }
+        }
+        if Self.isUITesting, CommandLine.arguments.contains("-withLessonsDone") {
+            for lesson in Lesson.all { progress.logPlay(TodayItem.proof(lesson.id).key, result: 1, at: .now.addingTimeInterval(-7 * 86_400)) }
         }
         if Self.isUITesting, CommandLine.arguments.contains("-withPassedRound") {
             progress.logPlay("game:noteReading:0", result: 0.95)

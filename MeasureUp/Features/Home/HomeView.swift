@@ -10,7 +10,8 @@ struct HomeView: View {
     @Environment(MIDIManager.self) private var midi
     @Environment(MicrophoneListener.self) private var microphone
     @AppStorage("song.last") private var lastSongID = ""
-    @AppStorage("today.plan") private var planRecord = ""
+    /// A new key since the plan has lessons, so a plan made the same day before the update does not hide them.
+    @AppStorage("today.planWithLessons") private var planRecord = ""
     @AppStorage("home.pinchShown") private var pinchShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -150,6 +151,9 @@ struct HomeView: View {
                         .accessibilityIdentifier("openSettings")
                 }
                 Text(Date.now.dayLine(withWeekday: true)).font(.subheadline).foregroundStyle(Color.textSecondary)
+                Button("Lessons, \(lessonsLearned) of \(Lesson.all.count)") { opened = .lessons(from: Self.lessonsSource) }
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityIdentifier("home-lessons")
                 Button("\(passed) of \(Skill.all.count) skills") { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 1 } }
                     .font(.subheadline.weight(.medium))
                     .accessibilityLabel("Your path, \(passed) of \(Skill.all.count) skills")
@@ -205,19 +209,23 @@ struct HomeView: View {
             .font(.subheadline)
             .foregroundStyle(Color.textSecondary)
             zoomSwap {
-                Button { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 1 } } label: {
-                    HStack(spacing: 6) {
-                        Text("\(passed) of \(Skill.all.count) skills")
-                            .monospacedDigit()
-                            .contentTransition(.numericText(value: Double(passed)))
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                HStack(spacing: 8) {
+                    Button { opened = .lessons(from: Self.lessonsSource) } label: {
+                        chip { Text("Lessons \(lessonsLearned) of \(Lesson.all.count)").monospacedDigit() }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .overlay(Capsule().strokeBorder(Color.divider))
+                    .matchedTransitionSource(id: Self.lessonsSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
+                    .accessibilityLabel("Lessons, \(lessonsLearned) of \(Lesson.all.count) learned")
+                    .accessibilityIdentifier("home-lessons")
+                    Button { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 1 } } label: {
+                        chip {
+                            Text("\(passed) of \(Skill.all.count) skills")
+                                .monospacedDigit()
+                                .contentTransition(.numericText(value: Double(passed)))
+                        }
+                    }
+                    .accessibilityLabel("Your path, \(passed) of \(Skill.all.count) skills")
+                    .accessibilityIdentifier("home-path")
                 }
-                .accessibilityLabel("Your path, \(passed) of \(Skill.all.count) skills")
-                .accessibilityIdentifier("home-path")
             } path: {
                 Button { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 0 } } label: {
                     Label("Back to today", systemImage: "chevron.left")
@@ -233,6 +241,22 @@ struct HomeView: View {
         .padding(.top, 8)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
+    }
+
+    private func chip(@ViewBuilder _ text: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            text().lineLimit(1)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .overlay(Capsule().strokeBorder(Color.divider))
+    }
+
+    private static let lessonsSource = "lessons"
+
+    private var lessonsLearned: Int {
+        LessonProgress.states(plays: progress.plays).values.filter { $0 != .new }.count
     }
 
     private var cardHeaderHeight: CGFloat { SongbookCard.grabberStrip + switchRowHeight }
@@ -449,10 +473,12 @@ struct HomeView: View {
 
     /// Made once a day and kept, so the plan does not change under the learner's hands.
     private func todayPlan(states: [String: PathProgress.State]) -> [TodayItem] {
-        TodayPlan.saved(planRecord, songs: library.songs)
-            ?? TodayPlan.items(states: states, piece: PathProgress.nextPiece(songs: PathProgress.analyse(library.songs), states: states,
-                                                                             bests: { progress.songBests(for: $0.id) }, finished: isFinished),
-                               song: library.songs.first { $0.id == lastSongID } ?? firstSong(states: states))
+        if let saved = TodayPlan.saved(planRecord, songs: library.songs) { return saved }
+        let piece = PathProgress.nextPiece(songs: PathProgress.analyse(library.songs), states: states,
+                                           bests: { progress.songBests(for: $0.id) }, finished: isFinished)
+        let song = library.songs.first { $0.id == lastSongID } ?? firstSong(states: states)
+        return TodayPlan.lessonItems(LessonProgress.states(plays: progress.plays), states: states, song: piece?.score ?? song)
+            ?? TodayPlan.items(states: states, piece: piece, song: song)
     }
 
     private func isFinished(_ score: Score) -> Bool {
@@ -562,6 +588,8 @@ struct HomeView: View {
         case game(GameSession, from: String)
         case song(Score, hands: Hands? = nil, from: String)
         case skill(Skill, from: String)
+        case lesson(LessonSession, from: String)
+        case lessons(from: String)
 
         var id: String { source }
 
@@ -574,7 +602,7 @@ struct HomeView: View {
         /// The view the screen grows out of, and shrinks back into.
         var source: String {
             switch self {
-            case .game(_, let from), .song(_, _, let from), .skill(_, let from): from
+            case .game(_, let from), .song(_, _, let from), .skill(_, let from), .lesson(_, let from), .lessons(let from): from
             }
         }
     }
@@ -584,6 +612,8 @@ struct HomeView: View {
         case .warmUp(let game, let level): openOnStage(.game(GameSession(game: game, level: level), from: source))
         case .song(let score): openOnStage(.song(score, hands: hands(for: score), from: source))
         case .test(let id): if let skill = Skill.all.first(where: { $0.id == id }) { opened = .skill(skill, from: source) }
+        case .lesson(let id): if let lesson = Lesson.with(id: id) { openOnStage(.lesson(LessonSession(lesson: lesson), from: source)) }
+        case .proof(let id): if let lesson = Lesson.with(id: id) { openOnStage(.lesson(LessonSession(lesson: lesson, isProof: true), from: source)) }
         }
     }
 
@@ -605,6 +635,10 @@ struct HomeView: View {
             }
         case .skill(let skill, _):
             NavigationStack { SkillView(skill: skill).closeButton { self.opened = nil } }
+        case .lesson(let session, _):
+            LessonView(session: session)
+        case .lessons:
+            NavigationStack { LessonsView().closeButton { self.opened = nil } }
         }
     }
 
@@ -668,12 +702,16 @@ private struct DayNote: Identifiable {
     /// The result in words, such as "75%", or "Passed" for a passed test.
     var resultText: String? {
         if case .test = item, passesSkill { return "Passed" }
+        if case .lesson = item, result != nil { return "Learned" }
         return result?.formatted(.percent.precision(.fractionLength(0)))
     }
 
     /// The staff line of the note's strand, top line first, like the strands of the path. Reading when it trains none.
     /// A day has five lines, so Expression, the path's sixth, shares the line of technique.
-    var line: Int { Strand.allCases.firstIndex(of: skill?.strand == .expression ? .technique : skill?.strand ?? .reading) ?? 0 }
+    var line: Int {
+        let strand = item.lesson?.strand ?? skill?.strand ?? .reading
+        return Strand.allCases.firstIndex(of: strand == .expression ? .technique : strand) ?? 0
+    }
 }
 
 /// Where everything sits, for a zoom between the days (0) and the path (1), and a scroll position through the days.
@@ -1176,6 +1214,8 @@ extension TodayItem {
         case .song: PathTuning.songCleanShare
         // A test reaches its goal only by passing, which the note shows as a passed skill.
         case .test: .infinity
+        case .lesson: 1
+        case .proof: LessonProgress.passShare
         }
     }
 
@@ -1184,6 +1224,7 @@ extension TodayItem {
         case .warmUp(let game, _): game.title
         case .song(let score): score.title
         case .test(let id): Skill.all.first { $0.id == id }?.shortName ?? ""
+        case .lesson(let id), .proof(let id): Lesson.with(id: id)?.title ?? ""
         }
     }
 
@@ -1197,6 +1238,10 @@ extension TodayItem {
             return "\(start) \(bars.lowerBound) to \(bars.upperBound)"
         case .test(let id):
             return Skill.all.first { $0.id == id }?.goal ?? ""
+        case .lesson(let id):
+            return Lesson.with(id: id).map { "Lesson \($0.number): \($0.goal)" } ?? ""
+        case .proof:
+            return "Show it again, without help"
         }
     }
 }
