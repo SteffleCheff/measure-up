@@ -12,7 +12,7 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
         screenshot(app, "songs")
         openSong(app, "ode-to-joy")
-        let passage = element(app, "song-passage").label
+        let passage = element(app, "song-settings").label
         XCTAssertTrue(passage.hasPrefix("Bars 1 to ") && passage.hasSuffix("both hands, at my pace"),
                       "a new song opens whole, with both hands, at my pace: \(passage)")
         openSettings(app)
@@ -40,7 +40,7 @@ final class AppUITests: XCTestCase {
         app.buttons["Left"].tap()
         closeSettings(app)
         XCTAssertFalse(element(app, "song-done").exists, "new settings start the passage again")
-        XCTAssertTrue(element(app, "song-passage").label.hasPrefix("Bar 1, left hand"))
+        XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bar 1, left hand"))
     }
 
     /// In time the passage counts in and runs on the beat. With no notes played every note is missed,
