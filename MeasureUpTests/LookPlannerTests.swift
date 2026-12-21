@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MeasureUp
 
-struct LookPlannerTests {
+nonisolated struct LookPlannerTests {
     let rate = NoteRecognizer.sampleRate
 
     func room(_ seconds: Double) -> [Float] { (0..<Int(seconds * rate)).map { _ in Float.random(in: -0.001...0.001) } }

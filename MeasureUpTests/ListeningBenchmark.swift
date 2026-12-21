@@ -10,7 +10,7 @@ import Testing
 /// The sound goes in as a microphone gives it, in 10 ms buffers, on a clock of its own: a look takes as long as the
 /// model really needs, and no other look starts meanwhile. The best the model can hear, the reference, is what it hears
 /// with a whole second of sound after each moment.
-struct ListeningBenchmark {
+nonisolated struct ListeningBenchmark {
     static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("build/recordings")
     static var recordings: [URL] {
