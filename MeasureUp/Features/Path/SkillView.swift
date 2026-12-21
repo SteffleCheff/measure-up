@@ -240,10 +240,11 @@ struct SkillView: View {
             let exercise = exercises.first { !PathProgress.bestsPass($0.score, bests: progress.songBests(for: $0.score.id), bothHands: true) } ?? exercises[0]
             songTest = inTime(exercise.score, hands: .both)
         case .song(let bothHands):
-            if let song = songs.first { songTest = inTime(song, hands: bothHands ? .both : .right) }
+            if let song = songs.first { songTest = inTime(song, hands: bothHands ? .both : song.playableHands(.right, inBars: 1...song.barCount)) }
         case .reading:
             guard let song = unseen else { return }
-            songTest = SongTest(score: song, settings: PracticeSettings(bars: 1...min(8, song.barCount), hands: .right, tempo: 1, inTime: false,
+            let bars = 1...min(8, song.barCount)
+            songTest = SongTest(score: song, settings: PracticeSettings(bars: bars, hands: song.playableHands(.right, inBars: bars), tempo: 1, inTime: false,
                                                                         click: false, view: .sheetMusic, repeats: false, playsOtherHand: false))
         }
     }

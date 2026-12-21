@@ -198,6 +198,16 @@ struct PathProgressTests {
         }
     }
 
+    /// The right hand rests in bars 5 to 8.
+    @Test func thePlanLooksAtTheBarsTheSongOpensWith() {
+        let score = Score(id: "rests", title: "Rests", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
+                          events: Self.duet.events.filter { $0.hand == .left || $0.start < 16 })
+        #expect(PathProgress.pieceHands(score, bests: [], bars: 1...8) == .right)
+        #expect(PathProgress.pieceHands(score, bests: [], bars: 5...8) == .both)
+        #expect(score.playableHands(.right, inBars: 1...4) == .right)
+        #expect(score.playableHands(.right, inBars: 5...8) == .both)
+    }
+
     @Test func theNextPieceMissesTheFewestSkillsThenIsTheEasiest() throws {
         let songs = PathProgress.analyse([Self.waltz, Self.duet])
         #expect(songs.allSatisfy { PathLevel(difficulty: $0.analysis.difficulty) == .foundations })
