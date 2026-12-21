@@ -161,6 +161,11 @@ final class ProgressStore {
         reloadPlays()
     }
 
+    /// Logs a finished run of a song with its share of clean bars.
+    func logRun(of score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, at date: Date = .now) {
+        logPlay(TodayItem.song(score).key, result: Double(cleanBars.filter(bars.contains).count) / Double(bars.count), at: date)
+    }
+
     private func reloadPlays() {
         plays = (try? context.fetch(FetchDescriptor<PlayRecord>(sortBy: [SortDescriptor(\.date)]))) ?? []
     }
