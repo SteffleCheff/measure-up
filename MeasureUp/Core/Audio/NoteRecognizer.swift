@@ -13,10 +13,10 @@ nonisolated final class NoteRecognizer {
     static let sampleRate = 22_050.0
     static let windowLength = 43_844
     private static let framesPerSecond = sampleRate / 256
-    private let lookahead: TimeInterval
+    let lookahead: TimeInterval
     private let onsetThreshold: Float
     private let noteThreshold: Float
-    private let secondLook: TimeInterval?
+    let secondLook: TimeInterval?
     /// A0, the model's first key.
     private static let lowestNote = 21
     /// The same note heard again this soon is the same key.
@@ -24,6 +24,8 @@ nonisolated final class NoteRecognizer {
 
     private let model: MLModel
     private var sounding: Set<Int> = []
+    /// Whether the model hears any key down after the last look.
+    var isSounding: Bool { !sounding.isEmpty }
     private var lastOnset: [Int: Date] = [:]
     /// The notes before this time were read from an earlier window.
     private var readUntil = Date.distantPast

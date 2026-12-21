@@ -101,13 +101,11 @@ final class MicrophoneListener {
 
 /// Turns the microphone's sound into note events with `NoteRecognizer`.
 /// The audio thread only copies the samples. On `audioQueue` they are brought to the model's sample rate and kept
-/// for a few seconds. Every `hop` the model looks at the newest two seconds on `modelQueue`, one look at a time.
+/// for a few seconds. When `LookPlanner` says so, the model looks at the newest two seconds on `modelQueue`, one look at a time.
 /// When a look takes long, the next one comes as soon as it is done, so the model looks less often but never falls behind.
 /// Only when the device is so busy that a look takes most of the window does the model look at older sound first,
 /// so that no key goes unheard; those keys come late, but with the time they went down.
 nonisolated final class ListeningStream: @unchecked Sendable {
-    /// A twentieth of a second at the model's sample rate.
-    static let hop = 1_102
     /// How far one look may move on from the last one: the model reads the end of a window again half a second later,
     /// so a look must keep more than that of the last one's sound.
     static let longestStep = NoteRecognizer.windowLength - Int(NoteRecognizer.sampleRate)
@@ -122,6 +120,7 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     private let resampler: Resampler
 
     // Only touched on `audioQueue`.
+    private var planner: LookPlanner
     private var samples: [Float] = []
     private var firstSample: Date?
     /// How many samples came in so far, and how many of them the last look saw.
@@ -131,8 +130,11 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     /// Waiting for the model to have looked at all the sound it was given.
     private var idleWaiters: [@Sendable () -> Void] = []
 
-    init(sampleRate: Double, recognizer: NoteRecognizer, onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
+    /// Without a `planner`, the stream plans its looks for the recognizer's `lookahead` and `secondLook`.
+    init(sampleRate: Double, recognizer: NoteRecognizer, planner: LookPlanner? = nil,
+         onEvents: @escaping @MainActor ([NoteRecognizer.Event]) -> Void) {
         self.recognizer = recognizer
+        self.planner = planner ?? LookPlanner(lookahead: recognizer.lookahead, secondLook: recognizer.secondLook ?? 0)
         self.onEvents = onEvents
         resampler = Resampler(from: sampleRate)
     }
@@ -143,6 +145,7 @@ nonisolated final class ListeningStream: @unchecked Sendable {
             if firstSample == nil { firstSample = MIDIManager.date(of: hostTime) }
             let resampled = resampler.convert(newSamples)
             samples.append(contentsOf: resampled)
+            planner.add(resampled)
             if samples.count > Self.keptLength { samples.removeFirst(samples.count - Self.keptLength) }
             converted += resampled.count
             recognizeIfDue()
@@ -150,7 +153,8 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     }
 
     /// Calls `body` on the main queue once the model has looked at all the sound given so far, after that look's events.
-    /// Sound shorter than a `hop` after the last look waits for more. Tests use this instead of waiting a guessed time.
+    /// It looks at sound the planner would wait with, unless it is shorter than the planner's shortest hop.
+    /// Tests use this instead of waiting a guessed time.
     func whenIdle(_ body: @escaping @Sendable () -> Void) {
         audioQueue.async { [self] in
             idleWaiters.append(body)
@@ -161,7 +165,9 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     /// On `audioQueue`.
     private func recognizeIfDue() {
         guard !isRecognizing else { return }
-        guard converted - lookedUntil >= Self.hop, let firstSample else {
+        guard let firstSample,
+              planner.shouldLook(heard: converted, lookedUntil: lookedUntil, isSounding: recognizer.isSounding, flush: !idleWaiters.isEmpty)
+        else {
             let waiters = idleWaiters
             idleWaiters = []
             // Behind the events of the last look, which are already on the main queue.
