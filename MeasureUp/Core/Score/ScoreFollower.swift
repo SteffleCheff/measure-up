@@ -46,7 +46,8 @@ final class ScoreFollower {
     }
 
     var current: ScoreMoment? { moments.indices.contains(currentIndex) ? moments[currentIndex] : nil }
-    var isFinished: Bool { currentIndex >= moments.count }
+    /// Never for a passage without notes: nothing was played.
+    var isFinished: Bool { !moments.isEmpty && currentIndex >= moments.count }
 
     /// Bars played through with no wrong note.
     func cleanBars(in score: Score) -> Set<Int> {

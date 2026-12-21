@@ -43,6 +43,27 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bar 1, left hand"))
     }
 
+    /// The left hand of Au clair de la lune starts in bar 9.
+    @MainActor
+    func testAHandWithoutNotesCannotBePicked() {
+        let app = launch()
+        openSong(app, "au-clair-de-la-lune")
+        openSettings(app)
+        XCTAssertTrue(app.buttons["Left"].isEnabled)
+        app.buttons["Left"].tap()
+        XCTAssertTrue(app.buttons["Left"].isSelected)
+        practiseFirstBarOnly(app)
+        XCTAssertFalse(app.buttons["Left"].isEnabled, "no left hand in bar 1")
+        XCTAssertTrue(app.buttons["Right"].isEnabled)
+        XCTAssertTrue(app.buttons["Both"].isSelected, "both hands play what is there")
+        screenshot(app, "hand-without-notes")
+        app.buttons["bars-whole"].tap()
+        XCTAssertTrue(app.buttons["Left"].isSelected, "the picked hand comes back with its notes")
+        practiseFirstBarOnly(app)
+        closeSettings(app)
+        XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bar 1, both hands"))
+    }
+
     /// In time the passage counts in and runs on the beat. With no notes played every note is missed,
     /// and Slower starts a new run.
     @MainActor

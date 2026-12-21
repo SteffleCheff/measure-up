@@ -88,6 +88,16 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
         events.filter { bars.contains(bar(atBeat: $0.start)) && hands.includes($0.hand) }
     }
 
+    /// Whether `hands` have a note to play in `bars`. A tied note is held, not played.
+    func hasNotes(inBars bars: ClosedRange<Int>, hands: Hands) -> Bool {
+        events(inBars: bars, hands: hands).contains { !$0.isTied }
+    }
+
+    /// `hands` if they have notes in `bars`, otherwise both, which plays the notes that are there.
+    func playableHands(_ hands: Hands, inBars bars: ClosedRange<Int>) -> Hands {
+        hasNotes(inBars: bars, hands: hands) ? hands : .both
+    }
+
     /// How long an event sounds, with the tied notes that continue it.
     func soundingBeats(of event: ScoreEvent) -> Double {
         guard let next = events.first(where: { $0.isTied && $0.hand == event.hand && $0.midi == event.midi && $0.start == event.start + event.beats })

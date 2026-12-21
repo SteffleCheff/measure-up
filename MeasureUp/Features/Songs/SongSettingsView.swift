@@ -1,6 +1,13 @@
 import SwiftUI
 
 extension PracticeSettings {
+    /// The same choices, with both hands when the picked hand has no notes in the picked bars.
+    func playable(in score: Score) -> PracticeSettings {
+        var settings = self
+        settings.hands = score.playableHands(hands, inBars: bars)
+        return settings
+    }
+
     /// The choices kept for a song, so it opens where the last practice left off.
     /// A song never practised opens whole, with both hands, at the learner's own pace, and at 60% when they switch to in time.
     static func saved(for score: Score, in defaults: UserDefaults = .standard) -> PracticeSettings {
@@ -72,6 +79,8 @@ struct SongSettingsView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dismiss) private var dismiss
     @State private var player = ScorePlayer()
+    /// The hands the learner picked. They come back when new bars have notes for them again, as while dragging the bars.
+    @State private var pickedHands: Hands?
 
     var body: some View {
         NavigationStack {
@@ -102,8 +111,12 @@ struct SongSettingsView: View {
             }
         }
         // Other bars or hands than the ones playing: the old passage stops, so the learner never hears the wrong place.
-        .onChange(of: settings.bars) { player.stop() }
+        .onChange(of: settings.bars) {
+            player.stop()
+            settings.hands = score.playableHands(pickedHands ?? settings.hands, inBars: settings.bars)
+        }
         .onChange(of: settings.hands) { player.stop() }
+        .onAppear { pickedHands = settings.hands }
         .onDisappear { player.stop() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-songSettings")
@@ -128,11 +141,10 @@ struct SongSettingsView: View {
                 barPicker
                 Divider()
                 row("Hands") {
-                    Picker("Hands", selection: $settings.hands) {
-                        Text("Both").tag(Hands.both)
-                        Text("Left").tag(Hands.left)
-                        Text("Right").tag(Hands.right)
-                    }
+                    HandsPicker(selection: Binding { settings.hands } set: { hands in
+                        pickedHands = hands
+                        settings.hands = hands
+                    }, isEnabled: { $0 == .both || score.hasNotes(inBars: settings.bars, hands: $0) })
                     .fixedSize()
                     .accessibilityIdentifier("hands")
                 }
@@ -256,5 +268,40 @@ struct SongSettingsView: View {
             control()
         }
         .frame(minHeight: 52)
+    }
+}
+
+/// Both, Left or Right, looking like the other segmented pickers. A hand without notes in the picked bars is dimmed.
+/// A segmented `Picker` of SwiftUI cannot dim a single choice, so this is the UIKit control.
+private struct HandsPicker: UIViewRepresentable {
+    private static let choices: [(hands: Hands, title: String)] = [(.both, "Both"), (.left, "Left"), (.right, "Right")]
+
+    @Binding var selection: Hands
+    let isEnabled: (Hands) -> Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: Self.choices.map(\.title))
+        control.addTarget(context.coordinator, action: #selector(Coordinator.pick), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        for (index, choice) in Self.choices.enumerated() {
+            control.setEnabled(isEnabled(choice.hands), forSegmentAt: index)
+            if choice.hands == selection, control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var selection: Binding<Hands>
+
+        init(selection: Binding<Hands>) { self.selection = selection }
+
+        @objc func pick(_ control: UISegmentedControl) {
+            selection.wrappedValue = HandsPicker.choices[control.selectedSegmentIndex].hands
+        }
     }
 }
