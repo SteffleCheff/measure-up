@@ -56,6 +56,33 @@ struct PathProgressTests {
         #expect(tooSlow.isEmpty)
     }
 
+    @Test func aFewBarsAreNoTest() {
+        let run = { (bars: ClosedRange<Int>) in
+            PathProgress.skillsPassed(bySong: Self.waltz, bars: bars, hands: .right, cleanBars: Set(bars), tempo: 1,
+                                      bests: [], wasUnseen: false, passed: []).map(\.id)
+        }
+        #expect(run(3...3).isEmpty, "one clean bar")
+        #expect(run(1...7).isEmpty, "less than a passage")
+        #expect(run(1...8).contains("three-four"))
+    }
+
+    @Test func onlyTheHandWithTheLeapTestsLeaps() {
+        let skill = Skill.all.first { $0.id == "leaps" }!
+        let score = Score(id: "leap", title: "L", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
+                          events: (0..<8).flatMap { bar in
+                              [ScoreEvent(start: Double(bar) * 4, beats: 4, midi: [72], hand: .right, finger: nil),
+                               ScoreEvent(start: Double(bar) * 4, beats: 4, midi: [bar % 2 == 0 ? 40 : 55], hand: .left, finger: nil)]
+                          })
+        let run = { (hands: Hands) in
+            PathProgress.skillsPassed(bySong: score, bars: 1...8, hands: hands, cleanBars: Set(1...8), tempo: 1,
+                                      bests: Self.bests(score, hands: hands, tempo: 1), wasUnseen: false, passed: []).map(\.id).contains("leaps")
+        }
+        #expect(!run(.right), "the right hand never leaps")
+        #expect(run(.left))
+        #expect(run(.both))
+        #expect(PathProgress.testHands(for: skill, in: score) == .left)
+    }
+
     @Test func barsFromDifferentRunsPassTheFirstTimeOnly() {
         let bests = (1...8).map { bar in
             let best = SongBarBest(songID: "waltz", bar: bar, hands: .right)
@@ -150,8 +177,10 @@ struct PathProgressTests {
 
     @Test func aLaterTestPlacesTheLearnerPastTheSkillsBeforeIt() {
         let skill = { (id: String) in Skill.all.first { $0.id == id }! }
-        let placed = PathProgress.placed(by: [skill("three-four")], passed: ["quarters"]).map(\.id)
-        #expect(placed == ["eighths", "dots-rests"], "earlier rhythm skills of the same or a lower level")
+        let placed = PathProgress.placed(by: [skill("syncopation")], passed: ["quarters"]).map(\.id)
+        #expect(placed == ["eighths", "dots-rests"], "earlier rhythm games of the same or a lower level, not the song skills")
+        #expect(PathProgress.placed(by: [skill("three-four")], passed: []).isEmpty, "a song places nobody")
+        #expect(PathProgress.placed(by: [skill("read-five-finger")], passed: []).isEmpty, "nor does one song read well")
         #expect(!PathProgress.placed(by: [skill("eighths")], passed: []).map(\.id).contains("three-four"), "never forward")
         #expect(PathProgress.placed(by: [skill("treble")], passed: []).isEmpty)
     }

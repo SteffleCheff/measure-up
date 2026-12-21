@@ -206,7 +206,7 @@ struct SkillView: View {
     private func best(songs: [Score]) -> Double? {
         let value: Double = switch skill.test {
         case .game(let game, let level): progress.bestAccuracy(game: game, level: level, key: nil)
-        case .song(let bothHands): songs.map { PathProgress.bestShare($0, bests: progress.songBests(for: $0.id), bothHands: bothHands) }.max() ?? 0
+        case .song: songs.map { PathProgress.bestShare($0, bests: progress.songBests(for: $0.id), skill: skill) }.max() ?? 0
         // Every exercise is needed, so the weakest one counts.
         case .exercises(let exercises): exercises.map { PathProgress.bestShare($0.score, bests: progress.songBests(for: $0.score.id), bothHands: true) }.min() ?? 0
         case .reading: 0
@@ -239,12 +239,13 @@ struct SkillView: View {
             // The first exercise that does not pass yet.
             let exercise = exercises.first { !PathProgress.bestsPass($0.score, bests: progress.songBests(for: $0.score.id), bothHands: true) } ?? exercises[0]
             songTest = inTime(exercise.score, hands: .both)
-        case .song(let bothHands):
-            if let song = songs.first { songTest = inTime(song, hands: bothHands ? .both : .right) }
+        case .song:
+            if let song = songs.first { songTest = inTime(song, hands: PathProgress.testHands(for: skill, in: song)) }
         case .reading:
             guard let song = unseen else { return }
             songTest = SongTest(score: song, settings: PracticeSettings(bars: 1...min(8, song.barCount), hands: .right, tempo: 1, inTime: false,
-                                                                        click: false, view: .sheetMusic, repeats: false, playsOtherHand: false))
+                                                                        click: false, view: .sheetMusic, repeats: false, playsOtherHand: false,
+                                                                        showsKeys: false))
         }
     }
 

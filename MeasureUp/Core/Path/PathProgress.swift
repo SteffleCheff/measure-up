@@ -39,12 +39,14 @@ enum PathProgress {
     /// Each song is analysed once: home asks for all songs again whenever the songbook closes, and analysing them all
     /// took long enough to stop the card on its way down.
     static func analyse(_ songs: [Score]) -> [AnalysedSong] {
-        songs.map { score in
-            if let analysis = analyses.withLock({ $0[score] }) { return (score, analysis) }
-            let analysis = SongAnalysis(score: score)
-            analyses.withLock { $0[score] = analysis }
-            return (score, analysis)
-        }
+        songs.map { ($0, analysis(of: $0)) }
+    }
+
+    private static func analysis(of score: Score) -> SongAnalysis {
+        if let analysis = analyses.withLock({ $0[score] }) { return analysis }
+        let analysis = SongAnalysis(score: score)
+        analyses.withLock { $0[score] = analysis }
+        return analysis
     }
 
     private static let analyses = Mutex<[Score: SongAnalysis]>([:])
@@ -87,6 +89,29 @@ enum PathProgress {
         return cleanShare(of: score, bars: 1...score.barCount, hands: .both, cleanBars: clean).share
     }
 
+    /// Whether what `skill` trains is in these bars for these hands: a leap of the left hand is not tested by the right.
+    static func trains(_ skill: Skill, _ score: Score, bars: ClosedRange<Int>? = nil, hands: Hands) -> Bool {
+        guard let trainedBy = skill.trainedBy else { return false }
+        return trainedBy(analysis(of: score.passage(bars: bars ?? 1...score.barCount, hands: hands)))
+    }
+
+    /// The hand that tests `skill` in a song: the right one if it can, else the left, else both.
+    static func testHands(for skill: Skill, in score: Score) -> Hands {
+        if case .song(bothHands: true) = skill.test { return .both }
+        return [.right, .left].first { trains(skill, score, hands: $0) } ?? .both
+    }
+
+    /// The share of a song's bars played clean in time, fast enough, by the hand that tests `skill`, over all its runs.
+    static func bestShare(_ score: Score, bests: [SongBarBest], skill: Skill) -> Double {
+        guard !bests.isEmpty else { return 0 }
+        let isEither = if case .song(bothHands: true) = skill.test { false } else { true }
+        let hands: [Hands] = isEither ? [.right, .left, .both].filter { trains(skill, score, hands: $0) } : [.both]
+        return hands.map { hands in
+            let clean = bests.filter { $0.bestTempo >= PathTuning.songTempo - 0.001 && [Hands.both.rawValue, hands.rawValue].contains($0.hands) }
+            return cleanShare(of: score, bars: 1...score.barCount, hands: hands, cleanBars: Set(clean.map(\.bar))).share
+        }.max() ?? 0
+    }
+
     static func bestsPass(_ score: Score, bests: [SongBarBest], bothHands: Bool) -> Bool {
         bestShare(score, bests: bests, bothHands: bothHands) >= PathTuning.songCleanShare
     }
@@ -103,9 +128,12 @@ enum PathProgress {
     static func skillsPassed(bySong score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, tempo: Double?,
                              bests: [SongBarBest], wasUnseen: Bool, passed: Set<String>,
                              otherBests: (Score) -> [SongBarBest] = { _ in [] }) -> [Skill] {
-        let analysis = SongAnalysis(score: score)
+        let analysis = Self.analysis(of: score)
         // An exercise trains only its own skill, not the song skills its notes happen to have.
         let isExercise = TechniqueExercise.allCases.contains { $0.score.id == score.id }
+        // One clean bar says little: a run counts as a test over a real passage, the whole song when it is short.
+        let barsWithNotes = { (bars: ClosedRange<Int>) in cleanShare(of: score, bars: bars, hands: hands, cleanBars: []).bars }
+        let isPassage = barsWithNotes(bars) >= min(PathTuning.songPassageBars, barsWithNotes(1...score.barCount))
         return Skill.all.filter { skill in
             switch skill.test {
             case .exercises(let exercises):
@@ -115,8 +143,9 @@ enum PathProgress {
             case .song(let bothHands):
                 guard !isExercise, skill.trainedBy?(analysis) == true, let tempo, !bothHands || hands == .both else { return false }
                 // The first pass may come from bars played in different runs. Later only a good run counts as a re-test.
-                return runPasses(score, bars: bars, hands: hands, cleanBars: cleanBars, tempo: tempo)
-                    || (!passed.contains(skill.id) && bestsPass(score, bests: bests, bothHands: bothHands))
+                return (isPassage && runPasses(score, bars: bars, hands: hands, cleanBars: cleanBars, tempo: tempo)
+                        && trains(skill, score, bars: bars, hands: hands))
+                    || (!passed.contains(skill.id) && bestShare(score, bests: bests, skill: skill) >= PathTuning.songCleanShare)
             case .reading:
                 return !isExercise && wasUnseen && tempo == nil && skill.trainedBy?(analysis) == true
                     && readingPasses(score, bars: bars, hands: hands, cleanBars: cleanBars)
@@ -129,20 +158,28 @@ enum PathProgress {
     /// Song skills the learner's earlier results already pass, without a record yet: results from before the path existed.
     static func skillsPassedEarlier(songs: [AnalysedSong], bests: (Score) -> [SongBarBest], passed: Set<String>) -> [Skill] {
         Skill.all.filter { skill in
-            guard !passed.contains(skill.id), case .song(let bothHands) = skill.test else { return false }
-            return Self.songs(for: skill, in: songs).contains { bestsPass($0, bests: bests($0), bothHands: bothHands) }
+            guard !passed.contains(skill.id), case .song = skill.test else { return false }
+            return Self.songs(for: skill, in: songs).contains { bestShare($0, bests: bests($0), skill: skill) >= PathTuning.songCleanShare }
         }
     }
 
     // MARK: Placement
 
-    /// Passing a skill also passes the skills before it in its strand, up to its level: the learner who passes a later
-    /// test knows the earlier ones. Returns those not passed yet.
+    /// Passing a game or an exercise also passes the ones of the same kind before it in its strand, up to its level: the
+    /// learner who passes a later test knows the earlier ones. A song places nobody: playing one well does not show
+    /// that every sign before it can be read. Returns those not passed yet.
     static func placed(by skills: [Skill], passed: Set<String>) -> [Skill] {
         let index = { (skill: Skill) in Skill.all.firstIndex { $0.id == skill.id } ?? 0 }
         return Skill.all.filter { earlier in
             !passed.contains(earlier.id) && !skills.contains { $0.id == earlier.id }
-                && skills.contains { $0.strand == earlier.strand && earlier.level <= $0.level && index(earlier) < index($0) }
+                && skills.contains { isPlacedBySameTest(earlier, $0) && $0.strand == earlier.strand && earlier.level <= $0.level && index(earlier) < index($0) }
+        }
+    }
+
+    private static func isPlacedBySameTest(_ earlier: Skill, _ later: Skill) -> Bool {
+        switch (earlier.test, later.test) {
+        case (.game, .game), (.exercises, .exercises): true
+        default: false
         }
     }
 

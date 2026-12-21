@@ -46,6 +46,8 @@ nonisolated enum PathTuning {
     /// A song or exercise passes when this share of its bars was played clean in time at `songTempo` or faster.
     static let songCleanShare = 0.8
     static let songTempo = 0.75
+    /// One run passes a song skill only over at least this many bars with notes, or the whole song when it is shorter.
+    static let songPassageBars = 8
     /// Reading an unseen song passes when this share of the bars played at my pace on the first try were clean,
     /// over at least `readingBars` bars.
     static let readingCleanShare = 0.8

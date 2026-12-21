@@ -15,6 +15,9 @@ struct PracticeSettings: Hashable {
     var repeats: Bool
     /// Plays the hand the learner is not practising.
     var playsOtherHand: Bool
+    /// Lights the keys to play, with their names and fingers, and offers to play the passage. Off in a reading test: with
+    /// them it would test following lights, not reading.
+    var showsKeys = true
 }
 
 /// How the song is shown while practising.
@@ -221,7 +224,9 @@ struct SongPracticeView: View {
             }
             HStack(spacing: 10) {
                 // In time on an iPhone the count-in needs the width, so Listen shows as its icon.
-                if settings.inTime && horizontalSizeClass == .compact && !isOneRow {
+                if !settings.showsKeys {
+                    // A reading test is read, not heard first.
+                } else if settings.inTime && horizontalSizeClass == .compact && !isOneRow {
                     listenButton.labelStyle(.iconOnly)
                 } else {
                     listenButton.labelStyle(.titleAndIcon)
@@ -261,7 +266,7 @@ struct SongPracticeView: View {
     /// The sheet music on a page of its own.
     private var sheet: some View {
         GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
-                       wrongNote: showsKeyboard ? nil : flashedNote, marks: marks, showsChords: showsChords, showsFingers: showsFingers,
+                       wrongNote: showsKeyboard ? nil : flashedNote, marks: marks, showsChords: showsChords, showsFingers: showsFingers && settings.showsKeys,
                        spacing: staffSpacing)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
             .padding(.vertical, isCompactHeight ? 4 : 10)
@@ -309,11 +314,11 @@ struct SongPracticeView: View {
     }
 
     private var keyboard: some View {
-        let events = targetMoment?.events ?? []
-        return PianoKeyboardView(range: keyboardRange, targetNotes: targetMoment?.notes ?? [], targetID: targetMoment?.start,
+        let events = settings.showsKeys ? targetMoment?.events ?? [] : []
+        return PianoKeyboardView(range: keyboardRange, targetNotes: Set(events.flatMap(\.midi)), targetID: targetMoment?.start,
                                  leftHandNotes: Set(events.filter { $0.hand == .left }.flatMap(\.midi)),
                                  fingers: showsFingers ? fingers(of: events) : [:],
-                                 wrongNotes: flashedNote.map { [$0] } ?? [], showLabels: true)
+                                 wrongNotes: flashedNote.map { [$0] } ?? [], showLabels: settings.showsKeys)
             .frame(height: isCompactHeight ? 68 : horizontalSizeClass == .regular ? (isLandscape ? 150 : 230) : 128)
             .padding(.horizontal, isCompactHeight ? 12 : 16)
             .padding(.bottom, 8)
@@ -566,7 +571,8 @@ struct SongPracticeView: View {
         stopBeat()
         let follower = BeatFollower(moments: ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands),
                                     tempo: score.tempoMap(share: tempo),
-                                    barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound))
+                                    barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound),
+                                    clickBeats: score.clickBeats(ofBar: settings.bars.lowerBound))
         // A short lead lets the audio engine start before the first click is due.
         follower.start(at: .now + 0.3)
         sound.playClicks(settings.click ? follower.clicks : follower.clicks.filter { $0.at < follower.date(ofBeat: 0)! })
