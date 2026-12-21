@@ -65,6 +65,8 @@ struct SongPracticeView: View {
     }
 
     init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false) {
+        // Choices kept from before, or bars picked for another hand, may leave the hand without notes.
+        let settings = settings.playable(in: score)
         self.score = score
         self.isAdjustable = isAdjustable
         _settings = State(initialValue: settings)
