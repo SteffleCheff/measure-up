@@ -161,9 +161,9 @@ final class ProgressStore {
         reloadPlays()
     }
 
-    /// Logs a finished run of a song with its share of clean bars.
+    /// Logs a finished run of a song with the share of its bars with notes for `hands` that were clean.
     func logRun(of score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, at date: Date = .now) {
-        logPlay(TodayItem.song(score).key, result: Double(cleanBars.filter(bars.contains).count) / Double(bars.count), at: date)
+        logPlay(TodayItem.song(score).key, result: PathProgress.cleanShare(of: score, bars: bars, hands: hands, cleanBars: cleanBars).share, at: date)
     }
 
     private func reloadPlays() {
