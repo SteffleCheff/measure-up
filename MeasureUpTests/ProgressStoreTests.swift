@@ -29,6 +29,19 @@ struct ProgressStoreTests {
         #expect(store.plays.map(\.result) == [0.1])
     }
 
+    @Test func aRunsResultCountsOnlyBarsWithNotesForItsHands() {
+        // Four bars for the right hand, the left hand plays only in the last one.
+        let score = Score(id: "s", title: "S", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
+                          events: (0..<4).map { ScoreEvent(start: Double($0) * 4, beats: 4, midi: [60], hand: .right, finger: nil) }
+                              + [ScoreEvent(start: 12, beats: 4, midi: [48], hand: .left, finger: nil)])
+        store.logRun(of: score, bars: 1...4, hands: .left, cleanBars: [4])
+        #expect(store.plays.last?.result == 1, "a perfect left hand")
+        store.logRun(of: score, bars: 1...4, hands: .right, cleanBars: [1, 2, 3])
+        #expect(store.plays.last?.result == 0.75, "a missed bar with notes still counts")
+        store.logRun(of: score, bars: 1...3, hands: .left, cleanBars: [])
+        #expect(store.plays.count == 2, "a passage without notes logs nothing")
+    }
+
     @Test func gameBestKeepsTheHighestScorePerKey() {
         store.recordGameScore(Self.round(correct: 6), game: .chordFamilies, level: 1, key: "G")
         store.recordGameScore(Self.round(correct: 4), game: .chordFamilies, level: 1, key: "G")
