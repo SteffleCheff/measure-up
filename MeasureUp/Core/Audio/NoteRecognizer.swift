@@ -33,7 +33,9 @@ nonisolated final class NoteRecognizer {
     /// The same for each later look.
     private var laterReadUntil: [Date]
 
-    init(lookahead: TimeInterval = 0.12, laterLooks: [TimeInterval] = [0.5], onsetThreshold: Float = 0.6, noteThreshold: Float = 0.4) throws {
+    /// The defaults won ListeningBenchmark on real piano recordings: a key is heard about 110 ms after it went down,
+    /// and the look 150 ms after it catches nearly every key the first look missed.
+    init(lookahead: TimeInterval = 0.07, laterLooks: [TimeInterval] = [0.15, 0.5], onsetThreshold: Float = 0.6, noteThreshold: Float = 0.4) throws {
         self.lookahead = lookahead
         self.onsetThreshold = onsetThreshold
         self.noteThreshold = noteThreshold

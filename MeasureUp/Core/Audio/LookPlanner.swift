@@ -53,7 +53,7 @@ nonisolated struct LookPlanner {
     /// The loudness of the room: the quietest frame lately, which rises slowly so that it follows a noisier room.
     private var roomLoudness: Float?
 
-    init(lookahead: TimeInterval = 0.12, laterLooks: [TimeInterval] = [0.5], shortestHop: TimeInterval = 0.02,
+    init(lookahead: TimeInterval = 0.07, laterLooks: [TimeInterval] = [0.15, 0.5], shortestHop: TimeInterval = 0.02,
          restHop: TimeInterval = 0.25, listensForStrikes: Bool = true, skipsSilence: Bool = true, silence: Float = 0.002) {
         let samples = { (seconds: TimeInterval) in Int(seconds * NoteRecognizer.sampleRate) }
         self.lookahead = samples(lookahead)
@@ -67,7 +67,7 @@ nonisolated struct LookPlanner {
     }
 
     /// How the app looked before the planner: every twentieth of a second, whatever the sound.
-    static let everyHop = LookPlanner(shortestHop: 0.05, restHop: 0.05, listensForStrikes: false, skipsSilence: false)
+    static let everyHop = LookPlanner(lookahead: 0.12, laterLooks: [0.5], shortestHop: 0.05, restHop: 0.05, listensForStrikes: false, skipsSilence: false)
 
     /// Takes in the next samples of the sound.
     mutating func add(_ samples: [Float]) {
