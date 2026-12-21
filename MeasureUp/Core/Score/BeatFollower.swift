@@ -154,9 +154,11 @@ final class BeatFollower {
                 marks[index] = .missed
             }
         }
-        if let end = date(ofBeat: endBeat), let lastDue = moments.indices.last.flatMap(dueDate(of:)) {
+        if let end = date(ofBeat: endBeat) {
+            // Without moments the run still ends, after its first bar.
+            let lastWindow = moments.indices.last.flatMap(dueDate(of:))?.addingTimeInterval(Self.closeBand) ?? end
             // Set only on a change: every set redraws the views that read it, and this runs many times a second.
-            let finished = time >= max(end, lastDue.addingTimeInterval(Self.closeBand))
+            let finished = time >= max(end, lastWindow)
             if finished != isFinished { isFinished = finished }
         }
     }
