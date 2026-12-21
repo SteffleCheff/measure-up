@@ -187,8 +187,10 @@ enum PathProgress {
     }
 
     /// A song is learned twice: the right hand first, until it is clean in time, then both hands.
-    static func pieceHands(_ score: Score, bests: [SongBarBest]) -> Hands {
-        guard score.events.contains(where: { $0.hand == .left }) else { return .both }
+    /// `bars` are the ones it opens with: when they have no notes for the right hand, both hands play what is there.
+    static func pieceHands(_ score: Score, bests: [SongBarBest], bars: ClosedRange<Int>? = nil) -> Hands {
+        let whole = 1...score.barCount
+        guard score.hasNotes(inBars: whole, hands: .left), score.hasNotes(inBars: bars ?? whole, hands: .right) else { return .both }
         let clean = Set(bests.filter { $0.bestTempo >= PathTuning.songTempo - 0.001 && $0.hands != Hands.left.rawValue }.map(\.bar))
         return cleanShare(of: score, bars: 1...score.barCount, hands: .right, cleanBars: clean).share >= PathTuning.songCleanShare ? .both : .right
     }
