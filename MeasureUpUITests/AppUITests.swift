@@ -12,13 +12,19 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
         screenshot(app, "songs")
         openSong(app, "ode-to-joy")
+        let passage = element(app, "song-settings").label
+        XCTAssertTrue(passage.hasPrefix("Bars 1 to ") && passage.hasSuffix("both hands, at my pace"),
+                      "a new song opens whole, with both hands, at my pace: \(passage)")
+        openSettings(app)
         practiseFirstBarOnly(app)
         XCTAssertTrue(app.buttons["Both"].isSelected, "a song starts with both hands")
         app.buttons["Right"].tap()
-        screenshot(app, "song-setup")
-        app.buttons["startSong"].tap()
+        let listen = app.buttons["bars-listen"]
+        listen.tap()
+        XCTAssertEqual(listen.label, "Stop", "Listen plays the picked bars")
+        screenshot(app, "song-settings")
+        closeSettings(app)
 
-        XCTAssertTrue(element(app, "screen-songPractice").waitForExistence(timeout: 5))
         screenshot(app, "song-practice")
         let notes = [64, 64, 65, 67]
         for (index, midi) in notes.enumerated() {
@@ -29,8 +35,12 @@ final class AppUITests: XCTestCase {
         screenshot(app, "song-done")
 
         app.buttons["song-changeSettings"].tap()
-        XCTAssertTrue(element(app, "screen-songSetup").waitForExistence(timeout: 5))
-        XCTAssertEqual(element(app, "bars-last").value as? String, "1", "the setup keeps its choices")
+        XCTAssertTrue(element(app, "screen-songSettings").waitForExistence(timeout: 5), "the settings open on the finish")
+        XCTAssertEqual(element(app, "bars-last").value as? String, "1", "the settings keep their choices")
+        app.buttons["Left"].tap()
+        closeSettings(app)
+        XCTAssertFalse(element(app, "song-done").exists, "new settings start the passage again")
+        XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bar 1, left hand"))
     }
 
     /// In time the passage counts in and runs on the beat. With no notes played every note is missed,
@@ -39,11 +49,12 @@ final class AppUITests: XCTestCase {
     func testPractiseASongInTime() {
         let app = launch()
         openSong(app, "ode-to-joy")
+        openSettings(app)
         practiseFirstBarOnly(app)
         XCTAssertFalse(app.sliders["tempo"].exists, "at my pace has no tempo")
         app.buttons["In time"].tap()
         app.sliders["tempo"].adjust(toNormalizedSliderPosition: 1)
-        app.buttons["startSong"].tap()
+        closeSettings(app)
 
         app.buttons["song-beat"].tap()
         XCTAssertTrue(element(app, "song-countIn").waitForExistence(timeout: 3))
@@ -55,6 +66,14 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "song-countIn").waitForExistence(timeout: 3))
         app.buttons["song-beat"].tap()
         XCTAssertFalse(element(app, "song-countIn").exists, "Stop ends the run")
+        XCTAssertEqual(app.buttons["song-beat"].label, "Start with count-in")
+
+        // The settings pause a run: it stops, and it does not go on behind them.
+        app.buttons["song-beat"].tap()
+        XCTAssertTrue(element(app, "song-countIn").waitForExistence(timeout: 3))
+        openSettings(app)
+        closeSettings(app)
+        XCTAssertFalse(element(app, "song-countIn").exists, "opening the settings stops the run")
         XCTAssertEqual(app.buttons["song-beat"].label, "Start with count-in")
     }
 
@@ -129,16 +148,17 @@ final class AppUITests: XCTestCase {
     func testPractiseASongWithFallingNotes() {
         let app = launch()
         openSong(app, "ode-to-joy")
+        openSettings(app)
         practiseFirstBarOnly(app)
         app.buttons["Right"].tap()
-        // The View choice sits behind the Start button until the setup scrolls up.
+        // On a small phone the View choice is below the fold until the settings scroll up.
         let fallingNotes = app.buttons["Falling notes"]
-        for _ in 0..<4 where fallingNotes.frame.maxY > app.buttons["startSong"].frame.minY {
+        for _ in 0..<4 where !fallingNotes.isHittable {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
         }
         fallingNotes.tap()
         XCTAssertTrue(fallingNotes.isSelected)
-        app.buttons["startSong"].tap()
+        closeSettings(app)
 
         XCTAssertTrue(element(app, "song-fallingNotes").waitForExistence(timeout: 5))
         screenshot(app, "falling-notes")
@@ -223,7 +243,9 @@ final class AppUITests: XCTestCase {
         let app = launch()
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
         openSong(app, "ode-to-joy")
-        XCTAssertFalse(app.navigationBars["Ode to Joy"].buttons["openSettings"].exists, "only the main screens show the gear")
+        // A song opens straight into practice, which keeps the gear beside its own practice settings, so a piano can be paired mid-song.
+        XCTAssertTrue(app.navigationBars["Ode to Joy"].buttons["openSettings"].exists, "the practice shows the gear")
+        XCTAssertTrue(app.navigationBars["Ode to Joy"].buttons["song-settings"].exists, "and its own practice settings")
         app.navigationBars.buttons.firstMatch.tap()
 
         // The gear is home's, under the songbook.
@@ -471,7 +493,7 @@ final class AppUITests: XCTestCase {
     }
 
     /// Right after launch on a freshly booted simulator, a first tap on a row was once lost.
-    /// So wait until the row can be tapped, and tap once more if the setup does not open.
+    /// So wait until the row can be tapped, and tap once more if the practice does not open.
     private func openSong(_ app: XCUIApplication, _ id: String) {
         let row = element(app, "song-\(id)")
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
@@ -482,10 +504,20 @@ final class AppUITests: XCTestCase {
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: row)
         XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: 10), .completed)
         row.tap()
-        if !element(app, "screen-songSetup").waitForExistence(timeout: 5), row.isHittable {
-            XCTContext.runActivity(named: "The setup did not open, tap \(id) again") { _ in row.tap() }
+        if !element(app, "screen-songPractice").waitForExistence(timeout: 5), row.isHittable {
+            XCTContext.runActivity(named: "The practice did not open, tap \(id) again") { _ in row.tap() }
         }
-        XCTAssertTrue(element(app, "screen-songSetup").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "screen-songPractice").waitForExistence(timeout: 5))
+    }
+
+    private func openSettings(_ app: XCUIApplication) {
+        app.buttons["song-settings"].tap()
+        XCTAssertTrue(element(app, "screen-songSettings").waitForExistence(timeout: 5))
+    }
+
+    private func closeSettings(_ app: XCUIApplication) {
+        app.buttons["songSettings-done"].tap()
+        XCTAssertTrue(element(app, "screen-songSettings").waitForNonExistence(timeout: 5))
     }
 
     /// Drags the last bar handle onto the first one.

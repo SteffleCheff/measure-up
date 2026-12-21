@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// All songs. Pick one to set up what to practise, or import songs from a sheet music PDF.
-/// On a wide screen the setup of the picked song shows beside the list, on iPhone it opens on top.
+/// All songs. Pick one to practise it straight away, or import songs from a sheet music PDF.
+/// A tapped song opens on top with the whole screen. On iPad the songs are cards with a strip of their first bars;
+/// on iPhone they are a list of words, where the music would only crowd the rows.
 struct SongsView: View {
     @Environment(\.library) private var library
     @Environment(AppEnvironment.self) private var app
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @State private var selectedID: Score.ID?
-    @State private var isPractising = false
+    /// The song being practised, if any.
+    @State private var path: [Score.ID] = []
     @State private var isPickingPDF = false
     @State private var isEnteringLink = false
     @State private var link = ""
@@ -34,30 +35,19 @@ struct SongsView: View {
         let mine = shown.filter { library.importedIDs.contains($0.id) }
         // Only the songs the search shows, so a hidden song is never changed by surprise.
         let checked = mine.filter { checkedIDs.contains($0.id) }
-        // The practice gets the whole width, so the list hides while it shows.
-        NavigationSplitView(columnVisibility: .constant(isPractising ? .detailOnly : .all)) {
+        NavigationStack(path: $path) {
             songList(shown: shown, mine: mine, checked: checked)
-        } detail: {
-            if let score = library.songs.first(where: { $0.id == selectedID }) {
-                NavigationStack { SongSetupView(score: score, isPlaying: $isPractising) }
-                    // A new song starts with its own settings and without the practice of the last one.
-                    .id(score.id)
-            } else {
-                ContentUnavailableView("No Song Selected", systemImage: "music.note.list")
-            }
+                .navigationDestination(for: Score.ID.self) { id in
+                    if let score = library.songs.first(where: { $0.id == id }) { SongPracticeView(score: score) }
+                }
         }
-        .navigationSplitViewStyle(.balanced)
-        .showsSongbookHeader(isWide && !isPractising)
         .background(Color.appBackground.ignoresSafeArea())
-        // A large iPhone in landscape has a regular width, but is too short for the list beside the setup.
+        // A large iPhone in landscape has a regular width, but is too short for the cards.
         .environment(\.horizontalSizeClass, isWide ? .regular : .compact)
-        // Set here, not on the pushed screens: inside the split view a hidden tab bar asked for there stays on iPhone.
+        // Set here, not on the pushed screens: a hidden tab bar asked for there stays on iPhone.
         // On iPad the tabs float at the top and stay, because the navigation bars slide under them when they come back.
         // While editing the tab bar would cover the bar with the actions.
-        .toolbar(isEditing || !isWide && selectedID != nil ? .hidden : .visible, for: .tabBar)
-        .onChange(of: isWide, initial: true) {
-            if isWide, selectedID == nil { selectedID = mine.first?.id ?? shown.first?.id }
-        }
+        .toolbar(isEditing || !isWide && !path.isEmpty ? .hidden : .visible, for: .tabBar)
         .fileImporter(isPresented: $isPickingPDF, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { importSong(from: url) }
         }
@@ -75,7 +65,7 @@ struct SongsView: View {
         }
         // A PDF opened in MeasureUp from Files or the share sheet.
         .onOpenURL { importSong(from: $0) }
-        .sheet(item: $newSong) { SongDetailsView(score: $0, isNew: true) { selectedID = $0.id } }
+        .sheet(item: $newSong) { SongDetailsView(score: $0, isNew: true) { path = [$0.id] } }
         .sheet(item: $songToEdit) { SongDetailsView(score: $0, isNew: false) }
         .sheet(isPresented: Binding { songBook != nil } set: { if !$0 { songBook = nil } }) {
             SongBookImportView(songs: songBook ?? [])
@@ -95,81 +85,46 @@ struct SongsView: View {
         .onAppear {
             guard let screen = AppEnvironment.startScreen, screen.hasPrefix("song-"),
                   let song = library.songs.first(where: { $0.id == "ode-to-joy" }) else { return }
-            selectedID = song.id
-            if screen == "song-setup" { AppEnvironment.startScreen = nil }
+            // The practice clears the start screen, after it opened its settings for "song-setup".
+            path = [song.id]
         }
         // While a song is practised the songbook gives it the whole screen and cannot be pulled down.
-        .preference(key: SongbookBusyKey.self, value: isPractising || !isWide && selectedID != nil)
+        .preference(key: SongbookBusyKey.self, value: !path.isEmpty)
         .accessibilityIdentifier("screen-songs")
     }
 
     private func songList(shown: [Score], mine: [Score], checked: [Score]) -> some View {
-        List(selection: $selectedID) {
-            // The song practised last, so picking up where the learner left off is one tap. Its settings are kept.
-            // The same rows as at the foot of home, so the songbook opens where home left off.
-            // They stay while searching too: rows going away above the search field would take its focus.
-            let top = !isEditing ? topRows : []
-            // Always there, also when empty, so the search row under it keeps its place.
-            Section {
-                ForEach(top) { row in
-                    NavigationLink(value: row.score.id) { SongRow(score: row.score, detail: row.detail) }
-                        .listRowBackground(RoundedRectangle(cornerRadius: .cornerRadius).fill(selectedID == row.id && isWide ? Color.accentSoft : .clear).padding(.horizontal, 8))
-                        .listRowSeparatorTint(Color.divider)
-                }
-            }
-            // Search, sort and import sit with the songs, under the rows of home, not in a bar: the songbook's header is
-            // the same on both shelves.
-            if !isEditing {
-                HStack(spacing: 14) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary)
-                        TextField("Title or artist", text: $query)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .foregroundStyle(Color.textPrimary)
-                            .accessibilityIdentifier("songs-search")
-                        if !query.isEmpty {
-                            Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
-                                .labelStyle(.iconOnly)
-                                .foregroundStyle(Color.textSecondary)
+        // The song practised last, so picking up where the learner left off is one tap. Its settings are kept.
+        // The same rows as at the foot of home, so the songbook opens where home left off.
+        // They stay while searching too: rows going away above the search field would take its focus.
+        let top = !isEditing ? topRows : []
+        let builtIn = shown.filter { !library.importedIDs.contains($0.id) }
+        // Without imported songs there is nothing to tell apart, unless the Continue row sits above. Built-in songs cannot be changed.
+        let builtInTitle = !mine.isEmpty ? "Built-in" : !top.isEmpty ? "All Songs" : nil
+        return Group {
+            // Editing checks rows in a list, on iPad too: it is rare, and a list shows the checkmarks best.
+            if isWide && !isEditing {
+                songCards(top: top, mine: mine, builtIn: builtIn, builtInTitle: builtInTitle)
+            } else {
+                List {
+                    // Always there, also when empty, so the search row under it keeps its place.
+                    Section {
+                        ForEach(top) { row in
+                            NavigationLink(value: row.score.id) { SongRow(score: row.score, detail: row.detail) }
+                                .listRowBackground(Color.clear)
+                                .listRowSeparatorTint(Color.divider)
                         }
                     }
-                    .font(.body)
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 10))
-                    Menu {
-                        Picker("Sort by", selection: $order) {
-                            ForEach(SongOrder.allCases, id: \.self) { Text($0.rawValue) }
-                        }
-                    } label: {
-                        Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
+                    // Search, sort and import sit with the songs, under the rows of home, not in a bar: the songbook's header is
+                    // the same on both shelves.
+                    if !isEditing {
+                        searchRow
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                     }
-                    .accessibilityLabel("Sort, by \(order.rawValue.lowercased())")
-                    .accessibilityIdentifier("songs-sort")
-                    Menu {
-                        Button("From Files", systemImage: "folder") { isPickingPDF = true }
-                        Button("From a Link", systemImage: "link") { isEnteringLink = true }
-                    } label: {
-                        Label("Import", systemImage: "square.and.arrow.down").labelStyle(.iconOnly)
-                    }
-                    .disabled(isReading)
-                    .accessibilityLabel("Import Sheet Music")
-                    .accessibilityIdentifier("import-song")
+                    section("My Songs", mine, isEditable: true)
+                    if !isEditing { section(builtInTitle, builtIn) }
                 }
-                .imageScale(.large)
-                .tint(Color.accent)
-                .buttonStyle(.borderless)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .selectionDisabled()
-            }
-            let last: Score? = top.isEmpty ? nil : top[0].score
-            section("My Songs", mine, isEditable: true)
-            // Without imported songs there is nothing to tell apart, unless the Continue row sits above. Built-in songs cannot be changed.
-            if !isEditing {
-                section(!mine.isEmpty ? "Built-in" : last != nil ? "All Songs" : nil, shown.filter { !library.importedIDs.contains($0.id) })
             }
         }
         .listStyle(.plain)
@@ -183,16 +138,13 @@ struct SongsView: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        // On iPhone a song's setup is pushed over the list and the header goes with it. Beside the setup on a wide screen
-        // it is above both, see body.
-        .showsSongbookHeader(!isWide)
+        // A song's practice is pushed over the songs and the header goes with it.
+        .showsSongbookHeader()
         .pullsDownToCloseSongbook()
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle("Songs")
         // The songbook's header is the bar of the list.
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(removing: .sidebarToggle)
-        .navigationSplitViewColumnWidth(min: 320, ideal: 380)
         .toolbar { if isEditing { editToolbar(mine: mine, checked: checked) } }
         .alert("Set Artist", isPresented: $isSettingArtist) {
             TextField("Unknown artist", text: $newArtist)
@@ -207,6 +159,90 @@ struct SongsView: View {
         } message: {
             Text("You can import the PDFs again to get them back.")
         }
+    }
+
+    /// Search, sort and import, above the songs.
+    private var searchRow: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary)
+                TextField("Title or artist", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .foregroundStyle(Color.textPrimary)
+                    .accessibilityIdentifier("songs-search")
+                if !query.isEmpty {
+                    Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            .font(.body)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: 10))
+            Menu {
+                Picker("Sort by", selection: $order) {
+                    ForEach(SongOrder.allCases, id: \.self) { Text($0.rawValue) }
+                }
+            } label: {
+                Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
+            }
+            .accessibilityLabel("Sort, by \(order.rawValue.lowercased())")
+            .accessibilityIdentifier("songs-sort")
+            Menu {
+                Button("From Files", systemImage: "folder") { isPickingPDF = true }
+                Button("From a Link", systemImage: "link") { isEnteringLink = true }
+            } label: {
+                Label("Import", systemImage: "square.and.arrow.down").labelStyle(.iconOnly)
+            }
+            .disabled(isReading)
+            .accessibilityLabel("Import Sheet Music")
+            .accessibilityIdentifier("import-song")
+        }
+        .imageScale(.large)
+        .tint(Color.accent)
+        .buttonStyle(.borderless)
+    }
+
+    /// iPad: the songs as cards, each with a strip of its first bars, the settings it opens with and how far the learner is.
+    private func songCards(top: [SongbookTop.Row], mine: [Score], builtIn: [Score], builtInTitle: String?) -> some View {
+        let columns = [GridItem(.adaptive(minimum: 220, maximum: 360), spacing: 16)]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !top.isEmpty {
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(top) { row in songCard(row.score, detail: row.detail) }
+                    }
+                }
+                searchRow
+                if !mine.isEmpty || !library.importedIDs.isEmpty {
+                    header("My Songs", isEditable: true)
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(mine) { songCard($0, isEditable: true) }
+                    }
+                }
+                if !builtIn.isEmpty {
+                    if let builtInTitle { header(builtInTitle, isEditable: false) }
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(builtIn) { songCard($0) }
+                    }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func songCard(_ score: Score, detail: String? = nil, isEditable: Bool = false) -> some View {
+        NavigationLink(value: score.id) { SongCard(score: score, detail: detail) }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if isEditable {
+                    Button("Edit Details", systemImage: "pencil") { songToEdit = score }
+                    Button("Delete", systemImage: "trash", role: .destructive) { songToDelete = score }
+                }
+            }
     }
 
     private var isWide: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
@@ -321,7 +357,7 @@ struct SongsView: View {
                         checkableRow(score)
                     } else {
                         NavigationLink(value: score.id) { SongRow(score: score) }
-                            .listRowBackground(RoundedRectangle(cornerRadius: .cornerRadius).fill(selectedID == score.id && isWide ? Color.accentSoft : .clear).padding(.horizontal, 8))
+                            .listRowBackground(Color.clear)
                             .listRowSeparatorTint(Color.divider)
                             .contextMenu {
                                 if isEditable {
@@ -337,27 +373,32 @@ struct SongsView: View {
                     }
                 }
             } header: {
-                HStack {
-                    if let title { Eyebrow(text: title) }
-                    if isEditable {
-                        Spacer()
-                        Button {
-                            isEditing.toggle()
-                            checkedIDs = []
-                        } label: {
-                            if isEditing { Text("Done").bold() } else { Image(systemName: "pencil") }
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(isEditing ? "Done" : "Edit My Songs")
-                        .accessibilityIdentifier("mySongs-edit")
-                    }
-                }
                 // The header stays at the top while its songs scroll: on paper, so no song shows through it.
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.appBackground)
-                .listRowInsets(EdgeInsets())
+                header(title, isEditable: isEditable)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.appBackground)
+                    .listRowInsets(EdgeInsets())
+            }
+        }
+    }
+
+    /// A group's name, and for the learner's own songs the button that edits them.
+    private func header(_ title: String?, isEditable: Bool) -> some View {
+        HStack {
+            if let title { Eyebrow(text: title) }
+            if isEditable {
+                Spacer()
+                Button {
+                    isEditing.toggle()
+                    checkedIDs = []
+                } label: {
+                    if isEditing { Text("Done").bold() } else { Image(systemName: "pencil") }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(isEditing ? "Done" : "Edit My Songs")
+                .accessibilityIdentifier("mySongs-edit")
             }
         }
     }
@@ -390,6 +431,8 @@ private struct SongRow: View {
     var detail: String? = nil
     @Environment(ProgressStore.self) private var progress
     @State private var showsDetails = false
+    /// Changes whenever a song's settings are saved, so the row shows the new ones.
+    @AppStorage(PracticeSettings.savedVersionKey) private var settingsVersion = 0
 
     var body: some View {
         let songProgress = progress.songProgress(for: score)
@@ -397,6 +440,8 @@ private struct SongRow: View {
         let artist = score.composer.isEmpty ? "Unknown artist" : score.composer
         // Rounded down, so 100% only shows for a full ring.
         let percent = Int(total * 100)
+        let _ = settingsVersion
+        let saved = PracticeSettings.savedSummary(for: score)
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
@@ -411,10 +456,14 @@ private struct SongRow: View {
                 }
                 .font(.subheadline)
                 .foregroundStyle(Color.textSecondary)
+                // The song opens with these, so the learner knows where they will start.
+                if let saved {
+                    Text(saved).font(.footnote).foregroundStyle(Color.accent).lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(score.title), \(artist), \(total > 0 ? "\(percent)% learned" : "new")")
+            .accessibilityLabel(([score.title, artist, saved, total > 0 ? "\(percent)% learned" : "new"] as [String?]).compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier(detail == nil ? "song-\(score.id)" : "top-\(score.id)")
             // A ring of empty progress on every new song says nothing, so a new song shows its length instead.
@@ -448,6 +497,55 @@ private struct SongRow: View {
         .padding(.vertical, 6)
         // Keeps the row one element of its own, also when a new song has no ring button beside it.
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// iPad: a song as a card. A strip of its first bars gives each song a face, then its title, what it is (or the next
+/// step, like "Keep going"), the settings it opens with and how far the learner is.
+private struct SongCard: View {
+    let score: Score
+    var detail: String? = nil
+    @Environment(ProgressStore.self) private var progress
+    /// Changes whenever a song's settings are saved, so the card shows the new ones.
+    @AppStorage(PracticeSettings.savedVersionKey) private var settingsVersion = 0
+
+    var body: some View {
+        let _ = settingsVersion
+        let total = progress.songProgress(for: score).total
+        let artist = score.composer.isEmpty ? "Unknown artist" : score.composer
+        let saved = PracticeSettings.savedSummary(for: score)
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                // Only a picture: the card opens the song, so the music never takes a touch.
+                GrandStaffView(score: score, showsFingers: false, spacing: 4)
+                    .frame(height: 84, alignment: .top)
+                    .clipped()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        // Two lines kept for every title, so all cards have one height.
+                        Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                            .lineLimit(2, reservesSpace: true)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        Text(detail ?? artist).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
+                        if let saved {
+                            Text(saved).font(.footnote).foregroundStyle(Color.accent).lineLimit(1)
+                        } else {
+                            Text("^[\(score.barCount) bar](inflect: true)").font(.footnote).foregroundStyle(Color.textSecondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // A ring of empty progress on every new song says nothing; its room stays, so the titles line up.
+                    ProgressRing(value: total).opacity(total > 0 ? 1 : 0)
+                }
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: .cornerRadius))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(([score.title, detail ?? artist, saved, total > 0 ? "\(Int(total * 100))% learned" : "new"] as [String?]).compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(detail == nil ? "song-\(score.id)" : "top-\(score.id)")
     }
 }
 
