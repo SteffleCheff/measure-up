@@ -187,6 +187,17 @@ struct PathProgressTests {
         #expect(PathProgress.pieceHands(Self.waltz, bests: []) == .both, "a song for one hand")
     }
 
+    /// A song with notes in only one hand is played whole: both hands is that one hand, and only it finishes a song.
+    @Test func aSongForTheLeftHandIsNotPlannedForTheRight() throws {
+        let leftOnly = Score(id: "left", title: "Left", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
+                             events: Self.duet.events.filter { $0.hand == .left })
+        #expect(PathProgress.pieceHands(leftOnly, bests: []) == .both)
+        for score in SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self)).songs {
+            let hands = PathProgress.pieceHands(score, bests: [])
+            #expect(!ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: hands).isEmpty, "\(score.id)")
+        }
+    }
+
     @Test func theNextPieceMissesTheFewestSkillsThenIsTheEasiest() throws {
         let songs = PathProgress.analyse([Self.waltz, Self.duet])
         #expect(songs.allSatisfy { PathLevel(difficulty: $0.analysis.difficulty) == .foundations })
