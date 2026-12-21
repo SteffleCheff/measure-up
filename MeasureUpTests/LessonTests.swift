@@ -170,7 +170,8 @@ struct LessonTests {
     }
 
     @Test func theProofOfAnExerciseAlsoPassesItsSkill() throws {
-        let store = ProgressStore(context: try ProgressSchema.makeContainer(inMemory: true).mainContext)
+        let container = try ProgressSchema.makeContainer(inMemory: true)
+        let store = ProgressStore(context: container.mainContext)
         let session = Self.session("right-five", isProof: true)
         try Self.playInTime(session)
         #expect(session.result == 1 && session.provesSkill)
