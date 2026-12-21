@@ -116,8 +116,8 @@ struct LessonView: View {
     // MARK: Content
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: isShort ? 10 : 18) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: isShort ? 8 : 18) {
+            VStack(alignment: .leading, spacing: isShort ? 4 : 8) {
                 Text(title)
                     .font(.system(isShort ? .title3 : .title, design: .serif).weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
@@ -146,22 +146,12 @@ struct LessonView: View {
             case .play:
                 if let score = session.score {
                     PhraseLine(score: score, show: session.show, currentIndex: currentIndex, played: session.follower?.currentIndex ?? 0,
-                               marks: session.beat?.marks ?? [])
+                               marks: session.beat?.marks ?? [], isShort: isShort)
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, isShort ? 0 : 8)
-        .overlay(alignment: .topTrailing) {
-            if let countIn = session.countIn {
-                Text("\(countIn)")
-                    .font(.system(size: isShort ? 44 : 64, weight: .regular, design: .serif).monospacedDigit())
-                    .foregroundStyle(Color.accent)
-                    .padding(.horizontal, 18)
-                    .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-                    .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
-                    .accessibilityIdentifier("lesson-countIn")
-            }
-        }
     }
 
     private var isAdvice: Bool { if case .advice = session.phase { true } else { false } }
@@ -254,9 +244,19 @@ struct LessonView: View {
             wide("Next", id: "lesson-next") { session.next() }
         } else if case .inTime = session.pace {
             if session.isBeatRunning {
-                wide("Stop", id: "lesson-beat") { stopBeat() }
+                // Beside the button, just above the keys, so it never covers the text.
+                if let countIn = session.countIn {
+                    Text("\(countIn)")
+                        .font(.system(size: 40, design: .serif).monospacedDigit())
+                        .foregroundStyle(Color.accent)
+                        .frame(width: 72, height: 48)
+                        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+                        .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+                        .accessibilityIdentifier("lesson-countIn")
+                }
+                wide("Stop", id: "lesson-start") { stopBeat() }
             } else {
-                wide("Start", id: "lesson-beat") { startBeat() }
+                wide("Start", id: "lesson-start") { startBeat() }
             }
         } else {
             Spacer(minLength: 0)
@@ -279,7 +279,7 @@ struct LessonView: View {
         let keys = keys
         return PianoKeyboardView(range: range, targetNotes: keys.lit, targetID: keys.id, leftHandNotes: keys.left, fingers: keys.fingers,
                                  wrongNotes: flashed.map { [$0] } ?? [], showLabels: session.show == .keys && session.score != nil)
-            .frame(height: isShort ? 100 : sizeClass == .regular ? 260 : 170)
+            .frame(height: isShort ? 84 : sizeClass == .regular ? 260 : 170)
             .padding(8)
             .background(Color.keyBed, in: RoundedRectangle(cornerRadius: .cornerRadius))
     }
@@ -287,7 +287,7 @@ struct LessonView: View {
     private var keys: (lit: Set<Int>, left: Set<Int>, fingers: [Int: Int], id: Double?) {
         switch session.step.task {
         case .read(let lit, _): return (Set(lit.keys), [], lit.compactMapValues { $0 }, nil)
-        case .find(let find): 
+        case .find(let find):
             if session.phase != .working { return (session.found, [], [:], nil) }
             return (session.showsWhere ? Set(range.filter(find.accepts)).subtracting(session.found) : find.lit, [], [:], nil)
         case .play:

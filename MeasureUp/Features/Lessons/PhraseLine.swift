@@ -9,6 +9,8 @@ struct PhraseLine: View {
     /// At the learner's pace: the notes already played.
     var played = 0
     var marks: [BeatFollower.Mark?] = []
+    /// iPhone in landscape: the notes rise less, so the whole phrase fits above the keys.
+    var isShort = false
 
     @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 30
     @State private var width: CGFloat = 0
@@ -22,7 +24,7 @@ struct PhraseLine: View {
         let events = score.events
         let steps = events.map { show == .nothing ? 0 : Self.step($0.midi[0]) }
         let low = steps.min() ?? 0, high = steps.max() ?? 0
-        let rise = barHeight * 0.42
+        let rise = barHeight * (isShort ? 0.3 : 0.42)
         let lineHeight = barHeight + CGFloat(high - low) * rise
         let beatWidth = width / min(beatsPerLine, max(end, 4))
         VStack(alignment: .leading, spacing: 18) {
@@ -57,7 +59,7 @@ struct PhraseLine: View {
             .overlay(alignment: .leading) {
                 Text(text(event))
                     .font(.system(.callout, design: .serif).weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isCurrent || isPlayed ? Color.onAccent : Color.textPrimary)
+                    .foregroundStyle(isCurrent || (isPlayed && mark != .missed) ? Color.onAccent : Color.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .padding(.horizontal, 6)
