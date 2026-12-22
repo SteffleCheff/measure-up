@@ -491,6 +491,17 @@ final class AppUITests: XCTestCase {
         }
     }
 
+    /// A finger that rests on the songbook's grabber before it lifts closes the songbook too, as a quick tap does.
+    @MainActor
+    func testCloseTheSongbookWithALongPress() {
+        let app = launch(screen: nil)
+        XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
+        app.buttons["openSongbook"].tap()
+        XCTAssertTrue(app.buttons["closeSongbook"].waitForExistence(timeout: 5))
+        app.buttons["closeSongbook"].press(forDuration: 1)
+        XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
+    }
+
     /// The first song row starts right under the songbook's switch: no second header and no empty band between them,
     /// and not hidden under the switch.
     private func assertFirstSongUnderSwitch(_ app: XCUIApplication, _ state: String, allowsScrolled: Bool) {
