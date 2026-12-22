@@ -15,6 +15,8 @@ SUFFIXES = {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "maj7": [0, 4, 7,
             "dim": [0, 3, 6], "sus2": [0, 2, 7], "sus4": [0, 5, 7], "add9": [0, 4, 7, 2]}
 LETTERS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
+AREAS = ["technique", "reading", "rhythm", "harmony", "ear", "expression", "free", "practising"]
+
 errors, warnings = [], []
 
 
@@ -62,6 +64,8 @@ def check_score(score, where):
         return None
     if "difficulty" in score and not (isinstance(score["difficulty"], (int, float)) and 1 <= score["difficulty"] <= 4):
         errors.append(f"{where}: difficulty must be a number from 1 to 4")
+    if "stage" in score and (type(score["stage"]) is not int or not 1 <= score["stage"] <= 8):
+        errors.append(f"{where}: stage must be a whole number from 1 to 8")
     check_tempo(score["tempo"], where)
     for change in score.get("changes", []):
         if "tempo" in change:
@@ -137,8 +141,44 @@ def check_score(score, where):
     return bar(max(event["start"] + event["beats"] for event in events if "start" in event) - 0.001), events
 
 
+def check_map(data, where):
+    if not need(data, ["stages", "things"], where):
+        return
+    if [stage.get("number") for stage in data["stages"]] != list(range(1, 9)):
+        errors.append(f"{where}: stages must be numbered 1 to 8, in order")
+    seen, was, order = set(), set(), []
+    for thing in data["things"]:
+        at = f"{where}: thing {thing.get('id')}"
+        if not need(thing, ["id", "stage", "area", "title", "why", "check"], at):
+            continue
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", thing["id"]):
+            errors.append(f"{at}: id must be lower-case words joined by hyphens")
+        if thing["id"] in seen:
+            errors.append(f"{at}: id is used twice")
+        seen.add(thing["id"])
+        if thing["area"] not in AREAS:
+            errors.append(f"{at}: unknown area {thing['area']}")
+            continue
+        if thing["check"] not in ("full", "partly", "self"):
+            errors.append(f"{at}: check must be full, partly or self")
+        if thing.get("found", "notes") not in ("notes", "marks"):
+            errors.append(f"{at}: found must be notes or marks")
+        for skill in thing.get("was", []):
+            if skill in was:
+                errors.append(f"{at}: old skill {skill} is used twice")
+            was.add(skill)
+        order.append((thing["stage"], AREAS.index(thing["area"])))
+    if order != sorted(order):
+        errors.append(f"{where}: things must be sorted by stage, then by area")
+
+
 def main(root):
     root = Path(root)
+    map_path = root / "learning-map.json"
+    if map_path.exists():
+        data = load(map_path)
+        if data is not None:
+            check_map(data, map_path.name)
     songs = 0
     for path in sorted((root / "Scores").glob("*.json")):
         data = load(path)

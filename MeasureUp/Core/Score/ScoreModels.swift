@@ -26,6 +26,9 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     var generatedLeftHand: Bool? = nil
     /// Overrides the computed difficulty (1 to 4) of a song the formula gets wrong. See `SongAnalysis`.
     var difficulty: Double? = nil
+    /// The stage of the learning map, 1 to 8: from a published list for a song of the app, set by the learner for an imported one.
+    /// nil when the app has to estimate it. See `SongDemands`.
+    var stage: Int? = nil
 
     /// In quarter-note beats, so 6/8 is 3. Of the first bar, see `beatsPerBar(ofBar:)`.
     var beatsPerBar: Double { Self.beats(in: timeSignature) }

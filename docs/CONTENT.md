@@ -57,9 +57,34 @@ It must report no errors. Fix warnings unless there is a reason.
 - `difficulty`: optional, 1 to 4. The app computes a rough difficulty from the
   score to sort songs in the skill path. Set it only for a song the formula
   places clearly wrong.
+- `stage`: optional, 1 to 8. The stage of the learning map the song belongs to, taken from a
+  published list of an exam board. Name the list in `source`. Without it the app estimates the stage.
 - `finger`: optional, 1–5. Add fingers where they help, not on every note.
 - `chords`: optional chord names shown above the staff, from `start` until
   the next one. Use them on every song with a harmony. Names: root + optional
   `m`, `7`, `maj7`, `m7`, `dim`, `sus2`, `sus4`, `add9`, and `/bass`.
   Roots use `#` or `b`. The left-hand notes at a chord's start must belong to it.
 - No triplets. Write swing as dotted eighth + sixteenth.
+
+## Learning map: `learning-map.json`
+
+Everything a pianist learns, in eight stages. Stages 1 to 6 hold the things to
+learn. Stages 7 and 8 only have goals, because no exam board publishes a list.
+
+```json
+{"id": "thumb-under", "stage": 3, "area": "technique", "title": "Thumb under",
+ "why": "One or two sentences.", "check": "full", "found": "notes", "was": ["old-skill"]}
+```
+
+- `id`: fixed for good. Progress is saved under it. Change the title or the
+  stage when needed, never the id.
+- `area`: `technique`, `reading`, `rhythm`, `harmony`, `ear`, `expression`,
+  `free` or `practising`. Things are sorted by stage, then by area in this order.
+- `check`: `full` when the app can check it, `partly`, or `self` when it cannot
+  hear it and the learner checks it.
+- `found`: how a song analysis finds it: `notes`, or `marks` when the sheet
+  music must have the signs for it. Left out when no song can show it.
+- `was`: the old skills it takes the place of, so earlier progress counts.
+
+What a song asks for is never written by hand. `SongDemands(score:)` works out
+the things and the bars that need them.
