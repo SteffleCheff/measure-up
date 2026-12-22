@@ -256,7 +256,7 @@ def check_map(data, where):
 
 
 NOTE = re.compile(r"(-|[A-G][#b]?\d(?:\+[A-G][#b]?\d)*)([whqest]?)(\.?)(?::([1-5]))?")
-LENGTHS = {"w": 4, "h": 2, "": 1, "q": 1, "e": 0.5, "s": 0.25, "t": 1 / 3}
+DRILL_LENGTHS = {"w": 4, "h": 2, "": 1, "q": 1, "e": 0.5, "s": 0.25, "t": 1 / 3}
 
 
 def check_steps(data, things, where):
@@ -279,7 +279,7 @@ def check_steps(data, things, where):
                 if not note:
                     errors.append(f"{at}: cannot read {token}")
                     break
-                length = LENGTHS[note[2]] * (1.5 if note[3] else 1)
+                length = DRILL_LENGTHS[note[2]] * (1.5 if note[3] else 1)
                 if time % bar + length > bar + 0.01 and bar - time % bar > 0.01:
                     errors.append(f"{at}: {token} goes over a bar line")
                 time += length

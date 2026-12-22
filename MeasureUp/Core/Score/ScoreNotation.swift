@@ -2,7 +2,7 @@ import Foundation
 
 /// How score events look on a grand staff: the right hand on the treble staff, the left hand on the bass staff.
 /// Steps count lines and spaces from the bottom line, like `Staff`: 0 is the bottom line, 8 the top line.
-enum ScoreNotation {
+nonisolated enum ScoreNotation {
     enum Accidental: String {
         case sharp = "♯", flat = "♭", natural = "♮", doubleSharp = "𝄪", doubleFlat = "𝄫"
 
@@ -339,7 +339,7 @@ enum ScoreNotation {
 }
 
 /// Everything a score needs to be drawn, prepared once: the drawing asks for it on every frame.
-struct ScoreLayout {
+nonisolated struct ScoreLayout {
     struct Rest: Equatable {
         let start: Double
         /// How long it lasts.
@@ -487,7 +487,7 @@ struct ScoreLayout {
     }
 }
 
-private extension ScoreLayout.Voice {
+private nonisolated extension ScoreLayout.Voice {
     /// Moves notes to the right that would touch a note of `others` that starts with them. Two voices on the same note share its
     /// head when it looks the same in both.
     mutating func avoid(_ others: ArraySlice<Self>) {

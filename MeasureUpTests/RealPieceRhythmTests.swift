@@ -47,7 +47,13 @@ struct RealPieceRhythmTests {
 
     // MARK: Written lengths
 
-    @Test(arguments: [(1.0 / 3, 0.5, 3), (2.0 / 3, 1, 3), (1.0 / 6, 0.25, 3), (0.2, 0.25, 5), (1.0 / 7, 0.25, 7), (0.5, 0.5, 0), (1.75, 1.75, 0), (6, 6, 0), (0.0625, 0.0625, 0)])
+    /// Beats, the written length, and the number of the group.
+    nonisolated static let lengths: [(Double, Double, Int)] = [
+        (0.333333, 0.5, 3), (0.666667, 1, 3), (0.166667, 0.25, 3), (0.2, 0.25, 5), (0.142857, 0.25, 7),
+        (0.5, 0.5, 0), (1.75, 1.75, 0), (6, 6, 0), (0.0625, 0.0625, 0),
+    ]
+
+    @Test(arguments: lengths)
     func writtenLengthFromTheTime(beats: Double, written: Double, group: Int) {
         #expect(note(0, beats, 60).written.beats == written)
         #expect(note(0, beats, 60).written.tuplet?.first ?? 0 == group)
