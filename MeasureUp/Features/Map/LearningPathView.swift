@@ -128,9 +128,9 @@ struct LearningPathView: View {
             if isHere || learned > 0, let tune = StageTune.all[stage.number] {
                 VStack(alignment: .leading, spacing: 2) {
                     TuneStaff(steps: tune.steps, filled: learned, showsNext: isHere)
-                    // Says what the notes are, where the learner looks most.
+                    // The name alone tells what the notes are. The learner asked for no more text here.
                     if isHere {
-                        Text("\(tune.title), \(learned) of \(things.count) notes. Each thing you learn fills in one more.")
+                        Text(tune.title)
                             .font(.footnote).foregroundStyle(Color.textSecondary)
                             .accessibilityIdentifier("path-tune")
                     }
