@@ -308,6 +308,40 @@ final class AppUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["score"].label, "0")
     }
 
+    /// The first letter shows its key, lit, and does not count yet. A wrong key later says where the right one lies.
+    @MainActor
+    func testFindAKeyInKeyFinder() {
+        let app = launch()
+        startGame(app, "keyFinder", level: 0)
+        let prompt = app.staticTexts["prompt"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        let keys = ["C": 60, "D": 62, "E": 64, "F": 65, "G": 67, "A": 69, "B": 71]
+        let letter = prompt.label
+        XCTAssertTrue(feedback(app).hasPrefix("\(letter) is "), "it says where the key lies")
+        element(app, "key-\(keys[letter]!)").tap()
+        XCTAssertTrue(waitForFeedback(app, { !$0.hasPrefix("\(letter) is ") }), feedback(app))
+        XCTAssertNotEqual(prompt.label, letter)
+        XCTAssertEqual(app.staticTexts["score"].label, "0", "a key that was shown does not count")
+        element(app, "closeGame").tap()
+    }
+
+    /// Every new game opens, shows its question and closes again.
+    @MainActor
+    func testOpenEachNewGame() {
+        let app = launch()
+        let shown = ["sightReading": "lookFirst", "pulse": "pulseBars", "playByEar": "tune", "leadSheet": "rhythmPrompt",
+                     "twoHandRhythm": "twoHandLanes", "transpose": "prompt", "improvise": "startBand"]
+        for (game, id) in shown.sorted(by: { $0.key < $1.key }) {
+            startGame(app, game, level: 0)
+            XCTAssertTrue(element(app, id).waitForExistence(timeout: 5), game)
+            screenshot(app, "new-\(game)")
+            element(app, "closeGame").tap()
+            XCTAssertTrue(app.buttons["startGame"].waitForExistence(timeout: 5), game)
+            screenshot(app, "setup-\(game)")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
     @MainActor
     func testPairABluetoothPianoFromSettings() {
         let app = launch()
