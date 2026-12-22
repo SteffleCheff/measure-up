@@ -131,6 +131,11 @@ struct SongPracticeView: View {
             player.stop()
             accompaniment.stop()
             stopBeat()
+            microphone.expectedNotes = []
+        }
+        // In time, `followBeat` keeps the expected notes up to date.
+        .onChange(of: settings.inTime ? [] : follower.expectedNotes(tempo: score.tempoMap()), initial: true) { _, notes in
+            microphone.expectedNotes = notes
         }
         .task(id: beatFollower?.startDate) { await followBeat() }
         // shortcut: only a finished run is recorded, so clean bars of a run left halfway count for nothing. Record on stop if learners miss it.
@@ -599,12 +604,14 @@ struct SongPracticeView: View {
         while let beatFollower, !beatFollower.isFinished, !Task.isCancelled {
             let now = Date.now
             beatFollower.update(at: now)
+            microphone.expectedNotes = beatFollower.expectedNotes(at: now)
             // The screen shows the moment due and the count-in from `beatNow`, so only set it when one of them changes:
             // every set redraws the whole screen, keyboard included. The falling notes keep their own smooth clock.
             if beatDisplay(at: now) != beatDisplay(at: beatNow) { beatNow = now }
             try? await Task.sleep(for: .milliseconds(10))
         }
         beatNow = .now
+        if settings.inTime, !Task.isCancelled { microphone.expectedNotes = [] }
         // Long enough to read the summary before the next run.
         guard settings.repeats, beatFollower?.isFinished == true else { return }
         try? await Task.sleep(for: .seconds(3))
