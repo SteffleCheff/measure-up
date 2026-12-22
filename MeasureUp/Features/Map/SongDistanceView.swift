@@ -3,9 +3,11 @@ import SwiftUI
 /// How far the learner is from a song: the bars that need something new, what that is, and what can be played already.
 struct SongDistanceView: View {
     let id: Score.ID
+    @Environment(AppEnvironment.self) private var app
     @Environment(PathModel.self) private var path
     @State private var play: MapPlay?
     @State private var showsKnown = false
+    @State private var saveFailed = false
 
     var body: some View {
         Group {
@@ -26,9 +28,8 @@ struct SongDistanceView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(score.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
-                    Text([score.composer, demands.stageSource == .estimate ? "about stage \(demands.stage)" : "stage \(demands.stage)"]
-                        .filter { !$0.isEmpty }.joined(separator: ", "))
-                        .foregroundStyle(Color.textSecondary)
+                    if !score.composer.isEmpty { Text(score.composer).foregroundStyle(Color.textSecondary) }
+                    if score.importedAt == nil { Text(stageText(demands)).foregroundStyle(Color.textSecondary) } else { stageMenu(score, demands: demands) }
                 }
                 Text(sentence(distance)).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
                     .accessibilityIdentifier("path-song-distance")
@@ -57,6 +58,35 @@ struct SongDistanceView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-path-song")
+    }
+
+    private func stageText(_ demands: SongDemands) -> String {
+        demands.stageSource == .estimate ? "About stage \(demands.stage)" : "Stage \(demands.stage)"
+    }
+
+    /// The learner knows an imported song better than an estimate does, so its stage can be changed.
+    private func stageMenu(_ score: Score, demands: SongDemands) -> some View {
+        Menu {
+            Picker("Stage", selection: Binding(get: { score.stage ?? 0 }, set: { stage in
+                var song = score
+                song.stage = stage == 0 ? nil : stage
+                do { try app.saveImportedSong(song) } catch { saveFailed = true }
+            })) {
+                Text("Let the app decide").tag(0)
+                ForEach(path.map.stages) { Text("\($0.number)  \($0.title)").tag($0.number) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(stageText(demands))
+                Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }
+            .foregroundStyle(Color.accent)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .accessibilityHint("Changes the stage")
+        .accessibilityIdentifier("path-song-stage")
+        .alert("The stage was not saved", isPresented: $saveFailed) {} message: { Text("There may be no room left on this device.") }
     }
 
     private func sentence(_ distance: SongDistance) -> String {

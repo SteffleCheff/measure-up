@@ -44,7 +44,6 @@ struct LearningPathView: View {
         .onAppear { if firstShown == nil { firstShown = path.upNext.first?.id } }
         .onDisappear { player.stop() }
         .onChange(of: progress.plays.count) { refresh() }
-        .onChange(of: library.songs.count) { refresh() }
     }
 
     private func refresh() {

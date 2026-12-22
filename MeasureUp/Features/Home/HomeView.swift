@@ -53,24 +53,18 @@ struct HomeView: View {
     /// The songbook's switch row and its first song, growing with the text size.
     @ScaledMetric(relativeTo: .title2) private var switchRowHeight: CGFloat = 48
     @ScaledMetric(relativeTo: .body) private var firstRowHeight: CGFloat = 76
-    /// The level the path shows: the learner's own until another is picked. Kept up to date with the songs and results,
-    /// not worked out on every frame of a pinch.
-    @State private var currentLevel = PathLevel.foundations
-    @State private var pickedLevel: PathLevel?
-    @State private var levelPieces: [PathLevel: LevelPiece] = [:]
     @Namespace private var zoomSpace
 
     var body: some View {
-        let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
-        let plan = todayPlan(states: states)
+        let plan = todayPlan()
         let pages = [DayPage(day: day, notes: todayNotes(plan: plan))] + pastPages()
         let next = plan.first { shownResults[$0.key] == nil }
         let page = min(max(Int(daysBack.rounded()), 0), pages.count - 1)
         Group {
             if dynamicTypeSize.isAccessibilitySize && zoom == 0 {
-                accessibleToday(notes: pages[0].notes, next: next, states: states)
+                accessibleToday(notes: pages[0].notes, next: next)
             } else {
-                score(pages: pages, page: page, plan: plan, next: next, states: states)
+                score(pages: pages, page: page, plan: plan, next: next)
                     // The path is a map of small notes, with no room for larger labels.
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
@@ -91,10 +85,12 @@ struct HomeView: View {
             guard note.source != .screen, opened == nil, !bookOpen, zoom == 0, daysBack == 0 else { return }
             hear(note)
         }
-        .task(id: library.songs.count) {
-            progress.recordSkillPasses(PathProgress.skillsPassedEarlier(songs: PathProgress.analyse(library.songs),
-                                                                         bests: { progress.songBests(for: $0.id) },
-                                                                         passed: Set(progress.skillsLastPassed.keys)))
+        // Also when an imported song moves to another stage. Reading what the songs ask for happens off the main thread.
+        .task(id: library.songs) {
+            await path.read(library.songs)
+            refreshPeek()
+            startDay()
+            if opened == nil { shownPassed = path.learnedCount }
         }
         .onAppear {
             refreshPath()
@@ -117,19 +113,17 @@ struct HomeView: View {
         .onChange(of: isPinching) { if !isPinching { settleZoom(velocity: 0) } }
     }
 
-    private func score(pages: [DayPage], page: Int, plan: [TodayItem], next: TodayItem?, states: [String: PathProgress.State]) -> some View {
+    private func score(pages: [DayPage], page: Int, plan: [TodayItem], next: TodayItem?) -> some View {
         GeometryReader { geometry in
-            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, states: states, planCount: plan.count,
+            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, planCount: plan.count,
                       nextDetail: next.map { $0.detail(lastSongID: lastSongID, hands: songHands($0)) } ?? "",
                       startHint: midi.isConnected || microphone.isListening ? "Tap the note, or play a song's first notes." : "Tap the note to start.",
-                      pickedSkill: plan.lazy.compactMap { if case .test(let id) = $0 { id } else { nil } }.first,
                       openingSource: openingSource,
-                      level: pickedLevel ?? currentLevel, levelPiece: levelPieces[pickedLevel ?? currentLevel],
-                      zoomSpace: zoomSpace, open: { open($0, from: $1) }, openSkill: { opened = .skill($0, from: "skill-\($0.id)") })
+                      zoomSpace: zoomSpace, open: { open($0, from: $1) })
                 .contentShape(Rectangle())
                 .gesture(swipe(width: geometry.size.width, lastPage: pages.count - 1))
         }
-        .safeAreaInset(edge: .top, spacing: 0) { header(page: pages[page], isToday: page == 0, states: states) }
+        .safeAreaInset(edge: .top, spacing: 0) { header(page: pages[page], isToday: page == 0) }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         // Over the header and the footer too: fingers that start apart to pinch back to today often start there.
         .contentShape(Rectangle())
@@ -140,7 +134,7 @@ struct HomeView: View {
 
     /// At the accessibility text sizes the score has no room for its labels. Today becomes a small staff and a plain
     /// list, and the buttons go under the title.
-    private func accessibleToday(notes: [DayNote], next: TodayItem?, states: [String: PathProgress.State]) -> some View {
+    private func accessibleToday(notes: [DayNote], next: TodayItem?) -> some View {
         let passed = shownPassed ?? path.learnedCount
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -184,49 +178,34 @@ struct HomeView: View {
 
     // MARK: Header and footer
 
-    private func header(page: DayPage, isToday: Bool, states: [String: PathProgress.State]) -> some View {
+    private func header(page: DayPage, isToday: Bool) -> some View {
         let passed = shownPassed ?? path.learnedCount
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                zoomSwap {
-                    Text(page.title).id(page.title).transition(.opacity)
-                } path: {
-                    Text("Your path")
-                }
+                Text(page.title).id(page.title).transition(.opacity)
                 .font(.screenTitle)
                 .foregroundStyle(Color.textPrimary)
                 Spacer()
                 RoundButton(title: "Settings", systemImage: "gearshape") { showsSettings = true }
                     .accessibilityIdentifier("openSettings")
             }
-            zoomSwap {
-                Text(page.day.dayLine(withWeekday: isToday))
-            } path: {
-                Text("\(passed) of \(Skill.all.count) skills passed")
-            }
+            Text(page.day.dayLine(withWeekday: isToday))
             .font(.subheadline)
             .foregroundStyle(Color.textSecondary)
-            zoomSwap {
-                Button { openPath() } label: {
-                    HStack(spacing: 6) {
-                        Text("\(passed) of \(path.map.things.count) things learned")
-                            .monospacedDigit()
-                            .contentTransition(.numericText(value: Double(passed)))
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .overlay(Capsule().strokeBorder(Color.divider))
-                    .matchedTransitionSource(id: Self.pathSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
+            Button { openPath() } label: {
+                HStack(spacing: 6) {
+                    Text("\(passed) of \(path.map.things.count) things learned")
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(passed)))
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                 }
-                .accessibilityLabel("Your path, \(passed) of \(path.map.things.count) things learned")
-                .accessibilityIdentifier("home-path")
-            } path: {
-                Button { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 0 } } label: {
-                    Label("Back to today", systemImage: "chevron.left")
-                }
-                .accessibilityIdentifier("home-today")
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .overlay(Capsule().strokeBorder(Color.divider))
+                .matchedTransitionSource(id: Self.pathSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
             }
+            .accessibilityLabel("Your path, \(passed) of \(path.map.things.count) things learned")
+            .accessibilityIdentifier("home-path")
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Color.textPrimary)
             .frame(minHeight: 44)
@@ -243,9 +222,7 @@ struct HomeView: View {
     /// The closed songbook card's height above the bottom safe area: its switch and its first song.
     private var closedCardHeight: CGFloat { cardHeaderHeight + firstRowHeight }
 
-    /// Room at the foot of today for the closed songbook card and, while a piano listens, the notes it heard. Pinching
-    /// to the path slides the card down and the path's hint shows here. The room stays the same, so the score never
-    /// changes size while it zooms.
+    /// Room at the foot of today for the closed songbook card and, while a piano listens, the notes it heard.
     private var footer: some View {
         let isListening = midi.isConnected || microphone.isListening
         return VStack(spacing: 0) {
@@ -270,21 +247,8 @@ struct HomeView: View {
                 .accessibilityLabel(heard.isEmpty ? "Listening for the first notes of a song" : "Heard ^[\(heard.count) note](inflect: true)")
                 .accessibilityIdentifier("home-listening")
             }
-            VStack(alignment: .leading, spacing: 10) {
-                levelPicker
-                Text("Tap a note to see its test. Pinch to go back to today.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.textSecondary)
-            }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .modifier(ZoomFade(zoom: zoom, isPath: true))
-                .allowsHitTesting(zoom >= 0.5)
-                .accessibilityHidden(zoom < 0.5)
         }
-        .frame(height: closedCardHeight + (isListening ? 40 : 0))
+        .frame(height: closedCardHeight + (isListening ? 40 : 0), alignment: .top)
     }
 
     /// The songbook card over home, from the bottom edge of the screen up to under the status bar.
@@ -313,51 +277,12 @@ struct HomeView: View {
         finder = SongFinder(songs: library.songs)
         songbookTop = SongbookTop.rows(songs: library.songs, lastSongID: lastSongID, progress: progress, next: path.nextSong,
                                        todaySongID: todaySongID())
-        refreshLevels()
     }
 
     /// The song on today's plan, if there is one: the songbook's first row then is the next song on the path, not the same song twice.
     private func todaySongID() -> String? {
-        let plan = todayPlan(states: PathProgress.states(lastPassed: progress.skillsLastPassed))
+        let plan = todayPlan()
         return plan.lazy.compactMap { if case .song(let score) = $0 { score.id } else { nil } }.first
-    }
-
-    /// The learner's level, and the piece that ends each level: a finished song of it, else the next piece, else its
-    /// easiest song.
-    private func refreshLevels() {
-        let songs = PathProgress.analyse(library.songs)
-        let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
-        currentLevel = PathProgress.currentLevel(states: states, songs: songs, finished: isFinished)
-        let piece = PathProgress.nextPiece(songs: songs, states: states, bests: { progress.songBests(for: $0.id) }, finished: isFinished)
-        levelPieces = [:]
-        for level in PathLevel.allCases {
-            let levelSongs = songs.filter { PathLevel(difficulty: $0.analysis.difficulty) == level }
-                .sorted { $0.analysis.difficulty < $1.analysis.difficulty }.map(\.score)
-            let finished = levelSongs.first(where: isFinished)
-            let next = levelSongs.first { $0.id == piece?.score.id }
-            if let song = finished ?? next ?? levelSongs.first { levelPieces[level] = LevelPiece(title: song.title, isFinished: finished != nil) }
-        }
-    }
-
-    /// The three levels of the path, the one on show in brass.
-    private var levelPicker: some View {
-        HStack(spacing: 8) {
-            ForEach(PathLevel.allCases) { level in
-                let isShown = level == (pickedLevel ?? currentLevel)
-                Button { withAnimation(.easeInOut(duration: 0.25)) { pickedLevel = level } } label: {
-                    Text(level.title)
-                        .font(.subheadline.weight(isShown ? .semibold : .regular))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .foregroundStyle(isShown ? Color.accent : Color.textPrimary)
-                        .overlay(Capsule().strokeBorder(isShown ? Color.accent : Color.divider))
-                }
-                .accessibilityAddTraits(isShown ? .isSelected : [])
-                .accessibilityIdentifier("path-level-\(level.rawValue)")
-            }
-        }
     }
 
     // MARK: Play to open
@@ -378,14 +303,6 @@ struct HomeView: View {
     }
 
     private static let heardSource = "heard"
-
-    /// The days' version of a text and the path's, in one place. They swap with the zoom and never show together.
-    private func zoomSwap(@ViewBuilder _ day: () -> some View, @ViewBuilder path: () -> some View) -> some View {
-        ZStack(alignment: .leading) {
-            day().modifier(ZoomFade(zoom: zoom, isPath: false)).allowsHitTesting(zoom < 0.5).accessibilityHidden(zoom >= 0.5)
-            path().modifier(ZoomFade(zoom: zoom, isPath: true)).allowsHitTesting(zoom >= 0.5).accessibilityHidden(zoom < 0.5)
-        }
-    }
 
     // MARK: Gestures
 
@@ -459,7 +376,7 @@ struct HomeView: View {
     // MARK: Today
 
     /// Made once a day and kept, so the plan does not change under the learner's hands.
-    private func todayPlan(states: [String: PathProgress.State]) -> [TodayItem] {
+    private func todayPlan() -> [TodayItem] {
         TodayPlan.saved(planRecord, songs: library.songs)
             ?? TodayPlan.items(path.today)
     }
@@ -484,9 +401,9 @@ struct HomeView: View {
         let today = Calendar.current.startOfDay(for: .now)
         let isNewDay = today != day
         day = today
-        let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
-        let plan = todayPlan(states: states)
-        if TodayPlan.saved(planRecord, songs: library.songs) == nil { planRecord = TodayPlan.record(plan) }
+        let plan = todayPlan()
+        // Not before the songs were read, or the day would be planned without a piece.
+        if path.isReady, TodayPlan.saved(planRecord, songs: library.songs) == nil { planRecord = TodayPlan.record(plan) }
         guard isNewDay || shownPassed == nil else { return }
         shownResults = todayResults(plan: plan)
         shownPassed = path.learnedCount
@@ -537,26 +454,26 @@ struct HomeView: View {
         }
     }
 
-    /// A note for an item played or planned on `day`, with the skill it stands for: the one its game or test checks,
-    /// or for a song the first skill it trains that was not passed before that day.
+    /// A note for an item played or planned on `day`, on the line of what it trains: for a song the first thing in it
+    /// that is still to learn.
     private func note(_ item: TodayItem, on day: Date, result: Double?) -> DayNote {
         let passedThatDay = Set(progress.skillsLastPassed.filter { Calendar.current.isDate($0.value, inSameDayAs: day) }.keys)
         if case .thing(let id) = item {
             return DayNote(item: item, skill: nil, area: path.map.thing(id)?.area, result: result, passesSkill: passedThatDay.contains(MapProgress.recordKey(id)))
         }
-        let skill = item.skill ?? {
-            guard case .song(let score) = item else { return nil }
-            let analysis = SongAnalysis(score: score)
-            return Skill.all.first { (progress.skillsLastPassed[$0.id] == nil || passedThatDay.contains($0.id)) && $0.trainedBy?(analysis) == true }
-        }()
+        if case .song(let score) = item, item.skill == nil {
+            let things = path.song(score.id)?.demands.things ?? []
+            return DayNote(item: item, skill: nil, area: path.mainArea(of: score.id), result: result,
+                           passesSkill: things.contains { passedThatDay.contains(MapProgress.recordKey($0)) })
+        }
+        let skill = item.skill
         return DayNote(item: item, skill: skill, result: result, passesSkill: skill.map { passedThatDay.contains($0.id) } ?? false)
     }
 
     private func inkNewResults() {
         heard = []
         refreshPath()
-        let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
-        let results = todayResults(plan: todayPlan(states: states))
+        let results = todayResults(plan: todayPlan())
         let passed = path.learnedCount
         guard results != shownResults || shownPassed != passed else { return }
         Task { @MainActor in
@@ -664,18 +581,12 @@ private struct DayPage: Identifiable {
     static func source(page: Int, key: String) -> String { "page\(page)-\(key)" }
 }
 
-/// The song that ends a level, as the path shows it.
-private struct LevelPiece {
-    let title: String
-    let isFinished: Bool
-}
-
 private struct DayNote: Identifiable {
     enum Ink { case planned, played, reachedGoal, passedSkill }
 
     let item: TodayItem
     let skill: Skill?
-    /// The area of a thing of the map.
+    /// The area of a thing of the map, or of what a song trains.
     var area: Thing.Area?
     var result: Double?
     /// The item passed its skill that day.
@@ -702,12 +613,11 @@ private struct DayNote: Identifiable {
     }
 }
 
-/// Where everything sits, for a zoom between the days (0) and the path (1), and a scroll position through the days.
+/// Where everything sits, for how far the fingers have opened the staff (`zoom`), and a scroll position through the days.
 private struct HomeLayout {
     let size: CGSize
     let zoom: CGFloat
     let daysBack: CGFloat
-    var level = PathLevel.foundations
     /// The height of the labels under the notes, and of the next item's detail under them.
     var labelsHeight: CGFloat = 0
     var detailHeight: CGFloat = 0
@@ -727,13 +637,9 @@ private struct HomeLayout {
     var labelsTop: CGFloat { dayBottom + dayGap * 1.2 }
     var detailTop: CGFloat { labelsTop + labelsHeight + 12 }
     private var belowStaff: CGFloat { dayGap * 1.2 + labelsHeight + 12 + detailHeight }
-    /// The strands keep a readable distance and do not stretch over a tall iPad screen. Room under the last for the level piece.
+    /// How far apart the lines would be with the staff all the way open.
     private var pathGap: CGFloat { min((size.height - 100) / CGFloat(Strand.allCases.count - 1), 120) }
     private var pathTop: CGFloat { max(40, (size.height - 40 - CGFloat(Strand.allCases.count - 1) * pathGap) * 0.4) }
-    /// Under the last strand: the level piece.
-    var levelPieceY: CGFloat { lineY(Strand.allCases.count - 1) + 40 }
-    var pathMargin: CGFloat { 24 }
-
     func lineY(_ line: Int) -> CGFloat { mix(dayLineY(line), pathTop + CGFloat(line) * pathGap) }
 
     func dayLineY(_ line: Int) -> CGFloat { dayTop + CGFloat(line) * dayGap }
@@ -759,19 +665,8 @@ private struct HomeLayout {
         CGPoint(x: pageX(page) + content.minX + notesMinX + slotWidth(count: count) * (CGFloat(index) + 0.5), y: dayLineY(line))
     }
 
-    /// Where a skill of the level on show sits, or nil for a skill of another level.
-    func skillNote(_ skill: Skill) -> CGPoint? {
-        guard skill.level == level else { return nil }
-        let skills = Skill.all.filter { $0.strand == skill.strand && $0.level == level }
-        let index = skills.firstIndex { $0.id == skill.id } ?? 0
-        let width = content.width - 2 * pathMargin
-        return CGPoint(x: content.minX + pathMargin + width * (CGFloat(index) + 0.5) / CGFloat(skills.count),
-                       y: lineY(Strand.allCases.firstIndex(of: skill.strand) ?? 0))
-    }
-
     func mix(_ day: CGFloat, _ path: CGFloat) -> CGFloat { day + (path - day) * zoom }
 
-    func mix(_ day: CGPoint, _ path: CGPoint) -> CGPoint { CGPoint(x: mix(day.x, path.x), y: mix(day.y, path.y)) }
 }
 
 /// The score drawn for one zoom and scroll position. Both are animatable, so a snap after a pinch or a swipe moves
@@ -782,16 +677,11 @@ private struct HomeScore: View, Animatable {
     let size: CGSize
     let pages: [DayPage]
     let next: TodayItem?
-    let states: [String: PathProgress.State]
     /// The first notes of today that are its plan. They always keep their place in the bar.
     let planCount: Int
     let nextDetail: String
     let startHint: String
-    /// The skill today's plan tests.
-    let pickedSkill: Skill.ID?
     let openingSource: String?
-    let level: PathLevel
-    let levelPiece: LevelPiece?
     let zoomSpace: Namespace.ID
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric(relativeTo: .footnote) private var labelsHeight: CGFloat = 58
@@ -802,7 +692,6 @@ private struct HomeScore: View, Animatable {
     /// On iPad the staff is bigger, and so is its text.
     private var isLarge: Bool { sizeClass == .regular }
     let open: (TodayItem, String) -> Void
-    let openSkill: (Skill) -> Void
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(zoom, daysBack) }
@@ -810,7 +699,7 @@ private struct HomeScore: View, Animatable {
     }
 
     var body: some View {
-        let layout = HomeLayout(size: size, zoom: zoom, daysBack: daysBack, level: level, labelsHeight: isLarge ? largeLabelsHeight : labelsHeight,
+        let layout = HomeLayout(size: size, zoom: zoom, daysBack: daysBack, labelsHeight: isLarge ? largeLabelsHeight : labelsHeight,
                                 detailHeight: isLarge ? largeDetailHeight : detailHeight, lineNamesWidth: lineNamesWidth * (isLarge ? 1.4 : 1))
         let visible = pages.indices.filter { abs(daysBack - CGFloat($0)) < 1.5 }
         let dayOpacity = max(0, 1 - zoom * 2)
@@ -979,75 +868,6 @@ private struct HomeScore: View, Animatable {
         }
         .allowsHitTesting(isInView)
     }
-
-    // MARK: Path
-
-    private func path(_ layout: HomeLayout) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Strand.allCases) { strand in
-                let skills = Skill.all.filter { $0.strand == strand && $0.level == level }
-                HStack {
-                    Text(strand.title)
-                    Spacer()
-                    Text("\(skills.filter { states[$0.id]?.isPassed == true }.count) of \(skills.count)").monospacedDigit()
-                }
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Color.textPrimary)
-                .frame(width: layout.content.width - 2 * layout.pathMargin)
-                .offset(x: layout.content.minX + layout.pathMargin, y: layout.lineY(Strand.allCases.firstIndex(of: strand) ?? 0) - 34)
-                .opacity(max(0, zoom * 2 - 1))
-                .accessibilityHidden(true)
-            }
-            // The next skill of each strand says its name; the one today's plan tests is in brass.
-            ForEach(Skill.all.filter { states[$0.id] == .next && $0.level == level }) { skill in
-                let note = layout.skillNote(skill) ?? .zero
-                Text(skill.shortName)
-                    .font(.system(.caption, design: .serif).weight(.semibold))
-                    .foregroundStyle(skill.id == pickedSkill ? Color.accent : Color.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(width: 170, alignment: .leading)
-                    .position(x: note.x + 70, y: note.y + 24)
-                    .opacity(max(0, zoom * 2 - 1))
-                    .accessibilityHidden(true)
-            }
-            if let levelPiece {
-                HStack(spacing: 8) {
-                    Image(systemName: levelPiece.isFinished ? "checkmark.seal.fill" : "flag.checkered")
-                    Text("Level piece: \(levelPiece.title)").lineLimit(1)
-                    Spacer()
-                    Text(levelPiece.isFinished ? "Finished" : "Not finished yet").foregroundStyle(Color.textSecondary)
-                }
-                .font(.system(.subheadline, design: .serif))
-                .foregroundStyle(levelPiece.isFinished ? Color.textPrimary : Color.textSecondary)
-                .frame(width: layout.content.width - 2 * layout.pathMargin)
-                .offset(x: layout.content.minX + layout.pathMargin, y: layout.levelPieceY)
-                .opacity(max(0, zoom * 2 - 1))
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("path-levelPiece")
-            }
-            ForEach(Skill.all.filter { $0.level == level }) { skill in
-                let state = states[skill.id] ?? .waiting
-                Button { openSkill(skill) } label: {
-                    NoteHead(state: state, isPicked: skill.id == pickedSkill)
-                        .frame(width: 30, height: 30)
-                        .matchedTransitionSource(id: "skill-\(skill.id)", in: zoomSpace)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .scaleEffect(layout.mix(1.8, 1))
-                .position(layout.skillNote(skill) ?? .zero)
-                .opacity(zoom)
-                .accessibilityLabel("\(skill.name), \(state.accessibilityLabel)")
-                .accessibilityIdentifier("skill-\(skill.id)")
-            }
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .allowsHitTesting(zoom > 0.5)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen-path")
-    }
 }
 
 /// A note of a day, inked by its result: a dashed outline while planned, an open head when played below its goal,
@@ -1122,22 +942,6 @@ private struct CompactStaff: View {
     }
 }
 
-/// Fades with the zoom, not with time: what belongs to the days is gone by half the zoom, and only then what belongs
-/// to the path comes in.
-private struct ZoomFade: ViewModifier, Animatable {
-    var zoom: CGFloat
-    let isPath: Bool
-
-    var animatableData: CGFloat {
-        get { zoom }
-        set { zoom = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.opacity(isPath ? max(0, zoom * 2 - 1) : max(0, 1 - zoom * 2))
-    }
-}
-
 private struct RoundButton: View {
     let title: String
     let systemImage: String
@@ -1166,7 +970,7 @@ extension DayNote {
         case .planned: return ""
         case .played: return "\(resultText), below the goal of \(item.goal.formatted(.percent.precision(.fractionLength(0))))"
         case .reachedGoal: return "\(resultText), goal reached"
-        case .passedSkill: return "\(resultText), skill passed"
+        case .passedSkill: return "\(resultText), learned"
         }
     }
 }

@@ -225,10 +225,13 @@ nonisolated struct SongReader {
                 let quality: Harmony.Quality = switch chord.quality {
                 case .major, .sus2, .sus4, .add9: .major
                 case .minor: .minor
-                case .dominant7: .dominant7
-                case .major7: .major7
-                case .minor7: .minor7
+                // A ninth chord is a seventh chord with one more note.
+                case .dominant7, .dominant9: .dominant7
+                case .major7, .major9: .major7
+                case .minor7, .minor9: .minor7
                 case .diminished: .diminished
+                case .diminished7: .diminished7
+                case .augmented: .augmented
                 }
                 parts.append((bar(at: name.start), name.start, (chord.root, quality)))
             }

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Where the learner is on the map, worked out once and shared by home, the map and the pages of things and songs.
-/// Reading what a song asks for takes a while, so it is kept for each song.
+/// Reading what a song asks for takes a while, so it is done once for each song, off the main thread.
 @Observable
 final class PathModel {
     let map = LearningMap.bundled
@@ -14,15 +14,28 @@ final class PathModel {
     private(set) var today = MapPlan()
     /// The song to play after the one being played now.
     private(set) var nextSong: Score?
-    @ObservationIgnored private var demands: [Score: SongDemands] = [:]
+    /// Whether the songs were read. Until then the map shows no songs.
+    private(set) var isReady = false
+    @ObservationIgnored private var demands: [String: SongDemands] = [:]
+
+    /// Changes with the stage the learner sets, not only with the song.
+    private static func key(_ score: Score) -> String { "\(score.id)|\(score.stage ?? 0)|\(score.events.count)" }
+
+    /// Reads what new and changed songs ask for. Call `refresh` after it.
+    func read(_ scores: [Score]) async {
+        let new = scores.filter { demands[Self.key($0)] == nil }
+        let map = map
+        let read = await Task.detached(priority: .userInitiated) { new.map { SongDemands(score: $0, map: map) } }.value
+        for (score, demand) in zip(new, read) { demands[Self.key(score)] = demand }
+        isReady = true
+    }
 
     var learnedCount: Int { states.values.filter(\.isLearned).count }
 
     /// Returns what counts as learned but is not saved as such yet, with the day it was last shown.
     func refresh(songs scores: [Score], plays: [PlayRecord], passed: [String: Date], lastSongID: Score.ID,
                  isFinished: @escaping (Score) -> Bool) -> [(id: Thing.ID, day: Date)] {
-        demands = Dictionary(scores.map { ($0, demands[$0] ?? SongDemands(score: $0, map: map)) }) { first, _ in first }
-        songs = scores.compactMap { score in demands[score].map { (score, $0) } }
+        songs = scores.compactMap { score in demands[Self.key(score)].map { (score, $0) } }
         states = MapProgress.states(map: map, history: .init(plays: plays, passed: passed, songs: songs))
         stage = MapProgress.currentStage(map: map, states: states)
         today = MapPlan.today(map: map, states: states, songs: songs, lastSongID: lastSongID, isFinished: isFinished)
@@ -37,6 +50,12 @@ final class PathModel {
     func learnedCount(inStage stage: Int) -> Int { map.things(inStage: stage).filter { state(of: $0).isLearned }.count }
 
     func song(_ id: Score.ID) -> MapProgress.DemandingSong? { songs.first { $0.score.id == id } }
+
+    /// The area of the first thing in a song that is still to learn, or of its first thing.
+    func mainArea(of id: Score.ID) -> Thing.Area? {
+        guard let song = song(id) else { return nil }
+        return (distance(to: song).missing.first ?? song.demands.demands.first).flatMap { map.thing($0.thing)?.area }
+    }
 
     func distance(to song: MapProgress.DemandingSong) -> SongDistance { SongDistance(demands: song.demands, states: states) }
 

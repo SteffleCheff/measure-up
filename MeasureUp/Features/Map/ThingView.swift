@@ -10,6 +10,7 @@ struct ThingView: View {
     @Environment(PianoSound.self) private var sound
     @Environment(NoteInput.self) private var input
     @Environment(MicrophoneListener.self) private var microphone
+    @Environment(MIDIManager.self) private var midi
     @AppStorage("song.last") private var lastSongID = ""
     @State private var player = ScorePlayer()
     @State private var play: MapPlay?
@@ -63,6 +64,10 @@ struct ThingView: View {
                     Text(guide.thing.why).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
                     Text(guide.how).foregroundStyle(Color.textPrimary).lineSpacing(3)
                     if let demo = guide.demo { phrase(demo, showsNames: guide.thing.stage <= 2).id(Self.phraseID) }
+                    if !midi.isConnected, guide.practices.contains(where: { if case .game(.touch, _) = $0 { true } else { false } }) {
+                        Label("The practice needs a connected piano. Only that tells how hard a key goes down and when the pedal moves.", systemImage: "pianokeys")
+                            .font(.footnote).foregroundStyle(Color.textSecondary)
+                    }
                     steps(guide)
                 }
                 .padding(20)
