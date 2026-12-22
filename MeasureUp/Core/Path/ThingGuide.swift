@@ -24,7 +24,7 @@ struct ThingGuide {
     let practices: [Practice]
     /// The practices already passed.
     let passed: Set<Practice.ID>
-    /// The piece to use it in, and the bars that need it.
+    /// The piece to use it in, and the bars that need it. nil when no piece within reach has it.
     let piece: (score: Score, bars: [Int])?
     let progress: ThingProgress
 
@@ -35,8 +35,8 @@ struct ThingGuide {
         demo = steps?.demo?.score(id: "thing-\(thing.id)", title: thing.title)
         practices = (steps?.practice ?? []).compactMap(Practice.init(key:))
         passed = Set(practices.filter { practice in plays.contains(where: practice.isPassed(by:)) }.map(\.id))
-        // The piece with the fewest other things missing, and of those the easiest.
-        let ranked = songs.filter { $0.demands.things.contains(thing.id) }
+        // The piece with the fewest other things missing, and of those the easiest. A piece far above the thing is no use yet.
+        let ranked = songs.filter { $0.demands.stage <= thing.stage + 1 && $0.demands.things.contains(thing.id) }
             .map { (song: $0, missing: SongDistance(demands: $0.demands, states: states).missing.count) }
         let nearest = ranked.min { ($0.missing, $0.song.demands.stage) < ($1.missing, $1.song.demands.stage) }?.song
         piece = nearest.map { ($0.score, $0.demands.bars(for: thing.id)) }

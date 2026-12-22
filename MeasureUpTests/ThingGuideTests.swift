@@ -63,6 +63,8 @@ struct ThingGuideTests {
         let near = SongDemands(demands: [.init(thing: thing.id, bars: [3, 4, 5, 6, 9])], stage: 2, stageSource: .estimate)
         let guide = ThingGuide(thing: thing, plays: [], songs: [(PathProgressTests.waltz, hard), (PathProgressTests.duet, near)], states: [:])
         #expect(guide.use == .use(PathProgressTests.duet.id, bars: 3...6))
+        let far = SongDemands(demands: near.demands, stage: thing.stage + 2, stageSource: .published)
+        #expect(ThingGuide(thing: thing, plays: [], songs: [(PathProgressTests.duet, far)], states: [:]).use == nil, "a piece far above it is no use yet")
     }
 
     @Test func aFirstTryAlwaysCountsAndALaterOneHasToBeNearlyClean() {

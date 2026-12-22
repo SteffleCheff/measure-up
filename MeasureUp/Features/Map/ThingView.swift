@@ -172,7 +172,7 @@ struct ThingView: View {
         case .practise:
             guide.practices.isEmpty ? (guide.demo == nil ? "On your own, until it feels easy" : "Play the phrase without mistakes")
                 : guide.practices.count == 1 ? "Until you pass it" : "\(guide.passed.count) of \(guide.practices.count) passed"
-        case .use: "In any piece you play"
+        case .use: "When a piece you play has it"
         case .show:
             switch guide.progress.state {
             case .resting(let day) where day > .now: "From \(day.formatted(.dateTime.day().month(.wide))), so it stays"
