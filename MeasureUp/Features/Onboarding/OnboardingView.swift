@@ -47,7 +47,7 @@ enum Instrument: String, CaseIterable, Identifiable {
 /// The first launch: one question per screen, each putting a first setting in place. It ends on home.
 struct OnboardingView: View {
     /// In the order they are asked. Each step is a view that calls `onDone` once and has its own Skip.
-    private enum Step: Int, CaseIterable { case instrument, soundCheck }
+    private enum Step: Int, CaseIterable { case instrument, soundCheck, played }
 
     let onDone: () -> Void
     @State private var step = Step.instrument
@@ -67,6 +67,9 @@ struct OnboardingView: View {
                     SoundCheckStep(instrument: instrument, onChange: { go(to: .instrument) }, onDone: { finish(.soundCheck) })
                         .transition(.opacity)
                 }
+            case .played:
+                PlayedBeforeStep { finish(.played) }
+                    .transition(.opacity)
             }
         }
         .background(Color.homePaper.ignoresSafeArea())
@@ -156,5 +159,40 @@ private struct InstrumentStep: View {
                 .font(.footnote)
                 .foregroundStyle(Color.textSecondary)
         }
+    }
+}
+
+/// "Have you played before?" A learner who has shows it with a few short things to play, so the lessons start at the right place.
+private struct PlayedBeforeStep: View {
+    let onDone: () -> Void
+    @Environment(ProgressStore.self) private var progress
+    @State private var placement: Placement?
+
+    var body: some View {
+        OnboardingPage(title: "Have you played before?", onSkip: onDone) {
+            VStack(spacing: 12) {
+                answer("No, I am new to the piano", "Your lessons start with finding the keys.", id: "played-no", action: onDone)
+                answer("Yes, a little or a lot", "Play a few short things, and your lessons start where you need them.", id: "played-yes") {
+                    placement = Placement(states: progress.lessonStates)
+                }
+            }
+        }
+        .fullScreenCover(item: $placement, onDismiss: onDone) { PlacementView(placement: $0) }
+    }
+
+    private func answer(_ title: String, _ detail: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Card {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                    Text(detail).font(.subheadline).foregroundStyle(Color.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: .cornerRadius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }
