@@ -519,7 +519,7 @@ final class AppUITests: XCTestCase {
             XCTAssertGreaterThan(second.frame.midY - first.frame.midY, 65, "the strands keep their distance, \(name)")
 
             // Between the header and the level buttons: in landscape a swipe over the whole screen starts on the header.
-            let top = element(app, "home-today").frame.maxY + 10, bottom = element(app, "path-level-0").frame.minY - 10
+            let top = element(app, "home-today").frame.maxY + 10, bottom = element(app, "path-level-0").frame.minY - 40
             let origin = app.coordinate(withNormalizedOffset: .zero)
             for _ in 0..<8 where !last.isHittable {
                 origin.withOffset(CGVector(dx: app.frame.midX, dy: bottom))
