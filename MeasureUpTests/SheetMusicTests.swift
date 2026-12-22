@@ -37,6 +37,15 @@ struct SheetMusicTests {
         #expect(follower.isFinished)
     }
 
+    /// At 60 bpm the next note comes a second later, at 240 bpm so soon that the microphone may report it first.
+    @Test func expectsTheNextMomentOnlyWhenItComesQuickly() {
+        let follower = ScoreFollower(score: score, bars: 1...1, hands: .right)
+        #expect(follower.expectedNotes(tempo: TempoMap(secondsPerBeat: 1)) == [60])
+        #expect(follower.expectedNotes(tempo: TempoMap(secondsPerBeat: 0.25)) == [60, 64])
+        for note in [60, 64, 67] { follower.noteOn(note, at: time) }
+        #expect(follower.expectedNotes(tempo: TempoMap(secondsPerBeat: 1)) == [])
+    }
+
     @Test func heldNotesCountForAChordBuiltUpSlowly() {
         let follower = ScoreFollower(score: score, bars: 2...2, hands: .right)
         follower.noteOn(67, held: [67], at: time)

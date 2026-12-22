@@ -48,6 +48,17 @@ final class ScoreFollower {
     var current: ScoreMoment? { moments.indices.contains(currentIndex) ? moments[currentIndex] : nil }
     var isFinished: Bool { currentIndex >= moments.count }
 
+    /// A quick next moment can be played before the microphone has reported this one.
+    static let quickMoment: TimeInterval = 0.5
+
+    /// The notes to listen for: those of the current moment, and of the next one when it follows quickly at the song's `tempo`.
+    func expectedNotes(tempo: TempoMap) -> Set<Int> {
+        guard let current else { return [] }
+        guard moments.indices.contains(currentIndex + 1) else { return current.notes }
+        let next = moments[currentIndex + 1]
+        return tempo.seconds(from: current.start, to: next.start) < Self.quickMoment ? current.notes.union(next.notes) : current.notes
+    }
+
     /// Bars played through with no wrong note.
     func cleanBars(in score: Score) -> Set<Int> {
         ScoreMoment.cleanBars(of: moments, in: score) { $0 < currentIndex && wrongNotesByMoment[$0] == 0 }
