@@ -1,1330 +1,863 @@
 {
- "id": "fur-elise",
- "title": "Für Elise",
- "composer": "Ludwig van Beethoven",
- "arranger": "MeasureUp",
- "source": "Beethoven, Bagatelle in A minor WoO 59, A section (public domain). Notes checked against the Mutopia Project edition (Breitkopf & Härtel 1888). Played once without the repeats and with the second ending. In bars 14-15 the right hand also plays the notes the left hand has there in the original.",
- "key": "Am",
- "timeSignature": [
-  3,
-  8
- ],
- "tempo": 72,
- "chords": [
-  {
-   "start": 1.5,
-   "name": "E"
-  },
-  {
-   "start": 3.0,
-   "name": "Am"
-  },
-  {
-   "start": 4.5,
-   "name": "E"
-  },
-  {
-   "start": 6.0,
-   "name": "Am"
-  },
-  {
-   "start": 7.5,
-   "name": "E"
-  },
-  {
-   "start": 9.0,
-   "name": "Am"
-  },
-  {
-   "start": 10.5,
-   "name": "E"
-  },
-  {
-   "start": 12.0,
-   "name": "Am"
-  },
-  {
-   "start": 13.5,
-   "name": "C"
-  },
-  {
-   "start": 15.0,
-   "name": "G"
-  },
-  {
-   "start": 16.5,
-   "name": "Am"
-  },
-  {
-   "start": 18.0,
-   "name": "E"
-  },
-  {
-   "start": 24.0,
-   "name": "Am"
-  },
-  {
-   "start": 25.5,
-   "name": "E"
-  },
-  {
-   "start": 27.0,
-   "name": "Am"
-  },
-  {
-   "start": 28.5,
-   "name": "E"
-  },
-  {
-   "start": 30.0,
-   "name": "Am"
-  },
-  {
-   "start": 31.5,
-   "name": "E"
-  },
-  {
-   "start": 33.0,
-   "name": "Am"
-  }
- ],
- "events": [
-  {
-   "start": 1.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 1.25,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 1.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 1.75,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 2.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 2.25,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 2
-  },
-  {
-   "start": 2.5,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 2.75,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 3.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L",
-   "finger": 5
-  },
-  {
-   "start": 3.0,
-   "beats": 0.5,
-   "midi": [
-    69
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 3.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L",
-   "finger": 2
-  },
-  {
-   "start": 3.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L",
-   "finger": 1
-  },
-  {
-   "start": 3.75,
-   "beats": 0.25,
-   "midi": [
-    60
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 4.0,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 2
-  },
-  {
-   "start": 4.25,
-   "beats": 0.25,
-   "midi": [
-    69
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 4.5,
-   "beats": 0.25,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 4.5,
-   "beats": 0.5,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 4.75,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 5.0,
-   "beats": 0.25,
-   "midi": [
-    56
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 5.25,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 5.5,
-   "beats": 0.25,
-   "midi": [
-    68
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 5.75,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 6.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 6.0,
-   "beats": 0.5,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 6.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 6.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 6.75,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 7.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 7.25,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 7.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 7.75,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 8.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 8.25,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 8.5,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 8.75,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 9.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 9.0,
-   "beats": 0.5,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 9.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 9.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 9.75,
-   "beats": 0.25,
-   "midi": [
-    60
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 10.0,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 10.25,
-   "beats": 0.25,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 10.5,
-   "beats": 0.25,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 10.5,
-   "beats": 0.5,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 10.75,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 11.0,
-   "beats": 0.25,
-   "midi": [
-    56
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 11.25,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 11.5,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 11.75,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 12.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 12.0,
-   "beats": 0.5,
-   "midi": [
-    69
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 12.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 12.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 12.75,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 2
-  },
-  {
-   "start": 13.0,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 13.25,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 13.5,
-   "beats": 0.25,
-   "midi": [
-    48
-   ],
-   "hand": "L",
-   "finger": 5
-  },
-  {
-   "start": 13.5,
-   "beats": 0.75,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 13.75,
-   "beats": 0.25,
-   "midi": [
-    55
-   ],
-   "hand": "L",
-   "finger": 2
-  },
-  {
-   "start": 14.0,
-   "beats": 0.25,
-   "midi": [
-    60
-   ],
-   "hand": "L",
-   "finger": 1
-  },
-  {
-   "start": 14.25,
-   "beats": 0.25,
-   "midi": [
-    67
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 14.5,
-   "beats": 0.25,
-   "midi": [
-    77
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 14.75,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 15.0,
-   "beats": 0.25,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 15.0,
-   "beats": 0.75,
-   "midi": [
-    74
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 15.25,
-   "beats": 0.25,
-   "midi": [
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 15.5,
-   "beats": 0.25,
-   "midi": [
-    59
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 15.75,
-   "beats": 0.25,
-   "midi": [
-    65
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 16.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 16.25,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 16.5,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 16.5,
-   "beats": 0.75,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 16.75,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 17.0,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 17.25,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 17.5,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 17.75,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 18.0,
-   "beats": 0.25,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 18.0,
-   "beats": 0.5,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 18.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 18.5,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 18.75,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 1
-  },
-  {
-   "start": 19.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 19.25,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 19.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 19.75,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 20.0,
-   "beats": 0.25,
-   "midi": [
-    88
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 20.25,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 20.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 20.75,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 21.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 21.25,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 21.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 21.75,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 22.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 22.25,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 22.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 22.75,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 23.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 23.25,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R",
-   "finger": 2
-  },
-  {
-   "start": 23.5,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R",
-   "finger": 4
-  },
-  {
-   "start": 23.75,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 24.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 24.0,
-   "beats": 0.5,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 24.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 24.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 24.75,
-   "beats": 0.25,
-   "midi": [
-    60
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 25.0,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 25.25,
-   "beats": 0.25,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 25.5,
-   "beats": 0.25,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 25.5,
-   "beats": 0.5,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 25.75,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 26.0,
-   "beats": 0.25,
-   "midi": [
-    56
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 26.25,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 26.5,
-   "beats": 0.25,
-   "midi": [
-    68
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 26.75,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 27.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 27.0,
-   "beats": 0.5,
-   "midi": [
-    72
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 27.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 27.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 27.75,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 28.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 28.25,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 28.5,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 28.75,
-   "beats": 0.25,
-   "midi": [
-    75
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 29.0,
-   "beats": 0.25,
-   "midi": [
-    76
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 29.25,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 29.5,
-   "beats": 0.25,
-   "midi": [
-    74
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 29.75,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 30.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 30.0,
-   "beats": 0.5,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 30.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 30.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 30.75,
-   "beats": 0.25,
-   "midi": [
-    60
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 31.0,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 31.25,
-   "beats": 0.25,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 31.5,
-   "beats": 0.25,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 31.5,
-   "beats": 0.5,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 31.75,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 32.0,
-   "beats": 0.25,
-   "midi": [
-    56
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 32.25,
-   "beats": 0.25,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 32.5,
-   "beats": 0.25,
-   "midi": [
-    72
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 32.75,
-   "beats": 0.25,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 33.0,
-   "beats": 0.25,
-   "midi": [
-    45
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 33.0,
-   "beats": 1.0,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 33.25,
-   "beats": 0.25,
-   "midi": [
-    52
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 33.5,
-   "beats": 0.25,
-   "midi": [
-    57
-   ],
-   "hand": "L"
-  }
- ]
+  "id": "fur-elise",
+  "title": "Für Elise",
+  "composer": "Ludwig van Beethoven",
+  "source": "Bagatelle in A minor, WoO 59. Notes from the Mutopia Project edition (mutopiaproject.org, ftp/BeethovenLv/WoO59/fur_Elise_WoO59), typeset by Stelios Samelis, after Breitkopf & Härtel, 1888, CC0. Grade: RCM Piano Syllabus 2022, Level 7.",
+  "key": "Am",
+  "timeSignature": [3, 8],
+  "tempo": 69,
+  "stage": 5,
+  "clefs": [
+    {"start": 19.25, "hand": "L", "clef": "treble"},
+    {"start": 24, "hand": "L", "clef": "bass"},
+    {"start": 45, "hand": "L", "clef": "treble"},
+    {"start": 47, "hand": "L", "clef": "bass"},
+    {"start": 48, "hand": "L", "clef": "treble"},
+    {"start": 50, "hand": "L", "clef": "bass"},
+    {"start": 74.75, "hand": "L", "clef": "treble"},
+    {"start": 79.5, "hand": "L", "clef": "bass"},
+    {"start": 140.75, "hand": "L", "clef": "treble"},
+    {"start": 145.5, "hand": "L", "clef": "bass"}
+  ],
+  "marks": [
+    {"kind": "pp", "start": 1},
+    {"kind": "pedal", "start": 3, "end": 4.375},
+    {"kind": "pedal", "start": 4.5, "end": 5.875},
+    {"kind": "pedal", "start": 6, "end": 7.375},
+    {"kind": "pedal", "start": 9, "end": 10.375},
+    {"kind": "pedal", "start": 10.5, "end": 11.875},
+    {"kind": "pedal", "start": 13.5, "end": 14.875},
+    {"kind": "pedal", "start": 15, "end": 16.375},
+    {"kind": "pedal", "start": 16.5, "end": 20.875},
+    {"kind": "slur", "start": 19.25, "end": 19.75, "hand": "L"},
+    {"kind": "pedal", "start": 24, "end": 25.375},
+    {"kind": "pedal", "start": 25.5, "end": 26.875},
+    {"kind": "pedal", "start": 27, "end": 28.375},
+    {"kind": "pedal", "start": 30, "end": 31.375},
+    {"kind": "grace", "start": 34.5, "hand": "R", "midi": [65, 69]},
+    {"kind": "slur", "start": 36, "end": 37, "hand": "R"},
+    {"kind": "slur", "start": 37.5, "end": 39, "hand": "R"},
+    {"kind": "grace", "start": 40, "hand": "R", "midi": [70]},
+    {"kind": "slur", "start": 54.75, "end": 55.25, "hand": "R"},
+    {"kind": "slur", "start": 55.25, "end": 55.75, "hand": "R"},
+    {"kind": "slur", "start": 55.75, "end": 56.25, "hand": "R"},
+    {"kind": "slur", "start": 56.25, "end": 56.75, "hand": "R"},
+    {"kind": "slur", "start": 56.75, "end": 57.25, "hand": "R"},
+    {"kind": "pedal", "start": 60, "end": 61.375},
+    {"kind": "pedal", "start": 61.5, "end": 62.875},
+    {"kind": "pedal", "start": 64.5, "end": 65.875},
+    {"kind": "pedal", "start": 66, "end": 67.375},
+    {"kind": "pedal", "start": 69, "end": 70.375},
+    {"kind": "pedal", "start": 73.5, "end": 76.375},
+    {"kind": "slur", "start": 74.25, "end": 74.75, "hand": "R"},
+    {"kind": "slur", "start": 74.75, "end": 75.25, "hand": "L"},
+    {"kind": "slur", "start": 75.25, "end": 75.75, "hand": "R"},
+    {"kind": "slur", "start": 75.75, "end": 76.25, "hand": "L"},
+    {"kind": "slur", "start": 76.25, "end": 76.75, "hand": "R"},
+    {"kind": "slur", "start": 76.75, "end": 77.25, "hand": "L"},
+    {"kind": "pedal", "start": 115.5, "end": 122.875},
+    {"kind": "pp", "start": 115.5},
+    {"kind": "pedal", "start": 124.5, "end": 125.875},
+    {"kind": "pedal", "start": 126, "end": 127.375},
+    {"kind": "pedal", "start": 127.5, "end": 128.875},
+    {"kind": "pedal", "start": 130.5, "end": 131.875},
+    {"kind": "pedal", "start": 132, "end": 133.375},
+    {"kind": "pedal", "start": 135, "end": 136.375},
+    {"kind": "pedal", "start": 136.5, "end": 137.875},
+    {"kind": "pedal", "start": 138, "end": 139.375},
+    {"kind": "pedal", "start": 139.5, "end": 142.375},
+    {"kind": "slur", "start": 139.75, "end": 140.25, "hand": "L"},
+    {"kind": "slur", "start": 140.25, "end": 140.75, "hand": "R"},
+    {"kind": "slur", "start": 140.75, "end": 141.25, "hand": "L"},
+    {"kind": "slur", "start": 141.25, "end": 141.75, "hand": "R"},
+    {"kind": "slur", "start": 141.75, "end": 142.25, "hand": "L"},
+    {"kind": "slur", "start": 142.25, "end": 142.75, "hand": "R"},
+    {"kind": "slur", "start": 142.75, "end": 143.25, "hand": "L"},
+    {"kind": "pedal", "start": 145.5, "end": 146.875},
+    {"kind": "pedal", "start": 147, "end": 148.375},
+    {"kind": "pedal", "start": 151.5, "end": 152.875},
+    {"kind": "pedal", "start": 153, "end": 154.375}
+  ],
+  "events": [
+    {"start": 1, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 1.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 1.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 1.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 2, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 2.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 2.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 2.75, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 3, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 3, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 3.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 3.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 3.75, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 4, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 4.25, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 4.5, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 4.5, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 4.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 5.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 5.5, "beats": 0.25, "midi": [68], "hand": "R", "names": ["G#"]},
+    {"start": 5.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 6, "beats": 0.5, "midi": [72], "hand": "R"},
+    {"start": 6, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 6.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 6.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 6.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 7, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 7.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 7.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 7.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 8, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 8.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 8.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 8.75, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 9, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 9, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 9.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 9.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 9.75, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 10, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 10.25, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 10.5, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 10.5, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 10.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 11, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 11.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 11.5, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 11.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 12, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 12, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 12.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 12.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 12.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 13, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 13.25, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 13.5, "beats": 0.75, "midi": [76], "hand": "R"},
+    {"start": 13.5, "beats": 0.25, "midi": [48], "hand": "L"},
+    {"start": 13.75, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 14, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 14.25, "beats": 0.25, "midi": [67], "hand": "R"},
+    {"start": 14.5, "beats": 0.25, "midi": [77], "hand": "R"},
+    {"start": 14.75, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 15, "beats": 0.75, "midi": [74], "hand": "R"},
+    {"start": 15, "beats": 0.25, "midi": [43], "hand": "L"},
+    {"start": 15.25, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 15.5, "beats": 0.25, "midi": [59], "hand": "L"},
+    {"start": 15.75, "beats": 0.25, "midi": [65], "hand": "R"},
+    {"start": 16, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 16.25, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 16.5, "beats": 0.75, "midi": [72], "hand": "R"},
+    {"start": 16.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 16.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 17, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 17.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 17.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 17.75, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 18, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 18, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 18.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 18.5, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 18.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 19, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 19.25, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 19.5, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 19.75, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 20, "beats": 0.25, "midi": [88], "hand": "R"},
+    {"start": 20.25, "beats": 0.25, "midi": [75], "hand": "L", "names": ["D#"]},
+    {"start": 20.5, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 20.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 21, "beats": 0.5, "midi": [76], "hand": "R"},
+    {"start": 21.25, "beats": 0.25, "midi": [75], "hand": "L", "names": ["D#"]},
+    {"start": 21.5, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 21.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 22, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 22.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 22.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 22.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 23, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 23.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 23.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 23.75, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 24, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 24, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 24.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 24.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 24.75, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 25.25, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 25.5, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 25.5, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 25.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 26, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 26.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 26.5, "beats": 0.25, "midi": [68], "hand": "R", "names": ["G#"]},
+    {"start": 26.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 27, "beats": 0.5, "midi": [72], "hand": "R"},
+    {"start": 27, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 27.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 27.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 27.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 28, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 28.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 28.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 28.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 29, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 29.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 29.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 29.75, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 30, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 30, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 30.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 30.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 30.75, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 31, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 31.25, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 31.5, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 31.5, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 31.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 32, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 32.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 32.5, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 32.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 33, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 33, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 33.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 33.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 33.75, "beats": 0.25, "midi": [64, 72], "hand": "R"},
+    {"start": 33.75, "beats": 0.25, "midi": [58, 60], "hand": "L", "names": ["Bb", "C"]},
+    {"start": 34, "beats": 0.25, "midi": [65, 72], "hand": "R"},
+    {"start": 34, "beats": 0.25, "midi": [57, 60], "hand": "L"},
+    {"start": 34.25, "beats": 0.25, "midi": [64, 67, 72], "hand": "R"},
+    {"start": 34.25, "beats": 0.25, "midi": [55, 58, 60], "hand": "L", "names": ["G", "Bb", "C"]},
+    {"start": 34.5, "beats": 1, "midi": [72], "hand": "R"},
+    {"start": 34.5, "beats": 0.25, "midi": [53], "hand": "L"},
+    {"start": 34.75, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 35, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 35.25, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 35.5, "beats": 0.375, "midi": [77], "hand": "R"},
+    {"start": 35.5, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 35.75, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 35.875, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 36, "beats": 0.5, "midi": [76], "hand": "R"},
+    {"start": 36, "beats": 0.25, "midi": [53], "hand": "L"},
+    {"start": 36.25, "beats": 0.25, "midi": [58], "hand": "L", "names": ["Bb"]},
+    {"start": 36.5, "beats": 0.5, "midi": [74], "hand": "R"},
+    {"start": 36.5, "beats": 0.25, "midi": [62], "hand": "L"},
+    {"start": 36.75, "beats": 0.25, "midi": [58], "hand": "L", "names": ["Bb"]},
+    {"start": 37, "beats": 0.375, "midi": [82], "hand": "R", "names": ["Bb"]},
+    {"start": 37, "beats": 0.25, "midi": [62], "hand": "L"},
+    {"start": 37.25, "beats": 0.25, "midi": [58], "hand": "L", "names": ["Bb"]},
+    {"start": 37.375, "beats": 0.125, "midi": [81], "hand": "R"},
+    {"start": 37.5, "beats": 0.25, "midi": [81], "hand": "R"},
+    {"start": 37.5, "beats": 0.25, "midi": [53], "hand": "L"},
+    {"start": 37.75, "beats": 0.25, "midi": [79], "hand": "R"},
+    {"start": 37.75, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 38, "beats": 0.25, "midi": [77], "hand": "R"},
+    {"start": 38, "beats": 0.25, "midi": [53, 55, 58], "hand": "L", "names": ["F", "G", "Bb"]},
+    {"start": 38.25, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 38.25, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 38.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 38.5, "beats": 0.25, "midi": [53, 55, 58], "hand": "L", "names": ["F", "G", "Bb"]},
+    {"start": 38.75, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 38.75, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 39, "beats": 0.5, "midi": [70], "hand": "R", "names": ["Bb"]},
+    {"start": 39, "beats": 0.25, "midi": [53], "hand": "L"},
+    {"start": 39.25, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 39.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 39.5, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 39.75, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 40, "beats": 0.125, "midi": [69], "hand": "R"},
+    {"start": 40, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 40.125, "beats": 0.125, "midi": [67], "hand": "R"},
+    {"start": 40.25, "beats": 0.125, "midi": [69], "hand": "R"},
+    {"start": 40.25, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 40.375, "beats": 0.125, "midi": [70], "hand": "R", "names": ["Bb"]},
+    {"start": 40.5, "beats": 1, "midi": [72], "hand": "R"},
+    {"start": 40.5, "beats": 0.25, "midi": [53], "hand": "L"},
+    {"start": 40.75, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 41, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 41.25, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 41.5, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 41.5, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 41.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 41.75, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 42, "beats": 0.75, "midi": [76], "hand": "R"},
+    {"start": 42, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 42.25, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 42.5, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 42.75, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 42.75, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 43, "beats": 0.25, "midi": [77], "hand": "R"},
+    {"start": 43, "beats": 0.25, "midi": [50, 62], "hand": "L"},
+    {"start": 43.25, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 43.25, "beats": 0.25, "midi": [53], "hand": "L"},
+    {"start": 43.5, "beats": 1, "midi": [72], "hand": "R"},
+    {"start": 43.5, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 43.75, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 44, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 44.25, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 44.5, "beats": 0.375, "midi": [74], "hand": "R"},
+    {"start": 44.5, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 44.75, "beats": 0.25, "midi": [65], "hand": "L"},
+    {"start": 44.875, "beats": 0.125, "midi": [71], "hand": "R"},
+    {"start": 45, "beats": 0.125, "midi": [72], "hand": "R"},
+    {"start": 45, "beats": 0.5, "midi": [60, 64], "hand": "L"},
+    {"start": 45.125, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 45.25, "beats": 0.125, "midi": [67], "hand": "R"},
+    {"start": 45.375, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 45.5, "beats": 0.125, "midi": [69], "hand": "R"},
+    {"start": 45.625, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 45.75, "beats": 0.125, "midi": [71], "hand": "R"},
+    {"start": 45.75, "beats": 0.25, "midi": [65, 67], "hand": "L"},
+    {"start": 45.875, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 46, "beats": 0.125, "midi": [72], "hand": "R"},
+    {"start": 46, "beats": 0.25, "midi": [64, 67], "hand": "L"},
+    {"start": 46.125, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 46.25, "beats": 0.125, "midi": [74], "hand": "R"},
+    {"start": 46.25, "beats": 0.25, "midi": [62, 65, 67], "hand": "L"},
+    {"start": 46.375, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 46.5, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 46.5, "beats": 0.5, "midi": [60, 64, 67], "hand": "L"},
+    {"start": 46.625, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 46.75, "beats": 0.125, "midi": [84], "hand": "R"},
+    {"start": 46.875, "beats": 0.125, "midi": [83], "hand": "R"},
+    {"start": 47, "beats": 0.125, "midi": [81], "hand": "R"},
+    {"start": 47, "beats": 0.5, "midi": [53, 57], "hand": "L"},
+    {"start": 47.125, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 47.25, "beats": 0.125, "midi": [77], "hand": "R"},
+    {"start": 47.375, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 47.5, "beats": 0.125, "midi": [74], "hand": "R"},
+    {"start": 47.5, "beats": 0.5, "midi": [55, 59], "hand": "L"},
+    {"start": 47.625, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 47.75, "beats": 0.125, "midi": [77], "hand": "R"},
+    {"start": 47.875, "beats": 0.125, "midi": [74], "hand": "R"},
+    {"start": 48, "beats": 0.125, "midi": [72], "hand": "R"},
+    {"start": 48, "beats": 0.5, "midi": [60], "hand": "L"},
+    {"start": 48.125, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 48.25, "beats": 0.125, "midi": [67], "hand": "R"},
+    {"start": 48.375, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 48.5, "beats": 0.125, "midi": [69], "hand": "R"},
+    {"start": 48.625, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 48.75, "beats": 0.125, "midi": [71], "hand": "R"},
+    {"start": 48.75, "beats": 0.25, "midi": [65, 67], "hand": "L"},
+    {"start": 48.875, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 49, "beats": 0.125, "midi": [72], "hand": "R"},
+    {"start": 49, "beats": 0.25, "midi": [64, 67], "hand": "L"},
+    {"start": 49.125, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 49.25, "beats": 0.125, "midi": [74], "hand": "R"},
+    {"start": 49.25, "beats": 0.25, "midi": [62, 65, 67], "hand": "L"},
+    {"start": 49.375, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 49.5, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 49.5, "beats": 0.5, "midi": [60, 64, 67], "hand": "L"},
+    {"start": 49.625, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 49.75, "beats": 0.125, "midi": [84], "hand": "R"},
+    {"start": 49.875, "beats": 0.125, "midi": [83], "hand": "R"},
+    {"start": 50, "beats": 0.125, "midi": [81], "hand": "R"},
+    {"start": 50, "beats": 0.5, "midi": [53, 57], "hand": "L"},
+    {"start": 50.125, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 50.25, "beats": 0.125, "midi": [77], "hand": "R"},
+    {"start": 50.375, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 50.5, "beats": 0.125, "midi": [74], "hand": "R"},
+    {"start": 50.5, "beats": 0.5, "midi": [55, 59], "hand": "L"},
+    {"start": 50.625, "beats": 0.125, "midi": [79], "hand": "R"},
+    {"start": 50.75, "beats": 0.125, "midi": [77], "hand": "R"},
+    {"start": 50.875, "beats": 0.125, "midi": [74], "hand": "R"},
+    {"start": 51, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 51, "beats": 0.5, "midi": [56, 59], "hand": "L", "names": ["G#", "B"]},
+    {"start": 51.125, "beats": 0.125, "midi": [77], "hand": "R"},
+    {"start": 51.25, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 51.375, "beats": 0.125, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 51.5, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 51.625, "beats": 0.125, "midi": [71], "hand": "R"},
+    {"start": 51.75, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 51.875, "beats": 0.125, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 52, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 52.125, "beats": 0.125, "midi": [71], "hand": "R"},
+    {"start": 52.25, "beats": 0.125, "midi": [76], "hand": "R"},
+    {"start": 52.375, "beats": 0.125, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 52.5, "beats": 0.75, "midi": [76], "hand": "R"},
+    {"start": 53.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 53.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 53.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 54, "beats": 0.75, "midi": [76], "hand": "R"},
+    {"start": 54.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 55, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 55.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 55.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 55.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 56, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 56.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 56.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 56.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 57, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 57.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 57.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 57.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 58, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 58.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 58.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 58.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 58.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 59, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 59.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 59.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 59.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 60, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 60, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 60.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 60.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 60.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 61, "beats": 0.25, "midi": [68], "hand": "R", "names": ["G#"]},
+    {"start": 61.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 61.5, "beats": 0.5, "midi": [72], "hand": "R"},
+    {"start": 61.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 61.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 62, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 62.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 62.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 62.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 63, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 63.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 63.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 63.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 64, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 64.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 64.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 64.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 64.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 65, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 65.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 65.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 65.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 66, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 66, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 66.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 66.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 66.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 67, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 67.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 67.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 67.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 67.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 68, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 68.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 68.5, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 68.75, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 69, "beats": 0.75, "midi": [76], "hand": "R"},
+    {"start": 69, "beats": 0.25, "midi": [48], "hand": "L"},
+    {"start": 69.25, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 69.5, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 69.75, "beats": 0.25, "midi": [67], "hand": "R"},
+    {"start": 70, "beats": 0.25, "midi": [77], "hand": "R"},
+    {"start": 70.25, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 70.5, "beats": 0.75, "midi": [74], "hand": "R"},
+    {"start": 70.5, "beats": 0.25, "midi": [43], "hand": "L"},
+    {"start": 70.75, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 71, "beats": 0.25, "midi": [59], "hand": "L"},
+    {"start": 71.25, "beats": 0.25, "midi": [65], "hand": "R"},
+    {"start": 71.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 71.75, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 72, "beats": 0.75, "midi": [72], "hand": "R"},
+    {"start": 72, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 72.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 72.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 72.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 73, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 73.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 73.5, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 73.5, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 73.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 74, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 74.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 74.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 74.75, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 75, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 75.25, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 75.5, "beats": 0.25, "midi": [88], "hand": "R"},
+    {"start": 75.75, "beats": 0.25, "midi": [75], "hand": "L", "names": ["D#"]},
+    {"start": 76, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 76.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 76.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 76.75, "beats": 0.25, "midi": [75], "hand": "L", "names": ["D#"]},
+    {"start": 77, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 77.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 77.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 77.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 78, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 78.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 78.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 78.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 79, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 79.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 79.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 79.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 79.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 80, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 80.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 80.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 80.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 81, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 81, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 81.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 81.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 81.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 82, "beats": 0.25, "midi": [68], "hand": "R", "names": ["G#"]},
+    {"start": 82.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 82.5, "beats": 0.5, "midi": [72], "hand": "R"},
+    {"start": 82.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 82.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 83, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 83.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 83.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 83.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 84, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 84.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 84.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 84.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 85, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 85.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 85.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 85.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 85.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 86, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 86.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 86.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 86.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 87, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 87, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 87.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 87.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 87.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 88, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 88.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 88.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 88.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 88.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 89, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 89.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 89.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 89.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 90, "beats": 1.5, "midi": [64, 67, 70, 73], "hand": "R", "names": ["E", "G", "Bb", "C#"]},
+    {"start": 90, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 90.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 90.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 90.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 91, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 91.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 91.5, "beats": 1, "midi": [65, 69, 74], "hand": "R"},
+    {"start": 91.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 91.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 92, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 92.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 92.5, "beats": 0.25, "midi": [73, 76], "hand": "R", "names": ["C#", "E"]},
+    {"start": 92.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 92.75, "beats": 0.25, "midi": [74, 77], "hand": "R"},
+    {"start": 92.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 93, "beats": 1, "midi": [68, 74, 77], "hand": "R", "names": ["G#", "D", "F"]},
+    {"start": 93, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 93.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 93.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 93.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 94, "beats": 0.5, "midi": [68, 74, 77], "hand": "R", "names": ["G#", "D", "F"]},
+    {"start": 94, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 94.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 94.5, "beats": 1.5, "midi": [69, 72, 76], "hand": "R"},
+    {"start": 94.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 94.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 95, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 95.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 95.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 95.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 96, "beats": 1, "midi": [65, 74], "hand": "R"},
+    {"start": 96, "beats": 0.25, "midi": [38, 45], "hand": "L"},
+    {"start": 96.25, "beats": 0.25, "midi": [38, 45], "hand": "L"},
+    {"start": 96.5, "beats": 0.25, "midi": [38, 45], "hand": "L"},
+    {"start": 96.75, "beats": 0.25, "midi": [38, 45], "hand": "L"},
+    {"start": 97, "beats": 0.25, "midi": [64, 72], "hand": "R"},
+    {"start": 97, "beats": 0.25, "midi": [38, 45], "hand": "L"},
+    {"start": 97.25, "beats": 0.25, "midi": [62, 71], "hand": "R"},
+    {"start": 97.25, "beats": 0.25, "midi": [38, 45], "hand": "L"},
+    {"start": 97.5, "beats": 1, "midi": [60, 66, 69], "hand": "R", "names": ["C", "F#", "A"]},
+    {"start": 97.5, "beats": 0.25, "midi": [39, 45], "hand": "L", "names": ["D#", "A"]},
+    {"start": 97.75, "beats": 0.25, "midi": [39, 45], "hand": "L", "names": ["D#", "A"]},
+    {"start": 98, "beats": 0.25, "midi": [39, 45], "hand": "L", "names": ["D#", "A"]},
+    {"start": 98.25, "beats": 0.25, "midi": [39, 45], "hand": "L", "names": ["D#", "A"]},
+    {"start": 98.5, "beats": 0.5, "midi": [60, 69], "hand": "R"},
+    {"start": 98.5, "beats": 0.25, "midi": [39, 45], "hand": "L", "names": ["D#", "A"]},
+    {"start": 98.75, "beats": 0.25, "midi": [39, 45], "hand": "L", "names": ["D#", "A"]},
+    {"start": 99, "beats": 0.5, "midi": [60, 69], "hand": "R"},
+    {"start": 99, "beats": 0.25, "midi": [40, 45], "hand": "L"},
+    {"start": 99.25, "beats": 0.25, "midi": [40, 45], "hand": "L"},
+    {"start": 99.5, "beats": 0.5, "midi": [64, 72], "hand": "R"},
+    {"start": 99.5, "beats": 0.25, "midi": [40, 45], "hand": "L"},
+    {"start": 99.75, "beats": 0.25, "midi": [40, 45], "hand": "L"},
+    {"start": 100, "beats": 0.5, "midi": [62, 71], "hand": "R"},
+    {"start": 100, "beats": 0.25, "midi": [40, 44], "hand": "L", "names": ["E", "G#"]},
+    {"start": 100.25, "beats": 0.25, "midi": [40, 44], "hand": "L", "names": ["E", "G#"]},
+    {"start": 100.5, "beats": 1.5, "midi": [60, 69], "hand": "R"},
+    {"start": 100.5, "beats": 0.25, "midi": [33, 45], "hand": "L"},
+    {"start": 100.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 101, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 101.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 101.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 101.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 102, "beats": 1.5, "midi": [64, 67, 70, 73], "hand": "R", "names": ["E", "G", "Bb", "C#"]},
+    {"start": 102, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 102.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 102.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 102.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 103, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 103.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 103.5, "beats": 1, "midi": [65, 69, 74], "hand": "R"},
+    {"start": 103.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 103.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 104, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 104.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 104.5, "beats": 0.25, "midi": [73, 76], "hand": "R", "names": ["C#", "E"]},
+    {"start": 104.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 104.75, "beats": 0.25, "midi": [74, 77], "hand": "R"},
+    {"start": 104.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 105, "beats": 1, "midi": [74, 77], "hand": "R"},
+    {"start": 105, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 105.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 105.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 105.75, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 106, "beats": 0.5, "midi": [74, 77], "hand": "R"},
+    {"start": 106, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 106.25, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 106.5, "beats": 1.5, "midi": [74, 77], "hand": "R"},
+    {"start": 106.5, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 106.75, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 107, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 107.25, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 107.5, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 107.75, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 108, "beats": 1, "midi": [67, 75], "hand": "R", "names": ["G", "Eb"]},
+    {"start": 108, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 108.25, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 108.5, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 108.75, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 109, "beats": 0.25, "midi": [65, 74], "hand": "R"},
+    {"start": 109, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 109.25, "beats": 0.25, "midi": [63, 72], "hand": "R", "names": ["Eb", "C"]},
+    {"start": 109.25, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 109.5, "beats": 1, "midi": [62, 65, 70], "hand": "R", "names": ["D", "F", "Bb"]},
+    {"start": 109.5, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 109.75, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 110, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 110.25, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 110.5, "beats": 0.5, "midi": [62, 65, 69], "hand": "R"},
+    {"start": 110.5, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 110.75, "beats": 0.25, "midi": [46], "hand": "L", "names": ["Bb"]},
+    {"start": 111, "beats": 1, "midi": [62, 65, 68], "hand": "R", "names": ["D", "F", "G#"]},
+    {"start": 111, "beats": 0.25, "midi": [47], "hand": "L"},
+    {"start": 111.25, "beats": 0.25, "midi": [47], "hand": "L"},
+    {"start": 111.5, "beats": 0.25, "midi": [47], "hand": "L"},
+    {"start": 111.75, "beats": 0.25, "midi": [47], "hand": "L"},
+    {"start": 112, "beats": 0.5, "midi": [62, 65, 68], "hand": "R", "names": ["D", "F", "G#"]},
+    {"start": 112, "beats": 0.25, "midi": [47], "hand": "L"},
+    {"start": 112.25, "beats": 0.25, "midi": [47], "hand": "L"},
+    {"start": 112.5, "beats": 1, "midi": [60, 64, 69], "hand": "R"},
+    {"start": 112.5, "beats": 1, "midi": [48], "hand": "L"},
+    {"start": 114, "beats": 0.5, "midi": [64, 71], "hand": "R"},
+    {"start": 114, "beats": 0.5, "midi": [52, 56], "hand": "L", "names": ["E", "G#"]},
+    {"start": 115.5, "beats": 0.1666667, "midi": [57], "hand": "R", "tuplet": [3, 2]},
+    {"start": 115.5, "beats": 0.5, "midi": [33], "hand": "L"},
+    {"start": 115.6666667, "beats": 0.1666667, "midi": [60], "hand": "R", "tuplet": [3, 2]},
+    {"start": 115.8333333, "beats": 0.1666667, "midi": [64], "hand": "R", "tuplet": [3, 2]},
+    {"start": 116, "beats": 0.1666667, "midi": [69], "hand": "R", "tuplet": [3, 2]},
+    {"start": 116.1666667, "beats": 0.1666667, "midi": [72], "hand": "R", "tuplet": [3, 2]},
+    {"start": 116.3333333, "beats": 0.1666667, "midi": [76], "hand": "R", "tuplet": [3, 2]},
+    {"start": 116.5, "beats": 0.1666667, "midi": [74], "hand": "R", "tuplet": [3, 2]},
+    {"start": 116.5, "beats": 0.5, "midi": [57, 60, 64], "hand": "L"},
+    {"start": 116.6666667, "beats": 0.1666667, "midi": [72], "hand": "R", "tuplet": [3, 2]},
+    {"start": 116.8333333, "beats": 0.1666667, "midi": [71], "hand": "R", "tuplet": [3, 2]},
+    {"start": 117, "beats": 0.1666667, "midi": [69], "hand": "R", "tuplet": [3, 2]},
+    {"start": 117, "beats": 0.5, "midi": [57, 60, 64], "hand": "L"},
+    {"start": 117.1666667, "beats": 0.1666667, "midi": [72], "hand": "R", "tuplet": [3, 2]},
+    {"start": 117.3333333, "beats": 0.1666667, "midi": [76], "hand": "R", "tuplet": [3, 2]},
+    {"start": 117.5, "beats": 0.1666667, "midi": [81], "hand": "R", "tuplet": [3, 2]},
+    {"start": 117.6666667, "beats": 0.1666667, "midi": [84], "hand": "R", "tuplet": [3, 2]},
+    {"start": 117.8333333, "beats": 0.1666667, "midi": [88], "hand": "R", "tuplet": [3, 2]},
+    {"start": 118, "beats": 0.1666667, "midi": [86], "hand": "R", "tuplet": [3, 2]},
+    {"start": 118, "beats": 0.5, "midi": [57, 60, 64], "hand": "L"},
+    {"start": 118.1666667, "beats": 0.1666667, "midi": [84], "hand": "R", "tuplet": [3, 2]},
+    {"start": 118.3333333, "beats": 0.1666667, "midi": [83], "hand": "R", "tuplet": [3, 2]},
+    {"start": 118.5, "beats": 0.1666667, "midi": [81], "hand": "R", "tuplet": [3, 2]},
+    {"start": 118.5, "beats": 0.5, "midi": [57, 60, 64], "hand": "L"},
+    {"start": 118.6666667, "beats": 0.1666667, "midi": [84], "hand": "R", "tuplet": [3, 2]},
+    {"start": 118.8333333, "beats": 0.1666667, "midi": [88], "hand": "R", "tuplet": [3, 2]},
+    {"start": 119, "beats": 0.1666667, "midi": [93], "hand": "R", "tuplet": [3, 2]},
+    {"start": 119.1666667, "beats": 0.1666667, "midi": [96], "hand": "R", "tuplet": [3, 2]},
+    {"start": 119.3333333, "beats": 0.1666667, "midi": [100], "hand": "R", "tuplet": [3, 2]},
+    {"start": 119.5, "beats": 0.1666667, "midi": [98], "hand": "R", "tuplet": [3, 2]},
+    {"start": 119.5, "beats": 0.5, "midi": [57, 60, 64], "hand": "L"},
+    {"start": 119.6666667, "beats": 0.1666667, "midi": [96], "hand": "R", "tuplet": [3, 2]},
+    {"start": 119.8333333, "beats": 0.1666667, "midi": [95], "hand": "R", "tuplet": [3, 2]},
+    {"start": 120, "beats": 0.1666667, "midi": [94], "hand": "R", "tuplet": [3, 2], "names": ["Bb"]},
+    {"start": 120, "beats": 0.5, "midi": [57, 60, 64], "hand": "L"},
+    {"start": 120.1666667, "beats": 0.1666667, "midi": [93], "hand": "R", "tuplet": [3, 2]},
+    {"start": 120.3333333, "beats": 0.1666667, "midi": [92], "hand": "R", "tuplet": [3, 2], "names": ["G#"]},
+    {"start": 120.5, "beats": 0.1666667, "midi": [91], "hand": "R", "tuplet": [3, 2]},
+    {"start": 120.6666667, "beats": 0.1666667, "midi": [90], "hand": "R", "tuplet": [3, 2], "names": ["F#"]},
+    {"start": 120.8333333, "beats": 0.1666667, "midi": [89], "hand": "R", "tuplet": [3, 2]},
+    {"start": 121, "beats": 0.1666667, "midi": [88], "hand": "R", "tuplet": [3, 2]},
+    {"start": 121.1666667, "beats": 0.1666667, "midi": [87], "hand": "R", "tuplet": [3, 2], "names": ["D#"]},
+    {"start": 121.3333333, "beats": 0.1666667, "midi": [86], "hand": "R", "tuplet": [3, 2]},
+    {"start": 121.5, "beats": 0.1666667, "midi": [85], "hand": "R", "tuplet": [3, 2], "names": ["C#"]},
+    {"start": 121.6666667, "beats": 0.1666667, "midi": [84], "hand": "R", "tuplet": [3, 2]},
+    {"start": 121.8333333, "beats": 0.1666667, "midi": [83], "hand": "R", "tuplet": [3, 2]},
+    {"start": 122, "beats": 0.1666667, "midi": [82], "hand": "R", "tuplet": [3, 2], "names": ["Bb"]},
+    {"start": 122.1666667, "beats": 0.1666667, "midi": [81], "hand": "R", "tuplet": [3, 2]},
+    {"start": 122.3333333, "beats": 0.1666667, "midi": [80], "hand": "R", "tuplet": [3, 2], "names": ["G#"]},
+    {"start": 122.5, "beats": 0.1666667, "midi": [79], "hand": "R", "tuplet": [3, 2]},
+    {"start": 122.6666667, "beats": 0.1666667, "midi": [78], "hand": "R", "tuplet": [3, 2], "names": ["F#"]},
+    {"start": 122.8333333, "beats": 0.1666667, "midi": [77], "hand": "R", "tuplet": [3, 2]},
+    {"start": 123, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 123.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 123.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 123.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 124, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 124.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 124.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 124.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 124.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 125, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 125.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 125.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 125.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 126, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 126, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 126.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 126.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 126.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 127, "beats": 0.25, "midi": [68], "hand": "R", "names": ["G#"]},
+    {"start": 127.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 127.5, "beats": 0.5, "midi": [72], "hand": "R"},
+    {"start": 127.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 127.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 128, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 128.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 128.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 128.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 129, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 129.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 129.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 129.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 130, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 130.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 130.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 130.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 130.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 131, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 131.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 131.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 131.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 132, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 132, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 132.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 132.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 132.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 133, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 133.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 133.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 133.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 133.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 134, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 134.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 134.5, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 134.75, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 135, "beats": 0.75, "midi": [76], "hand": "R"},
+    {"start": 135, "beats": 0.25, "midi": [48], "hand": "L"},
+    {"start": 135.25, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 135.5, "beats": 0.25, "midi": [60], "hand": "L"},
+    {"start": 135.75, "beats": 0.25, "midi": [67], "hand": "R"},
+    {"start": 136, "beats": 0.25, "midi": [77], "hand": "R"},
+    {"start": 136.25, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 136.5, "beats": 0.75, "midi": [74], "hand": "R"},
+    {"start": 136.5, "beats": 0.25, "midi": [43], "hand": "L"},
+    {"start": 136.75, "beats": 0.25, "midi": [55], "hand": "L"},
+    {"start": 137, "beats": 0.25, "midi": [59], "hand": "L"},
+    {"start": 137.25, "beats": 0.25, "midi": [65], "hand": "R"},
+    {"start": 137.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 137.75, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 138, "beats": 0.75, "midi": [72], "hand": "R"},
+    {"start": 138, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 138.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 138.5, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 138.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 139, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 139.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 139.5, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 139.5, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 139.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 140, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 140.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 140.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 140.75, "beats": 0.25, "midi": [64], "hand": "L"},
+    {"start": 141, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 141.25, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 141.5, "beats": 0.25, "midi": [88], "hand": "R"},
+    {"start": 141.75, "beats": 0.25, "midi": [75], "hand": "L", "names": ["D#"]},
+    {"start": 142, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 142.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 142.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 142.75, "beats": 0.25, "midi": [75], "hand": "L", "names": ["D#"]},
+    {"start": 143, "beats": 0.25, "midi": [76], "hand": "L"},
+    {"start": 143.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 143.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 143.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 144, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 144.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 144.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 144.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 145, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 145.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 145.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 145.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 145.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 146, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 146.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 146.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 146.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 147, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 147, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 147.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 147.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 147.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 148, "beats": 0.25, "midi": [68], "hand": "R", "names": ["G#"]},
+    {"start": 148.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 148.5, "beats": 0.5, "midi": [72], "hand": "R"},
+    {"start": 148.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 148.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 149, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 149.25, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 149.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 149.75, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 150, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 150.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},
+    {"start": 150.5, "beats": 0.25, "midi": [76], "hand": "R"},
+    {"start": 150.75, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 151, "beats": 0.25, "midi": [74], "hand": "R"},
+    {"start": 151.25, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 151.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 151.5, "beats": 0.25, "midi": [45], "hand": "L"},
+    {"start": 151.75, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 152, "beats": 0.25, "midi": [57], "hand": "L"},
+    {"start": 152.25, "beats": 0.25, "midi": [60], "hand": "R"},
+    {"start": 152.5, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 152.75, "beats": 0.25, "midi": [69], "hand": "R"},
+    {"start": 153, "beats": 0.5, "midi": [71], "hand": "R"},
+    {"start": 153, "beats": 0.25, "midi": [40], "hand": "L"},
+    {"start": 153.25, "beats": 0.25, "midi": [52], "hand": "L"},
+    {"start": 153.5, "beats": 0.25, "midi": [56], "hand": "L", "names": ["G#"]},
+    {"start": 153.75, "beats": 0.25, "midi": [64], "hand": "R"},
+    {"start": 154, "beats": 0.25, "midi": [72], "hand": "R"},
+    {"start": 154.25, "beats": 0.25, "midi": [71], "hand": "R"},
+    {"start": 154.5, "beats": 0.5, "midi": [69], "hand": "R"},
+    {"start": 154.5, "beats": 0.5, "midi": [33, 45], "hand": "L"}
+  ]
 }

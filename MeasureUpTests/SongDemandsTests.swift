@@ -207,7 +207,7 @@ struct SongDemandsTests {
         #expect(try stage("ode-to-joy") == 2)
         #expect(try (3...4).contains(stage("minuet-in-g")))
         #expect(try stage("minuet-in-g") <= stage("fur-elise"))
-        #expect(try stage("fur-elise") <= stage("the-entertainer"))
+        #expect(try stage("fur-elise") <= stage("joplin-entertainer"))
     }
 
     @Test func anEmptySongDoesNotCrash() {
