@@ -34,6 +34,9 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     /// Signs like loudness, slurs, dots, pedal and ornaments. They tell what a song teaches; playing ignores them.
     var marks: [ScoreMark]? = nil
 
+    /// By id only: a sonata movement has thousands of notes, and `PathProgress` looks up every song each time home appears.
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
     /// In quarter-note beats, so 6/8 is 3. Of the first bar, see `beatsPerBar(ofBar:)`.
     var beatsPerBar: Double { Self.beats(in: timeSignature) }
 
