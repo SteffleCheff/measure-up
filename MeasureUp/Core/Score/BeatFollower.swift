@@ -93,6 +93,19 @@ final class BeatFollower {
         return clicks
     }
 
+    /// The microphone reports a key up to this long after it went down, when it had to listen twice.
+    static let hearingDelay: TimeInterval = 0.5
+
+    /// The notes the microphone may report at `time`: those of the moments due around now, and shortly before.
+    func expectedNotes(at time: Date) -> Set<Int> {
+        guard startDate != nil, !isFinished else { return [] }
+        return moments.indices.reduce(into: []) { notes, index in
+            guard let wait = dueDate(of: index)?.timeIntervalSince(time),
+                  wait <= Self.closeBand, wait >= -Self.closeBand - Self.hearingDelay else { return }
+            notes.formUnion(moments[index].notes)
+        }
+    }
+
     var summary: Summary {
         var summary = Summary(wrongNotes: wrongNotes)
         for mark in marks {
