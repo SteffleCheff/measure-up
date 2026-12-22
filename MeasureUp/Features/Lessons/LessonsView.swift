@@ -1,18 +1,28 @@
 import SwiftUI
 
-/// All lessons in order. Any of them opens, also one already learned, to do it again.
+/// The first stage and its lessons in order. Any of them opens, also one already learned, to do it again.
 struct LessonsView: View {
     @Environment(ProgressStore.self) private var progress
     @State private var opened: LessonSession?
+    @State private var placement: Placement?
 
     var body: some View {
         let states = LessonProgress.states(plays: progress.plays)
-        let next = Lesson.all.first { states[$0.id] == .new }
+        let next = Lesson.all.first { states[$0.id]?.isToLearn == true }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("First notes").font(.screenTitle).foregroundStyle(Color.textPrimary)
-                Text("Each lesson takes a few minutes. Another day you show it again without help.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Stage 1").font(.eyebrow).foregroundStyle(Color.textSecondary)
+                    Text("First notes").font(.screenTitle).foregroundStyle(Color.textPrimary)
+                }
+                Text("\(Lesson.all.count) short lessons, a few minutes each. Another day you show each one again without help.")
                     .foregroundStyle(Color.textSecondary)
+                if Placement.isUseful(states: states) {
+                    Button { placement = Placement(states: states) } label: { Text("I already play").frame(maxWidth: .infinity) }
+                        .buttonStyle(.secondary)
+                        .accessibilityHint("Finds the lesson to start with")
+                        .accessibilityIdentifier("lessons-placement")
+                }
                 VStack(spacing: 0) {
                     ForEach(Lesson.all) { lesson in
                         let state = states[lesson.id] ?? .new
@@ -33,6 +43,7 @@ struct LessonsView: View {
         .navigationTitle("Lessons")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $opened) { LessonView(session: $0) }
+        .fullScreenCover(item: $placement) { PlacementView(placement: $0) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-lessons")
     }
@@ -60,6 +71,7 @@ extension LessonProgress.State {
     var text: String? {
         switch self {
         case .new: nil
+        case .started: "Not finished yet"
         case .learned: "Learned today"
         case .due: "Show it again without help"
         case .proved: "You can do this"
