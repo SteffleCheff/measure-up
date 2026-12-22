@@ -80,6 +80,9 @@ final class AppEnvironment {
         Theme.applyNavigationFonts()
     }
 
+    /// Test build only: shows the onboarding to a learner who has progress. It changes nothing that is saved.
+    func showOnboardingAgain() { showsOnboarding = true }
+
     func finishOnboarding() {
         UserDefaults.standard.set(true, forKey: Self.onboardingDoneKey)
         showsOnboarding = false

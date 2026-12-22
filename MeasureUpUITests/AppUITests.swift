@@ -588,6 +588,21 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
     }
 
+    /// Test build only.
+    @MainActor
+    func testShowTheOnboardingFromSettings() {
+        let app = launch(screen: nil)
+        XCTAssertTrue(app.buttons["openSettings"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["openSettings"].firstMatch.tap()
+        let show = app.buttons["settings-showOnboarding"]
+        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !show.isHittable { app.swipeUp() }
+        show.tap()
+        XCTAssertTrue(app.buttons["onboarding-skip"].waitForExistence(timeout: 5))
+        app.buttons["onboarding-skip"].tap()
+        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testSkipTheOnboarding() {
         let app = launch(screen: nil, withOnboarding: true)

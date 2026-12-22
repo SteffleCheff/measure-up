@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(MIDIManager.self) private var midi
     @Environment(MicrophoneListener.self) private var microphone
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
     @State private var showsBluetooth = false
     @AppStorage("song.showsFingers") private var showsFingers = true
@@ -55,6 +56,23 @@ struct SettingsView: View {
                     Text("Songs")
                 } footer: {
                     Text("Without a connected piano or the microphone, the keyboard stays on screen so you can play. It also stays with falling notes.")
+                }
+                .listRowBackground(Color.surface)
+
+                Section {
+                    Button("Show the onboarding", systemImage: "sparkles") {
+                        dismiss()
+                        // Home goes away under the onboarding, so the sheet on it closes first.
+                        Task {
+                            try? await Task.sleep(for: .seconds(0.6))
+                            withAnimation(.easeInOut(duration: 0.35)) { environment.showOnboardingAgain() }
+                        }
+                    }
+                    .accessibilityIdentifier("settings-showOnboarding")
+                } header: {
+                    Text("Test build")
+                } footer: {
+                    Text("Your progress stays as it is.")
                 }
                 .listRowBackground(Color.surface)
             }
