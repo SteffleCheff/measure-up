@@ -37,42 +37,18 @@ nonisolated struct SongDemands: Codable, Equatable, Sendable {
 }
 
 nonisolated extension SongDemands {
-    /// First version, so the path can be built on it: a few things that are plain in the notes, and a rough stage.
-    /// The song analysis work replaces this body and keeps the signature.
+    /// Reads the notes and the signs of the song. The bars of a thing are the ones where a teacher would point at it.
     init(score: Score, map: LearningMap = .bundled) {
-        let notes = score.events.filter { !$0.isTied && !(score.generatedLeftHand == true && $0.hand == .left) }
-        let analysis = SongAnalysis(score: score)
-        let everyBar = Array(1...max(score.barCount, 1))
-        var found: [Thing.ID: Set<Int>] = [:]
-        func add(_ thing: Thing.ID, _ bars: some Sequence<Int>) { found[thing, default: []].formUnion(bars) }
-        func bars(where isIt: (ScoreEvent) -> Bool) -> [Int] { notes.filter(isIt).map { score.bar(atBeat: $0.start) } }
-
-        add("quarters", bars { $0.beats >= 1 && $0.beats.truncatingRemainder(dividingBy: 1) == 0 })
-        add("eighths", bars { $0.beats == 0.5 })
-        add("dotted-notes", bars { [1.5, 3].contains($0.beats) })
-        add("dotted-eighths", bars { $0.beats == 0.75 })
-        add("sixteenths-groups", bars { $0.beats == 0.25 })
-        let starts = Dictionary(grouping: notes, by: \.start).filter { Set($0.value.map(\.hand)).count == 2 }
-        add("both-staves", starts.keys.map(score.bar(atBeat:)))
-        switch analysis.accidentals {
-        case 0: break
-        case 1: add("keys-one", everyBar)
-        case 2, 3: add("keys-two-three", everyBar)
-        case 4: add("scales-four", everyBar)
-        default: add("keys-five-more", everyBar)
-        }
-        if analysis.meter == .compound { add("six-eight", everyBar) }
-        if analysis.meter == .triple { add("three-four", everyBar) }
-        if !analysis.isFiveFinger { add("moving-position", everyBar) }
-
+        let finder = DemandFinder(score: score)
         demands = map.things.compactMap { thing in
-            found[thing.id].flatMap { $0.isEmpty ? nil : Demand(thing: thing.id, bars: $0.sorted()) }
+            guard thing.found != nil, let bars = finder.found[thing.id], !bars.isEmpty else { return nil }
+            return Demand(thing: thing.id, bars: bars.sorted())
         }
         if let stage = score.stage {
             self.stage = stage
             stageSource = score.importedAt == nil ? .published : .learner
         } else {
-            stage = demands.compactMap { map.thing($0.thing)?.stage }.max() ?? 1
+            stage = StageEstimate(reader: finder.reader, demands: demands, map: map).stage
             stageSource = .estimate
         }
     }
