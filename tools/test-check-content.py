@@ -99,6 +99,10 @@ class RhythmTests(unittest.TestCase):
         for wrong in (note(4, 1, 65, tie=True), note(4.5, 1, 64, tie=True), note(4, 1, 64, "L", tie=True)):
             self.assert_refuses("does not continue", [chord, wrong])
 
+    def test_a_tied_chord_may_hold_keys_that_went_down_one_after_the_other(self):
+        self.assert_accepts([note(0, 1, 60), note(1, 1, 64), note(1, 1, 60, tie=True, voice=2),
+                             {"start": 2, "beats": 2, "midi": [60, 64], "hand": "R", "tie": True}])
+
     def test_accepts_large_metres(self):
         for signature, beats in (([9, 8], 3), ([6, 4], 6), ([2, 2], 4), ([9, 16], 1.5)):
             with self.subTest(signature=signature):

@@ -204,8 +204,9 @@ def check_score(score, where):
             if after["start"] < before["start"] + before["beats"] - TOLERANCE:
                 errors.append(f"{where}: {name} overlaps at beat {after['start']}, write the held note as another voice")
     for event in events:
-        if event.get("tie") and not any(other["hand"] == event["hand"] and set(event["midi"]) <= set(other["midi"])
-                                        and abs(other["start"] + other["beats"] - event["start"]) < TOLERANCE for other in events):
+        held = {note for other in events if other["hand"] == event["hand"]
+                and abs(other["start"] + other["beats"] - event["start"]) < TOLERANCE for note in other["midi"]} if event.get("tie") else set()
+        if event.get("tie") and not set(event["midi"]) <= held:
             errors.append(f"{where}: hand {event['hand']}, tie at beat {event['start']} does not continue the note before it")
     end = max(event["start"] + event["beats"] for event in events)
     check_signs(score, where, end)
