@@ -1,11 +1,14 @@
 import Foundation
 
-/// What to practise today, as the home screen suggests it: a warm-up game, a song, and the next test of the path.
+/// What to practise today, as the home screen suggests it: something to show again,
+/// something new to learn, and a piece. Days planned before the learning map have warm-ups and tests of the old path.
 /// The learner can still pick anything in the songbook.
 enum TodayItem: Hashable, Identifiable {
     case warmUp(PracticeGame, level: Int)
     case song(Score)
     case test(Skill.ID)
+    /// A thing of the learning map.
+    case thing(Thing.ID)
 
     var id: String { key }
 
@@ -15,6 +18,7 @@ enum TodayItem: Hashable, Identifiable {
         case .warmUp(let game, let level): "game:\(game.rawValue):\(level)"
         case .song(let score): "song:\(score.id)"
         case .test(let skillID): "test:\(skillID)"
+        case .thing(let id): "thing:\(id)"
         }
     }
 
@@ -31,6 +35,11 @@ enum TodayItem: Hashable, Identifiable {
         case ("test", 2):
             guard Skill.all.contains(where: { $0.id == parts[1] }) else { return nil }
             self = .test(parts[1])
+        case ("thing", 2), ("thing", 3):
+            // Seeing or trying a thing once is not yet something practised.
+            if parts.count == 3, [LearningStep.see, .attempt].map(\.rawValue).contains(parts[2]) { return nil }
+            guard LearningMap.bundled.thing(parts[1]) != nil else { return nil }
+            self = .thing(parts[1])
         default:
             return nil
         }
@@ -40,6 +49,7 @@ enum TodayItem: Hashable, Identifiable {
     var skill: Skill? {
         switch self {
         case .test(let id): Skill.all.first { $0.id == id }
+        case .thing: nil
         case .warmUp: Skill.all.first { $0.gameKey == key }
         case .song(let score): Skill.all.first { skill in
             if case .exercises(let exercises) = skill.test { exercises.contains { $0.score.id == score.id } } else { false }
@@ -65,7 +75,25 @@ extension Skill {
     }
 }
 
+extension Thing.Area {
+    /// The line of home's staff its notes sit on. Playing freely is about chords, and practising goes with technique.
+    var strand: Strand {
+        switch self {
+        case .technique, .expression, .practising: .technique
+        case .reading: .reading
+        case .rhythm: .rhythm
+        case .harmony, .free: .chords
+        case .ear: .ear
+        }
+    }
+}
+
 enum TodayPlan {
+    /// Today on the learning map, in the order to play it.
+    static func items(_ plan: MapPlan) -> [TodayItem] {
+        [plan.review, plan.learn].compactMap { $0.map { .thing($0.id) } } + (plan.piece.map { [.song($0)] } ?? [])
+    }
+
     /// The plan follows the next piece: its warm-up is the first skill the piece still misses that a game or exercise
     /// trains, and its test another skill it misses. Without a piece, or for what the piece leaves open, re-tests come
     /// first, then the next skill of each strand, like the path's own list. `song` is played when there is no piece.
@@ -98,6 +126,10 @@ enum TodayPlan {
 
     /// The result of an item today, or nil if not done yet. A test is done when passed today, or when its game was played.
     static func result(of item: TodayItem, plays: [PlayRecord], passedToday: Set<Skill.ID>) -> Double? {
+        if case .thing(let id) = item {
+            let practices = Set((LearningSteps.steps(for: id)?.practice ?? []) + [LearningStep.practise, .use, .show].map { $0.key(for: id) })
+            return plays.filter { practices.contains($0.item) }.map(\.result).max()
+        }
         guard case .test(let id) = item else { return plays.last { $0.item == item.key }?.result }
         if passedToday.contains(id) { return 1 }
         return item.skill?.gameKey.flatMap { key in plays.last { $0.item == key }?.result }
