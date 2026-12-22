@@ -10,12 +10,17 @@ final class MicrophoneListener {
 
     private(set) var isListening = false
     private(set) var isDenied = false
+    /// The notes the song on screen has next. The microphone listens more closely for these. Empty without a song.
+    @ObservationIgnored var expectedNotes: Set<Int> = [] {
+        didSet { if expectedNotes != oldValue { stream?.expect(expectedNotes) } }
+    }
 
     @ObservationIgnored private let input: NoteInput
     @ObservationIgnored private let sound: PianoSound
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var sink: AVAudioSinkNode?
+    @ObservationIgnored private var stream: ListeningStream?
 
     init(input: NoteInput, sound: PianoSound) {
         self.input = input
@@ -53,6 +58,8 @@ final class MicrophoneListener {
         let format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, let recognizer = try? NoteRecognizer() else { return }
         let stream = ListeningStream(sampleRate: format.sampleRate, recognizer: recognizer) { [weak self] in self?.handle($0) }
+        stream.expect(expectedNotes)
+        self.stream = stream
         let sink = Self.makeSink(stream: stream)
         if let oldSink = self.sink { engine.detach(oldSink) }
         self.sink = sink
@@ -68,6 +75,7 @@ final class MicrophoneListener {
             engine.detach(sink)
             self.sink = nil
         }
+        stream = nil
         isListening = false
         UserDefaults.standard.set(false, forKey: Self.isWantedKey)
         input.releaseAll()
@@ -127,6 +135,7 @@ nonisolated final class ListeningStream: @unchecked Sendable {
     private var converted = 0
     private var lookedUntil = 0
     private var isRecognizing = false
+    private var expectedNotes: Set<Int> = []
     /// Waiting for the model to have looked at all the sound it was given.
     private var idleWaiters: [@Sendable () -> Void] = []
 
@@ -150,6 +159,11 @@ nonisolated final class ListeningStream: @unchecked Sendable {
             converted += resampled.count
             recognizeIfDue()
         }
+    }
+
+    /// The notes the song has next, from the next look on.
+    func expect(_ notes: Set<Int>) {
+        audioQueue.async { [self] in expectedNotes = notes }
     }
 
     /// Calls `body` on the main queue once the model has looked at all the sound given so far, after that look's events.
@@ -183,8 +197,10 @@ nonisolated final class ListeningStream: @unchecked Sendable {
         let window = [Float](repeating: 0, count: max(0, keptFrom - start))
             + samples[max(start, keptFrom) - keptFrom..<end - keptFrom]
         let endTime = firstSample.addingTimeInterval(Double(end) / NoteRecognizer.sampleRate)
+        let expected = expectedNotes
+        let strikes = planner.recentStrikes.map { firstSample.addingTimeInterval(Double($0) / NoteRecognizer.sampleRate) }
         modelQueue.async { [self] in
-            let events = (try? recognizer.events(in: window, endingAt: endTime)) ?? []
+            let events = (try? recognizer.events(in: window, endingAt: endTime, expecting: expected, strikes: strikes)) ?? []
             if !events.isEmpty {
                 let onEvents = onEvents
                 DispatchQueue.main.async { MainActor.assumeIsolated { onEvents(events) } }
