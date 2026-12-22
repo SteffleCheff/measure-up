@@ -532,10 +532,9 @@ final class AppUITests: XCTestCase {
             let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-path"))
             XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, name)
             // The spring of the zoom takes a moment to come to rest.
-            let isBack = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                abs(self.element(app, "home-next").frame.minY - nextBefore.minY) < 1
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter().wait(for: [isBack], timeout: 5), .completed, "a scrolled path leaves home where it was, \(name)")
+            let next = element(app, "home-next")
+            for _ in 0..<20 where abs(next.frame.minY - nextBefore.minY) >= 1 { usleep(250_000) }
+            XCTAssertEqual(next.frame.minY, nextBefore.minY, accuracy: 1, "a scrolled path leaves home where it was, \(name)")
             screenshot(app, "home-after-path-\(name)")
         }
     }
