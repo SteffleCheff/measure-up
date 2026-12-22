@@ -51,11 +51,21 @@ def need(data, fields, where):
     return not missing
 
 
+def check_tempo(tempo, where):
+    # type() and not isinstance(): true is an int in Python.
+    if type(tempo) is not int or tempo <= 0:
+        errors.append(f"{where}: tempo must be a positive whole number, not {json.dumps(tempo)}")
+
+
 def check_score(score, where):
     if not need(score, ["id", "title", "composer", "source", "key", "timeSignature", "tempo", "events"], where):
         return None
     if "difficulty" in score and not (isinstance(score["difficulty"], (int, float)) and 1 <= score["difficulty"] <= 4):
         errors.append(f"{where}: difficulty must be a number from 1 to 4")
+    check_tempo(score["tempo"], where)
+    for change in score.get("changes", []):
+        if "tempo" in change:
+            check_tempo(change["tempo"], f"{where}: change at beat {change['start']}")
     keys = [score["key"]] + [change["key"] for change in score.get("changes", []) if "key" in change]
     for key in keys:
         if pitch_class(key[:-1] if key.endswith("m") else key) is None:

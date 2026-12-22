@@ -122,11 +122,12 @@ struct SongSettingsView: View {
         .accessibilityIdentifier("screen-songSettings")
     }
 
-    /// Finished, or what the song still needs: every bar clean in time with both hands at full tempo, on two days.
+    /// Finished, or what the song still needs: every bar clean in time with both hands at full tempo,
+    /// and good runs of the whole song like that on two days.
     private var finishLine: some View {
         let finish = PathProgress.finish(score, bests: progress.songBests(for: score.id), plays: progress.plays)
         let missing = [finish.barsLeft > 0 ? "\(finish.barsLeft) \(finish.barsLeft == 1 ? "bar" : "bars") clean in time with both hands at full tempo" : nil,
-                       finish.daysLeft > 0 ? "a run with \(Int((PathTuning.songCleanShare * 100).rounded()))% clean on \(finish.daysLeft) more \(finish.daysLeft == 1 ? "day" : "days")" : nil]
+                       finish.daysLeft > 0 ? "a run of the whole song in time with both hands at full tempo, \(Int((PathTuning.songCleanShare * 100).rounded()))% clean, on \(finish.daysLeft) more \(finish.daysLeft == 1 ? "day" : "days")" : nil]
             .compactMap { $0 }
         return Label(finish.isFinished ? "Finished" : "To finish: \(missing.joined(separator: ", and "))",
                      systemImage: finish.isFinished ? "checkmark.seal.fill" : "flag.checkered")
