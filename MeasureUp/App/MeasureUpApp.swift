@@ -27,6 +27,7 @@ struct MeasureUpApp: App {
 /// Builds the shared services once. The launch argument `-uiTesting` starts with empty settings, an in-memory store,
 /// no imported songs and no sound. Add `-withImportedSong` for one imported song, a copy of Ode to Joy, and
 /// `-withHistory` for two earlier days of practice, and `-withPassedRound` for a round today that passed the treble clef.
+/// It skips the onboarding; `-withOnboarding` shows it.
 @MainActor @Observable
 final class AppEnvironment {
     static let isUITesting = CommandLine.arguments.contains("-uiTesting")
@@ -42,6 +43,9 @@ final class AppEnvironment {
     let midi: MIDIManager
     let microphone: MicrophoneListener
     let progress: ProgressStore
+    /// Whether the app opens on the onboarding: until it is finished once, and never for a learner who already practised.
+    private(set) var showsOnboarding = false
+    private static let onboardingDoneKey = "onboarding.done"
 
     init() {
         if Self.isUITesting { UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!) }
@@ -71,7 +75,14 @@ final class AppEnvironment {
             progress.logPlay("game:noteReading:0", result: 0.95)
             progress.recordSkillPasses(Skill.all.filter { $0.id == "treble" })
         }
+        showsOnboarding = Self.isUITesting ? CommandLine.arguments.contains("-withOnboarding")
+            : !UserDefaults.standard.bool(forKey: Self.onboardingDoneKey) && !progress.hasPractised
         Theme.applyNavigationFonts()
+    }
+
+    func finishOnboarding() {
+        UserDefaults.standard.set(true, forKey: Self.onboardingDoneKey)
+        showsOnboarding = false
     }
 
     /// Reads the songs of a sheet music PDF as new songs. `saveImportedSong` keeps one.

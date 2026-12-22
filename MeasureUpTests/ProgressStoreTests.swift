@@ -29,6 +29,13 @@ struct ProgressStoreTests {
         #expect(store.plays.map(\.result) == [0.1])
     }
 
+    /// The onboarding is only for a learner who has none of it.
+    @Test func anyPractiseCountsAsPractised() {
+        #expect(!store.hasPractised)
+        store.recordSongRun(songID: "ode-to-joy", cleanBars: [1], hands: .right, tempo: nil)
+        #expect(store.hasPractised)
+    }
+
     @Test func gameBestKeepsTheHighestScorePerKey() {
         store.recordGameScore(Self.round(correct: 6), game: .chordFamilies, level: 1, key: "G")
         store.recordGameScore(Self.round(correct: 4), game: .chordFamilies, level: 1, key: "G")
