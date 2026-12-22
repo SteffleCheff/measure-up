@@ -7,7 +7,7 @@ final class MotionUITests: XCTestCase {
     func testHomeMotion() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RECORD_MOTION"] == "1", "only for recording the motion")
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting"]
+        app.launchArguments = ["-uiTesting", "-withLessonsDone"]
         app.launch()
         let note = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "today-game:")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 10))

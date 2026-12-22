@@ -15,6 +15,32 @@ struct TodayPlanTests {
         guard case .warmUp = items.first else { Issue.record("starts with \(items)"); return }
     }
 
+    @Test func aNewLearnerStartsWithLessonsAndNoTest() {
+        let lessons = LessonProgress.states(plays: [], now: Self.today)
+        let items = TodayPlan.lessonItems(lessons, states: Self.newLearner, song: PathProgressTests.waltz)
+        #expect(items == [.lesson("keys"), .lesson("fingers")])
+        let record = TodayPlan.record(items!, on: Self.today)
+        #expect(TodayPlan.saved(record, on: Self.today, songs: []) == items)
+    }
+
+    @Test func theNextDayStartsWithWhatWasLearned() {
+        let yesterday = Self.today.addingTimeInterval(-86_400)
+        let plays = ["keys", "fingers"].map { PlayRecord(date: yesterday, item: "lesson:\($0)", result: 1) }
+        let lessons = LessonProgress.states(plays: plays, now: Self.today)
+        #expect(TodayPlan.lessonItems(lessons, states: Self.newLearner, song: nil) == [.proof("keys"), .proof("fingers"), .lesson("right-five")])
+    }
+
+    @Test func aSongComesOnceTheLearnerCanPlayOne() {
+        let lessons = LessonProgress.states(plays: [], now: Self.today)
+        let experienced = PathProgress.states(lastPassed: ["treble": Self.today], now: Self.today)
+        #expect(TodayPlan.lessonItems(lessons, states: experienced, song: PathProgressTests.waltz)?.last == .song(PathProgressTests.waltz))
+    }
+
+    @Test func withoutLessonsLeftTheTestsLeadAgain() {
+        let plays = Lesson.all.map { PlayRecord(date: Self.today, item: "proof:\($0.id)", result: 1) }
+        #expect(TodayPlan.lessonItems(LessonProgress.states(plays: plays, now: Self.today), states: Self.newLearner, song: nil) == nil)
+    }
+
     @Test func theSongSitsBetweenWarmUpAndTest() {
         let items = TodayPlan.items(states: Self.newLearner, song: PathProgressTests.waltz)
         #expect(items.count == 3)

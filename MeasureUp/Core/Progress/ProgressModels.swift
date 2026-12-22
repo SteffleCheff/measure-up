@@ -74,7 +74,8 @@ final class SkillRecord {
 @Model
 final class PlayRecord {
     var date: Date
-    /// What was played, as `TodayItem.key` writes it: "game:<game>:<level>" or "song:<song id>".
+    /// What was played, as `TodayItem.key` writes it: "game:<game>:<level>", "song:<song id>",
+    /// "lesson:<id>" or "proof:<id>".
     var item: String
     /// From 0 to 1: the right first answers of a round, or the clean share of a run's bars with notes.
     var result: Double
