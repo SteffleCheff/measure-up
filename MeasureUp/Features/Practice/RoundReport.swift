@@ -32,8 +32,8 @@ struct RoundMistakes: Equatable {
         let parts = [(early, "early"), (late, "late"), (missed, "missed"), (extra, extra == 1 ? "extra tap" : "extra taps")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         guard !parts.isEmpty else { return nil }
-        let isRushing = early >= 3 && early >= 2 * late, isDragging = late >= 3 && late >= 2 * early
-        return Self.list(parts) + "." + (isRushing ? " You tend to rush." : isDragging ? " You tend to drag." : "")
+        let tendency = BeatFollower.Summary(early: early, late: late).tendency
+        return [Self.list(parts) + ".", tendency].compactMap { $0 }.joined(separator: " ")
     }
 
     /// The two answers taken for each other most, when that happened more than once.
