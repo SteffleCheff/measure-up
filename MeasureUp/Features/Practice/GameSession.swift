@@ -592,7 +592,7 @@ final class GameSession {
         misses = 0
         tunePosition += 1
         guard tunePosition == tune.notes.count else { return feedback(.correct(points: points), message: "") }
-        feedback(.correct(points: points), message: "That was \(tune.title)!")
+        feedback(.correct(points: points), message: "You found \(tune.title) by ear!")
         questionNumber += 1
         if questionNumber >= questionTotal { finish() } else { nextQuestion() }
     }
@@ -606,6 +606,12 @@ final class GameSession {
         case .run(let run): run
         default: nil
         }
+    }
+
+    /// Where the music is now, in beats from the start of the score. nil before the first bar and while a listen plays.
+    var runBeat: Double? {
+        guard let run = currentRun, bar > 0, rhythmFollower?.isFinished == false else { return nil }
+        return run.score.startBeat(ofBar: bar) + Double(beat) * clickLength(of: run)
     }
 
     /// The click is silent in this bar.
@@ -668,6 +674,7 @@ final class GameSession {
         guard canStartRhythm, let run = currentRun, let sound else { return }
         // Stops the next try from starting by itself while the learner listens.
         clock?.cancel()
+        lookLeft = 0
         sound.stopAll()
         rhythmFollower = nil
         let clicks = follower(for: run, startingAt: .now + 0.3)

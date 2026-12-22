@@ -102,11 +102,56 @@ private struct GamePreview: View {
                 serif("\u{2669}  \u{2669}  \u{266B}  \u{2669}")
             case .touch:
                 serif("p  <  f").italic()
+            case .sightReading:
+                HStack(spacing: 10) {
+                    Image(systemName: "eye").foregroundStyle(Color.accent)
+                    serif("\u{2669}  \u{266B}  \u{2669}")
+                }
+                .font(.title2)
+            case .keyFinder:
+                PianoKeyboardView(range: 60...71, targetNotes: [65], isInteractive: false)
+            case .pulse:
+                HStack(spacing: 8) {
+                    ForEach(0..<8) { beat in
+                        // The click stops half way.
+                        Circle().fill(beat < 4 ? Color.accent : .clear).overlay(Circle().strokeBorder(Color.accent, lineWidth: 1.5))
+                            .frame(width: 12, height: 12)
+                    }
+                }
+            case .playByEar:
+                HStack(alignment: .center, spacing: 7) {
+                    ForEach(Array([0, 0, 4, 4, 5, 5, 4].enumerated()), id: \.offset) { index, step in
+                        Circle().fill(index < 4 ? Color.accent : .clear).overlay(Circle().strokeBorder(Color.accent, lineWidth: 1.5))
+                            .frame(width: 12, height: 12)
+                            .offset(y: index < 4 ? CGFloat(10 - step * 4) : 0)
+                    }
+                }
+            case .leadSheet:
+                serif("C   F   G7")
+            case .twoHandRhythm:
+                VStack(alignment: .leading, spacing: 8) {
+                    dots([0, 1, 2], of: 3, .accent)
+                    dots([0, 1], of: 2, .leftHand)
+                }
+            case .transpose:
+                serif("C \u{2192} G")
+            case .improvise:
+                serif("C7   F7   ?")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .clipped()
         .accessibilityHidden(true)
+    }
+
+    /// `beats` dots spread over a bar of `count` equal parts.
+    private func dots(_ beats: [Int], of count: Int, _ color: Color) -> some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(Color.divider).frame(width: 110, height: 2)
+            ForEach(beats, id: \.self) { beat in
+                Circle().fill(color).frame(width: 12, height: 12).offset(x: 110 / CGFloat(count) * CGFloat(beat))
+            }
+        }
     }
 
     private func serif(_ text: String) -> some View {
@@ -133,9 +178,13 @@ struct GameSetupView: View {
     /// iPhone landscape is too short for a bottom bar: the start button moves up into the navigation bar.
     private var isShort: Bool { verticalSizeClass == .compact }
 
+    private var safeLevel: Int { game.levels.indices.contains(level) ? level : game.levelOrder[0] }
+    private var key: Key { game.key(major: keyTonic, level: safeLevel) }
+
     init(game: PracticeGame) {
         self.game = game
-        _level = AppStorage(wrappedValue: 0, "practice.level.\(game.rawValue)")
+        // A learner who opens the game the first time starts with its easiest level.
+        _level = AppStorage(wrappedValue: game.levelOrder[0], "practice.level.\(game.rawValue)")
         _keyTonic = AppStorage(wrappedValue: 0, "practice.key.\(game.rawValue)")
     }
 
@@ -144,11 +193,15 @@ struct GameSetupView: View {
             VStack(alignment: .leading, spacing: 20) {
                 about
 
-                ChoiceChips(title: game.levelTitle, options: game.levels.enumerated().map { ($0.offset, $0.element) }, columns: 2, selection: $level) { "level-\($0)" }
+                ChoiceChips(title: game.levelTitle, options: game.levelOrder.map { ($0, game.levels[$0]) }, columns: 2, selection: $level) { "level-\($0)" }
                 if game.usesKey {
-                    ChoiceChips(title: "Key", options: Key.allMajor.map { ($0.tonic, $0.name) }, columns: 6, selection: $keyTonic) { "key-\($0)" }
+                    ChoiceChips(title: "Key", options: Key.allMajor.map { ($0.tonic, game.key(major: $0.tonic, level: safeLevel).name) }, columns: 6, selection: $keyTonic) { "key-\($0)" }
                 }
                 if let exampleSession { example(exampleSession) }
+                if game == .touch, level == 7, !needsMIDI {
+                    Label("Half pedal needs a pedal that sends its position. A simple pedal only sends up and down.", systemImage: "pianokeys")
+                        .font(.footnote).foregroundStyle(Color.textSecondary)
+                }
                 if needsMIDI {
                     Label("Touch needs a MIDI keyboard. The on-screen keys and the microphone cannot tell soft from loud or hear the pedal.",
                           systemImage: "pianokeys")
@@ -193,11 +246,11 @@ struct GameSetupView: View {
         .toolbar(.hidden, for: .tabBar)
         .navigationTitle(game.title)
         .onChange(of: [level, keyTonic], initial: true) {
-            exampleSession = .preview(game: game, level: min(level, game.levels.count - 1), key: Key(tonic: keyTonic, mode: .major))
+            exampleSession = .preview(game: game, level: safeLevel, key: key)
         }
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $isPlaying) {
-            GameView(session: GameSession(game: game, level: min(level, game.levels.count - 1), key: Key(tonic: keyTonic, mode: .major)))
+            GameView(session: GameSession(game: game, level: safeLevel, key: key))
         }
     }
 
@@ -210,7 +263,7 @@ struct GameSetupView: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             Eyebrow(text: "Example")
-            QuestionView(session: session, isShort: true)
+            QuestionView(session: session, isShort: true, isExample: true)
                 .frame(maxWidth: .infinity)
                 .disabled(true)
                 .accessibilityIdentifier("game-example")
@@ -228,13 +281,12 @@ struct GameSetupView: View {
 
     /// What the game is and why it helps, for a learner who opens it the first time, with the round length and best score.
     private var about: some View {
-        let best = progress.bestGameScore(game: game, level: min(level, game.levels.count - 1), key: game.usesKey ? Key(tonic: keyTonic, mode: .major).name : nil)
-        let round = if let seconds = game.roundSeconds { "\(seconds) seconds" } else if game == .progression { "\(Progression.bars) bars" } else { "\(PracticeGame.questionCount) questions" }
+        let best = progress.bestGameScore(game: game, level: safeLevel, key: game.usesKey ? key.name : nil)
         return VStack(alignment: .leading, spacing: 6) {
             Text(game.subtitle).font(.cardTitle).foregroundStyle(Color.textPrimary)
             Text(game.why).foregroundStyle(Color.textSecondary)
             HStack(spacing: 16) {
-                Label(round, systemImage: "timer")
+                Label(game.roundLength(level: safeLevel), systemImage: "timer")
                 Label(best > 0 ? "Best \(best)" : "Not played yet", systemImage: "trophy")
                     .accessibilityIdentifier("game-best")
             }

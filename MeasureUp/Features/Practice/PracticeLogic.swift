@@ -111,13 +111,17 @@ enum PracticeGame: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The key of a level with `tonic`: the last chord families are in minor.
-    func key(tonic: Int, level: Int) -> Key { Key(tonic: tonic, mode: usesKey(minorAt: level) ? .minor : .major) }
+    /// The key of a level for the picked major key. The last chord families are in minor: they take the minor key with the
+    /// same signs, so the learner stays in a key they know.
+    func key(major tonic: Int, level: Int) -> Key {
+        self == .chordFamilies && ChordFamilies.levels[level].mode == .minor ? Key(tonic: tonic + 9, mode: .minor) : Key(tonic: tonic, mode: .major)
+    }
 
     /// Where a round starts without a picked key: C major or A minor, the keys without signs.
-    func defaultKey(level: Int) -> Key { key(tonic: usesKey(minorAt: level) ? 9 : 0, level: level) }
+    func defaultKey(level: Int) -> Key { key(major: 0, level: level) }
 
-    private func usesKey(minorAt level: Int) -> Bool { self == .chordFamilies && ChordFamilies.levels[level].mode == .minor }
+    /// The notes are written, so the learner reads them and needs room for the music.
+    var hasSheetMusic: Bool { self == .sightReading || self == .leadSheet }
 
     var usesKey: Bool { self == .chordFamilies || self == .progression }
 
