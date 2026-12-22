@@ -46,7 +46,7 @@ struct LessonTests {
     @Test func aProofNeverLightsTheKeys() {
         for lesson in Lesson.all {
             for step in lesson.proof {
-                if case .play(_, let show, _) = step.task { #expect(show != .keys, "\(lesson.id)") }
+                if case .play(_, let show, _) = step.task { #expect(!show.lightsKeys, "\(lesson.id)") }
                 if case .find(let find) = step.task { #expect(find.lit.isEmpty, "\(lesson.id)") }
             }
         }
@@ -249,13 +249,13 @@ struct LessonTests {
 
     @Test func fiveNotesByHeartShowTheFirstThreeLessons() throws {
         let placement = Placement(states: LessonProgress.states(plays: [], now: Self.start))
-        #expect(placement.roundCount == 6)
+        #expect(placement.roundCount == 7)
         placement.begin()
         let session = try #require(Self.round(of: placement))
         #expect(session.lesson.id == "right-five" && session.isProof)
         try Self.playInTime(session)
         #expect(placement.finish(session).map(\.id) == ["keys", "fingers", "right-five"])
-        #expect(Self.round(of: placement)?.lesson.id == "beat")
+        #expect(Self.round(of: placement)?.lesson.id == "copy")
     }
 
     @Test func theLessonsStartWhereARoundDoesNotWork() throws {
@@ -264,7 +264,8 @@ struct LessonTests {
         try Self.playInTime(#require(Self.round(of: placement)))
         _ = placement.finish(try #require(Self.round(of: placement)))
         let session = try #require(Self.round(of: placement))
-        try Self.playInTime(session, leavingOut: [0, 1, 2, 3])
+        Self.play(session, [64, 67, 65, 65, 67])
+        Self.play(session, [60, 62, 64, 64, 62, 65, 60])
         #expect(placement.finish(session).isEmpty)
         guard case .missed = placement.phase else { Issue.record("asks for another try first"); return }
         placement.startHere()
@@ -275,5 +276,37 @@ struct LessonTests {
         let plays = Lesson.all.map { PlayRecord(date: Self.start, item: "proof:\($0.id)", result: 1) }
         #expect(!Placement.isUseful(states: LessonProgress.states(plays: plays, now: Self.start)))
         #expect(Placement.isUseful(states: LessonProgress.states(plays: [], now: Self.start)))
+    }
+
+    @Test func whoPassedTheTestsNeedNotDoTheirLessons() {
+        let states = LessonProgress.states(plays: [], passed: ["treble"], now: Self.start)
+        #expect(states["treble-five"] == .proved && states["steps-skips"] == .proved)
+        #expect(states["landmarks"] == .new, "it teaches a note of the bass clef too")
+        #expect(states["keys"] == .new)
+    }
+
+    // MARK: On the staff
+
+    @Test func noNoteOfALessonCrossesABarLine() {
+        for score in Lesson.all.flatMap({ $0.steps + $0.proof }).compactMap(\.score) {
+            for event in score.events {
+                #expect(score.bar(atBeat: event.start) == score.bar(atBeat: event.start + event.beats - 0.001), "\(score.id) at \(event.start)")
+            }
+        }
+    }
+
+    @Test func aDrillOfAStaffPhraseStaysOnTheStaff() {
+        let session = Self.session("treble-five", step: 2)
+        #expect(session.show == .staff && session.targets == nil)
+        Self.play(session, [64, 60, 62, 65, 64, 67, 60])
+        session.startDrill()
+        #expect(session.show == .staffAndKeys && session.targets != nil)
+    }
+
+    @Test func bothHandsReadOneAfterTheOther() {
+        let session = Self.session("both-read", step: 2)
+        #expect(session.moments.count == 10 && session.score?.barCount == 4)
+        Self.play(session, [67, 65, 64, 55, 53, 52, 64, 62, 60, 48])
+        #expect(session.phase == .stepDone)
     }
 }

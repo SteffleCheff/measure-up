@@ -77,9 +77,9 @@ final class LessonSession: Identifiable {
 
     /// A drill shows everything.
     var show: LessonStep.Show {
-        if phase == .drilling { return .keys }
-        if case .play(_, let show, _) = step.task { return show }
-        return .nothing
+        guard case .play(_, let show, _) = step.task else { return .nothing }
+        if phase == .drilling { return show.isStaff ? .staffAndKeys : .keys }
+        return show
     }
 
     var moments: [ScoreMoment] { score.map { ScoreMoment.moments(in: $0, bars: 1...$0.barCount, hands: .both) } ?? [] }
@@ -97,7 +97,7 @@ final class LessonSession: Identifiable {
     /// too, so nobody is stuck. It already counts as wrong by then.
     var targets: ScoreMoment? {
         guard let index = currentIndex, moments.indices.contains(index) else { return nil }
-        if show == .keys { return moments[index] }
+        if show.lightsKeys { return moments[index] }
         return pace == .waits && wrongAtMoment >= helpAfter ? moments[index] : nil
     }
 

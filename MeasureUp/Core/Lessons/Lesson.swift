@@ -13,9 +13,16 @@ struct Lesson: Identifiable {
     let proof: [LessonStep]
     /// The exercise the proof plays, when that is also the test of a skill of the path.
     var proves: TechniqueExercise? = nil
+    /// The tests of the path that already show all of this. Who has passed them need not do the lesson.
+    var knownFrom: [Skill.ID] = []
 
-    /// 1 for the first lesson.
-    var number: Int { (Self.all.firstIndex { $0.id == id } ?? 0) + 1 }
+    /// Every lesson with steps, in the order of the path.
+    static let all = firstNotes + readingNotes
+
+    var chapter: Int { Self.firstNotes.contains { $0.id == id } ? 1 : 2 }
+
+    /// 1 for the first lesson of its chapter.
+    var number: Int { ((chapter == 1 ? Self.firstNotes : Self.readingNotes).firstIndex { $0.id == id } ?? 0) + 1 }
 
     static func with(id: String) -> Lesson? { all.first { $0.id == id } }
 }
@@ -31,6 +38,13 @@ struct LessonStep {
         case fingers
         /// Nothing: by ear or by heart.
         case nothing
+        /// The notes on the staff, with their fingers, and the keys light up.
+        case staffAndKeys
+        /// Only the notes on the staff.
+        case staff
+
+        var lightsKeys: Bool { self == .keys || self == .staffAndKeys }
+        var isStaff: Bool { self == .staff || self == .staffAndKeys }
     }
 
     enum Pace: Equatable {
@@ -41,8 +55,8 @@ struct LessonStep {
     }
 
     enum Task {
-        /// Something to know. `lit` keys show it, `checks` are what only the learner can see.
-        case read(lit: [Int: Int?] = [:], checks: [String] = [])
+        /// Something to know. `lit` keys and `staff` show it, `checks` are what only the learner can see.
+        case read(lit: [Int: Int?] = [:], checks: [String] = [], staff: Score? = nil)
         case find(Find)
         case play(Score, show: Show, pace: Pace)
     }
@@ -86,11 +100,13 @@ enum LessonProgress {
     /// A proof counts with this share of its notes right the first time.
     static let passShare = 0.8
 
-    static func states(plays: [PlayRecord], now: Date = .now, calendar: Calendar = .current) -> [Lesson.ID: State] {
+    /// `passed` are the tests of the path the learner has passed. They count for the lessons that teach the same.
+    static func states(plays: [PlayRecord], passed: Set<Skill.ID> = [], now: Date = .now, calendar: Calendar = .current) -> [Lesson.ID: State] {
         let today = calendar.startOfDay(for: now)
         return Dictionary(uniqueKeysWithValues: Lesson.all.map { lesson in
             let proof = TodayItem.proof(lesson.id).key, learned = TodayItem.lesson(lesson.id).key
             if plays.contains(where: { $0.item == proof && $0.result >= passShare }) { return (lesson.id, .proved) }
+            if !lesson.knownFrom.isEmpty, passed.isSuperset(of: lesson.knownFrom) { return (lesson.id, .proved) }
             let lessonPlays = plays.filter { $0.item == learned }
             guard let first = lessonPlays.filter({ $0.result >= 1 }).map(\.date).min() else {
                 return (lesson.id, lessonPlays.isEmpty ? .new : .started)
@@ -101,6 +117,8 @@ enum LessonProgress {
 }
 
 extension ProgressStore {
+    var lessonStates: [Lesson.ID: LessonProgress.State] { LessonProgress.states(plays: plays, passed: Set(skillsLastPassed.keys)) }
+
     /// Keeps a finished lesson with the share of its steps that are done, or with `result` a finished proof.
     func recordLesson(_ lesson: Lesson, learned share: Double = 1, proof result: Double? = nil, provesSkill: Bool = false, at date: Date = .now) {
         if let result {

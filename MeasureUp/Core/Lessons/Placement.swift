@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Finds where a learner who already plays should start: the proofs of the first stage, one after the other, until one
-/// does not work. Every lesson before that one counts as shown.
+/// Finds where a learner who already plays should start: a few proofs of the first two chapters, one after the other, until one
+/// does not work. What the others show counts as learned.
 @Observable
 final class Placement: Identifiable {
     enum Phase {
@@ -20,8 +20,17 @@ final class Placement: Identifiable {
     @ObservationIgnored private var waiting: [Lesson]
     @ObservationIgnored private var shown: Set<Lesson.ID>
 
-    /// Finding the keys and the finger numbers need no round of their own: who plays five notes by heart can do both.
-    private static let withoutRound: Set<Lesson.ID> = ["keys", "fingers"]
+    /// The proofs to play and the lessons each one shows. A few of them stand for the easier lessons before them: who
+    /// plays five notes by heart can find the keys, and who reads both staves in time knows how long the notes are.
+    private static let order: [(id: Lesson.ID, shows: [Lesson.ID])] = [
+        ("right-five", ["keys", "fingers", "right-five"]),
+        ("copy", ["copy", "hear-skip"]),
+        ("left-tune", ["beat", "left-five", "first-tune", "left-tune"]),
+        ("treble-five", ["landmarks", "steps-skips", "treble-five"]),
+        ("bass-five", ["bass-five"]),
+        ("counting-three", ["long-short", "counting-three"]),
+        ("both-read", ["both-read"]),
+    ]
 
     /// What `states` says the learner has shown already gets no round.
     init(states: [Lesson.ID: LessonProgress.State]) {
@@ -29,8 +38,9 @@ final class Placement: Identifiable {
         waiting = Self.rounds(states: states)
     }
 
+    /// The rounds that would show something new.
     private static func rounds(states: [Lesson.ID: LessonProgress.State]) -> [Lesson] {
-        Lesson.all.filter { !withoutRound.contains($0.id) && states[$0.id] != .proved }
+        order.filter { round in round.shows.contains { states[$0] != .proved } }.compactMap { Lesson.with(id: $0.id) }
     }
 
     /// Whether there is anything left to show.
@@ -48,7 +58,8 @@ final class Placement: Identifiable {
             return []
         }
         waiting.removeFirst()
-        let proved = Lesson.all.filter { $0.number <= session.lesson.number && !shown.contains($0.id) }
+        let shows = Self.order.first { $0.id == session.lesson.id }?.shows ?? []
+        let proved = Lesson.all.filter { shows.contains($0.id) && !shown.contains($0.id) }
         shown.formUnion(proved.map(\.id))
         playNext()
         return proved

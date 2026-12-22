@@ -1,9 +1,9 @@
 import Foundation
 
-/// The first stage of the lessons, "First notes": from finding the keys to a first tune in each hand. It starts without
+/// The lessons of chapter 1, "First notes": from finding the keys to a first tune in each hand. It starts without
 /// a staff, as method books for adults do: first the keys, the fingers, the beat and the ear, then the notation.
 extension Lesson {
-    static let all: [Lesson] = [keys, fingers, rightFive, beat, leftFive, copy, firstTune, leftTune]
+    static let firstNotes: [Lesson] = [keys, fingers, rightFive, beat, leftFive, copy, firstTune, leftTune]
 
     private static let keys = Lesson(
         id: "keys", title: "Find your way on the keys", goal: "Find C, F and middle C without help", strand: .reading,
@@ -27,7 +27,8 @@ extension Lesson {
             LessonStep(title: "Find C", text: "Play three different Cs.", task: .find(.init(pitchClass: 0, count: 3))),
             LessonStep(title: "Find F", text: "Play two different Fs.", task: .find(.init(pitchClass: 5, count: 2))),
             LessonStep(title: "Middle C", text: "Play the C nearest the middle of the piano.", task: .find(.init(pitchClass: 0, count: 1, exactly: 60))),
-        ])
+        ],
+        knownFrom: ["five-finger-right"])
 
     private static let fingers = Lesson(
         id: "fingers", title: "Finger numbers", goal: "Play from finger numbers", strand: .technique,
@@ -44,7 +45,8 @@ extension Lesson {
         proof: [
             LessonStep(title: "Only the numbers", text: "Right thumb on middle C, one finger on each white key. Play the fingers you see.",
                        task: .play(right("fingers-proof", [(60, 1), (64, 1), (62, 1), (67, 1), (65, 1), (62, 1), (60, 2)]), show: .fingers, pace: .waits)),
-        ])
+        ],
+        knownFrom: ["five-finger-right"])
 
     private static let rightFive = Lesson(
         id: "right-five", title: "Five notes, right hand", goal: "Play C to G and back, evenly, with the click", strand: .technique,
@@ -62,7 +64,8 @@ extension Lesson {
             LessonStep(title: "Up and down, by heart", text: "Right hand, from middle C up to G and back, one note on each click.",
                        task: .play(fiveRight, show: .nothing, pace: .inTime(0.75))),
         ],
-        proves: .fiveFingerRight)
+        proves: .fiveFingerRight,
+        knownFrom: ["five-finger-right"])
 
     private static let beat = Lesson(
         id: "beat", title: "A steady beat", goal: "Play one-beat and two-beat notes in time", strand: .rhythm,
@@ -77,7 +80,8 @@ extension Lesson {
         proof: [
             LessonStep(title: "Short and long, in time", text: "Right thumb on middle C. Four clicks, then play.",
                        task: .play(right("beat-proof", [(60, 2), (62, 1), (64, 1), (65, 1), (64, 1), (62, 2)]), show: .names, pace: .inTime(1))),
-        ])
+        ],
+        knownFrom: ["quarters"])
 
     private static let leftFive = Lesson(
         id: "left-five", title: "Five notes, left hand", goal: "Play the same five notes with the left hand", strand: .technique,
@@ -97,7 +101,8 @@ extension Lesson {
             LessonStep(title: "Up and down, by heart", text: "Left hand, from the C below middle C up to G and back, one note on each click.",
                        task: .play(fiveLeft, show: .nothing, pace: .inTime(0.75))),
         ],
-        proves: .fiveFingerLeft)
+        proves: .fiveFingerLeft,
+        knownFrom: ["five-finger-left"])
 
     private static let copy = Lesson(
         id: "copy", title: "Listen and copy", goal: "Play back a few notes you hear", strand: .ear,
@@ -116,7 +121,8 @@ extension Lesson {
                        task: .play(right("copy-proof-1", [(64, 1), (65, 1), (67, 2)]), show: .nothing, pace: .waits), playsFirst: true),
             LessonStep(title: "One more", text: "It starts on C.",
                        task: .play(right("copy-proof-2", [(60, 1), (64, 1), (62, 1), (60, 1)]), show: .nothing, pace: .waits), playsFirst: true),
-        ])
+        ],
+        knownFrom: ["intervals"])
 
     private static let firstTune = Lesson(
         id: "first-tune", title: "Your first tune", goal: "Play the first line of Au clair de la lune in time", strand: .technique,
@@ -133,7 +139,8 @@ extension Lesson {
         proof: [
             LessonStep(title: "Your first tune, in time", text: "Right thumb on middle C. Four clicks, then play the line.",
                        task: .play(right("first-tune-proof", auClair), show: .names, pace: .inTime(1))),
-        ])
+        ],
+        knownFrom: ["five-finger-right", "quarters"])
 
     private static let leftTune = Lesson(
         id: "left-tune", title: "A tune for the left hand", goal: "Play the start of Summ, summ, summ with the left hand", strand: .technique,
@@ -152,7 +159,8 @@ extension Lesson {
         proof: [
             LessonStep(title: "The left hand tune, in time", text: "Left little finger on the G below middle C. Four clicks, then play.",
                        task: .play(left("left-tune-proof", summ), show: .names, pace: .inTime(1))),
-        ])
+        ],
+        knownFrom: ["five-finger-left", "quarters"])
 
     // MARK: Phrases
 
@@ -167,26 +175,44 @@ extension Lesson {
     private static let fiveRight = TechniqueExercise.fiveFingerRight.score
     private static let fiveLeft = TechniqueExercise.fiveFingerLeft.score
 
-    static func right(_ id: String, _ notes: Phrase) -> Score {
-        phrase(id, notes, hand: .right, fingers: [60: 1, 62: 2, 64: 3, 65: 4, 67: 5])
+    static func right(_ id: String, _ notes: Phrase, time: [Int] = [4, 4]) -> Score {
+        score(id, events(notes, hand: .right, fingers: rightFingers), time: time)
     }
 
     /// From the C below middle C, or with a note above G from the G below middle C.
     static func left(_ id: String, _ notes: Phrase) -> Score {
         let isHigh = notes.contains { $0.key > 55 }
-        return phrase(id, notes, hand: .left, fingers: isHigh ? [55: 5, 57: 4, 59: 3, 60: 2, 62: 1] : [48: 5, 50: 4, 52: 3, 53: 2, 55: 1])
+        return score(id, events(notes, hand: .left, fingers: isHigh ? [55: 5, 57: 4, 59: 3, 60: 2, 62: 1] : leftFingers))
     }
 
-    /// One beat a second, so there is time to think.
-    private static func phrase(_ id: String, _ notes: Phrase, hand: ScoreEvent.Hand, fingers: [Int: Int]) -> Score {
+    /// One hand after the other, each on its five keys from C.
+    static func both(_ id: String, _ parts: [(hand: ScoreEvent.Hand, notes: Phrase)]) -> Score {
         var start = 0.0
+        var all: [ScoreEvent] = []
+        for part in parts {
+            all += events(part.notes, hand: part.hand, fingers: part.hand == .right ? rightFingers : leftFingers, from: start)
+            start += part.notes.reduce(0) { $0 + $1.beats }
+        }
+        return score(id, all)
+    }
+
+    private static let rightFingers = [60: 1, 62: 2, 64: 3, 65: 4, 67: 5]
+    private static let leftFingers = [48: 5, 50: 4, 52: 3, 53: 2, 55: 1]
+
+    private static func events(_ notes: Phrase, hand: ScoreEvent.Hand, fingers: [Int: Int], from first: Double = 0) -> [ScoreEvent] {
+        var start = first
         var events: [ScoreEvent] = []
         for note in notes {
             if note.key > 0 { events.append(ScoreEvent(start: start, beats: note.beats, midi: [note.key], hand: hand, finger: fingers[note.key])) }
             start += note.beats
         }
-        return Score(id: "lesson-\(id)", title: "Lesson", composer: "", arranger: nil, source: "MeasureUp lesson", key: "C",
-                     timeSignature: [4, 4], tempo: 60, events: events)
+        return events
+    }
+
+    /// One beat a second, so there is time to think.
+    private static func score(_ id: String, _ events: [ScoreEvent], time: [Int] = [4, 4]) -> Score {
+        Score(id: "lesson-\(id)", title: "Lesson", composer: "", arranger: nil, source: "MeasureUp lesson", key: "C",
+              timeSignature: time, tempo: 60, events: events)
     }
 
     private static func lit(_ keys: [Int]) -> [Int: Int?] { Dictionary(uniqueKeysWithValues: keys.map { ($0, Int?.none) }) }

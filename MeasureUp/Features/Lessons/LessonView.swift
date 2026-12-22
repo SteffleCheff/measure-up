@@ -144,7 +144,8 @@ struct LessonView: View {
                     .accessibilityIdentifier("lesson-text")
             }
             switch session.step.task {
-            case .read(_, let checks):
+            case .read(_, let checks, let staff):
+                if let staff { self.staff(staff) }
                 ForEach(checks, id: \.self) { check in checkRow(check) }
             case .find(let find):
                 HStack(spacing: 10) {
@@ -159,7 +160,9 @@ struct LessonView: View {
                 .accessibilityLabel("\(session.found.count) of \(find.count) found")
                 .accessibilityIdentifier("lesson-found")
             case .play:
-                if let score = session.score {
+                if let score = session.score, session.show.isStaff {
+                    self.staff(score)
+                } else if let score = session.score {
                     PhraseLine(score: score, show: session.show, currentIndex: currentIndex, played: session.follower?.currentIndex ?? 0,
                                marks: session.beat?.marks ?? [], isShort: isShort)
                 }
@@ -167,6 +170,21 @@ struct LessonView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, isShort ? 0 : 8)
+    }
+
+    /// The phrase on both staves, with the note to play now and the marks of a run in time.
+    private func staff(_ score: Score) -> some View {
+        let moments = session.moments
+        let current = currentIndex.flatMap { moments.indices.contains($0) ? moments[$0].start : nil }
+        let marks = zip(moments, session.beat?.marks ?? []).compactMap { moment, mark in mark.map { (moment.start, $0) } }
+        let spacing: CGFloat = isShort ? 6 : sizeClass == .regular ? 11 : 8
+        // Two lines of music when the phrase is long for a narrow screen. The rest of a longer one scrolls along.
+        let lines: CGFloat = score.barCount > (sizeClass == .regular || isShort ? 4 : 2) ? 2 : 1
+        return GrandStaffView(score: score, cursor: current, marks: Dictionary(marks) { first, _ in first },
+                              showsFingers: session.show == .staffAndKeys || session.score == nil, spacing: spacing)
+            .frame(height: spacing * 19.5 * (isShort ? 1 : lines))
+            .padding(.horizontal, 6)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
     }
 
     private var isAdvice: Bool { if case .advice = session.phase { true } else { false } }
@@ -293,7 +311,7 @@ struct LessonView: View {
     private var keyboard: some View {
         let keys = keys
         return PianoKeyboardView(range: range, targetNotes: keys.lit, targetID: keys.id, leftHandNotes: keys.left, fingers: keys.fingers,
-                                 wrongNotes: flashed.map { [$0] } ?? [], showLabels: session.show == .keys && session.score != nil)
+                                 wrongNotes: flashed.map { [$0] } ?? [], showLabels: session.show.lightsKeys && session.score != nil)
             .frame(height: isShort ? 84 : sizeClass == .regular ? 260 : 170)
             .padding(8)
             .background(Color.keyBed, in: RoundedRectangle(cornerRadius: .cornerRadius))
@@ -301,7 +319,7 @@ struct LessonView: View {
 
     private var keys: (lit: Set<Int>, left: Set<Int>, fingers: [Int: Int], id: Double?) {
         switch session.step.task {
-        case .read(let lit, _): return (Set(lit.keys), [], lit.compactMapValues { $0 }, nil)
+        case .read(let lit, _, _): return (Set(lit.keys), [], lit.compactMapValues { $0 }, nil)
         case .find(let find):
             if session.phase != .working { return (session.found, [], [:], nil) }
             return (session.showsWhere ? Set(range.filter(find.accepts)).subtracting(session.found) : find.lit, [], [:], nil)

@@ -11,7 +11,7 @@ struct PlacementView: View {
             switch placement.phase {
             case .intro:
                 page("Show me what you play",
-                     "You play up to \(placement.roundCount) short things, about two minutes in all. I stop at the first one that does not work yet, and your lessons start there.",
+                     "You play up to \(placement.roundCount) short things, a few minutes in all. I stop at the first one that does not work yet, and your lessons start there.",
                      main: "Begin", action: placement.begin, other: "Not now", otherAction: { dismiss() })
             case .playing(let session):
                 LessonView(session: session, onFinish: finish).id(ObjectIdentifier(session))
@@ -21,9 +21,9 @@ struct PlacementView: View {
                      main: "Once more", action: placement.again, other: "Start my lessons here", otherAction: placement.startHere)
             case .finished:
                 if let start = placement.start {
-                    page("Your lessons start here", "Lesson \(start.number): \(start.title). \(start.goal).", main: "Done", action: { dismiss() })
+                    page("Your lessons start here", "Chapter \(start.chapter), lesson \(start.number): \(start.title). \(start.goal).", main: "Done", action: { dismiss() })
                 } else {
-                    page("You know the first notes", "You need none of these lessons. Your day now has a warm-up, a song and a test.",
+                    page("You know the first two chapters", "Your lessons go on in chapter 3. Each day has a warm-up, a song and a new lesson.",
                          main: "Done", action: { dismiss() })
                 }
             }

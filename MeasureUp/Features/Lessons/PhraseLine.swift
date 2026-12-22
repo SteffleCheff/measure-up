@@ -78,7 +78,7 @@ struct PhraseLine: View {
 
     private func text(_ event: ScoreEvent) -> String {
         switch show {
-        case .keys, .names: LessonCoach.name(event.midi[0])
+        case .keys, .names, .staff, .staffAndKeys: LessonCoach.name(event.midi[0])
         case .fingers: event.finger.map(String.init) ?? ""
         case .nothing: ""
         }
@@ -89,7 +89,7 @@ struct PhraseLine: View {
         switch show {
         case .nothing: return "\(count) notes, by ear"
         case .fingers: return "Fingers " + score.events.map(text).joined(separator: ", ")
-        case .keys, .names: return "Notes " + score.events.map(text).joined(separator: ", ")
+        case .keys, .names, .staff, .staffAndKeys: return "Notes " + score.events.map(text).joined(separator: ", ")
         }
     }
 }
