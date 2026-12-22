@@ -19,7 +19,7 @@ struct LearningMapTests {
         #expect(Set(old).count == old.count)
     }
 
-    @Test(arguments: SongLibrary.loadBundled().songs)
+    @Test(arguments: await SongLibrary.loadBundled().songs)
     func everySongHasDemandsOnTheMap(song: Score) {
         let demands = SongDemands(score: song)
         #expect(!demands.demands.isEmpty)
