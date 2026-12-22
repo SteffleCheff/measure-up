@@ -198,7 +198,7 @@ nonisolated final class ListeningStream: @unchecked Sendable {
             + samples[max(start, keptFrom) - keptFrom..<end - keptFrom]
         let endTime = firstSample.addingTimeInterval(Double(end) / NoteRecognizer.sampleRate)
         let expected = expectedNotes
-        let strikes = planner.recentStrikes.map { firstSample.addingTimeInterval(Double($0) / NoteRecognizer.sampleRate) }
+        let strikes = planner.recentStrikes?.map { firstSample.addingTimeInterval(Double($0) / NoteRecognizer.sampleRate) }
         modelQueue.async { [self] in
             let events = (try? recognizer.events(in: window, endingAt: endTime, expecting: expected, strikes: strikes)) ?? []
             if !events.isEmpty {

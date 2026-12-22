@@ -32,8 +32,8 @@ nonisolated struct LookPlanner {
     /// The strikes heard, by their first sample, that no look has read yet, and those that the follow-up look has not.
     private(set) var strikes: [Int] = []
     private(set) var followUps: [Int] = []
-    /// All strikes of the last two seconds, read or not: near them the model may trust a note it is unsure of.
-    private(set) var recentStrikes: [Int] = []
+    /// All strikes of the last two seconds, read or not: notes only count near them. Nil without `listensForStrikes`.
+    private(set) var recentStrikes: [Int]?
     /// The first sample of the quiet that lasts until now, or nil while there is sound.
     private(set) var quietSince: Int? = 0
     /// Where the sound after the last quiet began: the rest of the time between looks counts from there,
@@ -64,6 +64,7 @@ nonisolated struct LookPlanner {
         self.shortestHop = samples(shortestHop)
         self.restHop = samples(restHop)
         self.listensForStrikes = listensForStrikes
+        recentStrikes = listensForStrikes ? [] : nil
         self.skipsSilence = skipsSilence
         self.silence = silence
     }
@@ -112,8 +113,8 @@ nonisolated struct LookPlanner {
         let median = history.isEmpty ? 0 : history[history.count / 2]
         if peak >= before, peak >= after, peak > Self.fluxRise * median + Self.fluxFloor {
             strikes.append(frameStart - 2 * Self.frame)
-            recentStrikes.removeAll { $0 < frameStart - NoteRecognizer.windowLength }
-            recentStrikes.append(frameStart - 2 * Self.frame)
+            recentStrikes?.removeAll { $0 < frameStart - NoteRecognizer.windowLength }
+            recentStrikes?.append(frameStart - 2 * Self.frame)
         }
     }
 

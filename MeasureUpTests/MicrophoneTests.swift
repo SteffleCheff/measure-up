@@ -66,8 +66,9 @@ struct MicrophoneTapTests {
     @Test func hearsASoftNoteTheSongExpects() async throws {
         let chord = sound([48, 60, 67], seconds: 1.2), soft = sound([64], seconds: 1.2).map { $0 * 0.1 }
         let samples = sound([], seconds: 0.3) + zip(chord, soft).map(+) + sound([], seconds: 0.3)
-        #expect(Set(notesOn(try await hear(samples).events)) == [48, 60, 67])
-        #expect(notesOn(try await hear(samples, expecting: [48, 60, 64, 67]).events).sorted() == [48, 60, 64, 67])
+        let without = notesOn(try await hear(samples).events), with = notesOn(try await hear(samples, expecting: [48, 60, 64, 67]).events)
+        #expect(without.sorted() == [48, 60, 67])
+        #expect(with.sorted() == [48, 60, 64, 67])
     }
 
     /// The learner leaves the E4 out: expecting it must not make it up.
@@ -76,8 +77,11 @@ struct MicrophoneTapTests {
         #expect(notesOn(try await hear(samples, expecting: [48, 60, 64, 67]).events).sorted() == [48, 60, 67])
     }
 
-    @Test func hearsNoExpectedNotesInAQuietRoom() async throws {
-        #expect(try await hear(sound([], seconds: 4), expecting: [48, 60, 64, 67]).events.isEmpty)
+    /// With and without a song. The noise is new in every run, so listen a few times.
+    @Test(arguments: [[], [48, 60, 64, 67]] as [Set<Int>], 1...5)
+    func hearsNothingInAQuietRoom(expected: Set<Int>, run: Int) async throws {
+        let events = try await hear(sound([], seconds: 4), expecting: expected).events
+        #expect(events.isEmpty, "\(events)")
     }
 }
 

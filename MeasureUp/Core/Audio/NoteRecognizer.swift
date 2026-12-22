@@ -7,6 +7,8 @@ import Foundation
 /// So it reads the notes `lookahead` before the end of the sound: the app hears a key that much later, but with the time it went down.
 /// Near the end the model still misses a key now and then, so it looks at each moment again after each of `laterLooks`,
 /// with more sound after it, and adds the keys it missed, also with the time they went down.
+/// In a quiet room it sometimes makes up a low note, so a note only counts near a strike in the sound,
+/// unless the model is certain of it.
 ///
 /// While a song is practised, the app knows which notes come next. Of those, the model needs to be less sure:
 /// it often half hears the inner notes of a chord. All other notes must be clearer than without a song,
@@ -29,9 +31,12 @@ nonisolated final class NoteRecognizer {
     /// How sure it must be of any other note while a song expects notes.
     private static let unexpectedOnsetThreshold: Float = 0.65
     private static let unexpectedNoteThreshold: Float = 0.45
-    /// An expected note the model is unsure of only counts this close to a strike in the sound: not in a quiet room.
+    /// A note counts only this close to a strike in the sound.
     private static let strikeDistance: TimeInterval = 0.05
-    /// And it must last this many frames.
+    /// A note this clear counts without a strike: `LookPlanner` misses one in fifty.
+    private static let certainOnsetThreshold: Float = 0.8
+    private static let certainNoteThreshold: Float = 0.6
+    /// An expected note the model is unsure of must last this many frames.
     private static let expectedFrames = 4
     /// The distance in keys from a string to its overtones, the second to the eighth.
     private static let overtones = [12, 19, 24, 28, 31, 36]
@@ -69,8 +74,8 @@ nonisolated final class NoteRecognizer {
     }
 
     /// The note-ons and note-offs in `window`: the last `windowLength` samples at `sampleRate`, the newest one heard at `end`.
-    /// `expected` are the notes the song has next, empty without a song, and `strikes` the times something was struck lately.
-    func events(in window: [Float], endingAt end: Date, expecting expected: Set<Int> = [], strikes: [Date] = []) throws -> [Event] {
+    /// `expected` are the notes the song has next, empty without a song, and `strikes` the times something was struck lately, nil when nothing listens for strikes.
+    func events(in window: [Float], endingAt end: Date, expecting expected: Set<Int> = [], strikes: [Date]? = nil) throws -> [Event] {
         let input = try MLMultiArray(shape: [1, NSNumber(value: Self.windowLength), 1], dataType: .float32)
         input.withUnsafeMutableBufferPointer(ofType: Float.self) { buffer, _ in _ = buffer.update(from: window) }
         let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["input_2": input]))
@@ -95,24 +100,33 @@ nonisolated final class NoteRecognizer {
                     && highest(notes, near, key - distance) > level
             }
         }
+        let isNearStrike = { (frame: Int) in
+            strikes?.contains { abs($0.timeIntervalSince(time(frame))) < Self.strikeDistance } ?? true
+        }
+        let isCertain = { (frame: Int, key: Int) in
+            value(onsets, frame, key) >= Self.certainOnsetThreshold
+                && highest(notes, frame..<min(frames, frame + 4), key) >= Self.certainNoteThreshold
+        }
         // The note level a key struck at this frame starts with at least, or nil when it was not struck.
         let strikeLevel = { (frame: Int, key: Int) -> Float? in
             let onset = value(onsets, frame, key), note = value(notes, frame, key)
             guard onset >= Self.expectedOnsetThreshold, onset >= value(onsets, frame - 1, key), onset >= value(onsets, frame + 1, key) else { return nil }
-            guard !expected.isEmpty else { return onset >= self.onsetThreshold && note >= self.noteThreshold ? self.noteThreshold : nil }
+            guard !expected.isEmpty else {
+                guard onset >= self.onsetThreshold, note >= self.noteThreshold else { return nil }
+                return isNearStrike(frame) || isCertain(frame, key) ? self.noteThreshold : nil
+            }
             let isSure = onset >= Self.unexpectedOnsetThreshold && note >= Self.unexpectedNoteThreshold
             guard expected.contains(Self.lowestNote + key) else {
-                return isSure && !isOvertone(frame, key) ? Self.unexpectedNoteThreshold : nil
+                guard isSure, isNearStrike(frame) || isCertain(frame, key) else { return nil }
+                return isOvertone(frame, key) ? nil : Self.unexpectedNoteThreshold
             }
             let level = Self.expectedNoteThreshold
             guard note >= level else { return nil }
             let isRinging = highest(notes, max(0, frame - 6)..<max(1, frame - 2), key) >= level
             if isRinging, onset < Self.ringingOnsetThreshold { return nil }
-            if !isSure {
-                guard strikes.contains(where: { abs($0.timeIntervalSince(time(frame))) < Self.strikeDistance }),
-                      (frame..<min(frames, frame + Self.expectedFrames + 1)).allSatisfy({ value(notes, $0, key) >= level }) else { return nil }
-            }
-            return level
+            guard isNearStrike(frame) || isCertain(frame, key) else { return nil }
+            let lasts = { (frame..<min(frames, frame + Self.expectedFrames + 1)).allSatisfy { value(notes, $0, key) >= level } }
+            return isSure || lasts() ? level : nil
         }
         // Not this key again within `shortestRepeat`, and not before a strike of it that was heard already.
         let isNew = { (midi: Int, time: Date) in self.lastOnset[midi].map { time.timeIntervalSince($0) >= Self.shortestRepeat } ?? true }

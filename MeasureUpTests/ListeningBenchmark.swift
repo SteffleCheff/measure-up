@@ -87,7 +87,10 @@ nonisolated struct ListeningBenchmark {
             let from = end - NoteRecognizer.windowLength
             let window = [Float](repeating: 0, count: max(0, -from)) + padded[max(0, from)..<end]
             let clock = Date()
-            let events = try autoreleasepool { try recognizer.events(in: window, endingAt: start.addingTimeInterval(Double(end) / rate)) }
+            let strikes = planner.recentStrikes?.map { start.addingTimeInterval(Double($0) / rate) }
+            let events = try autoreleasepool {
+                try recognizer.events(in: window, endingAt: start.addingTimeInterval(Double(end) / rate), strikes: strikes)
+            }
             let took = Date().timeIntervalSince(clock)
             run.looks += 1
             run.modelSeconds += took
