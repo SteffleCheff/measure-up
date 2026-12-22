@@ -189,6 +189,84 @@ struct SheetMusicPDFTests {
         #expect(system.bars[0].map { "\($0.beats!) \($0.notes.map(\.midi))" }.sorted() == ["0.5 [67]", "1.0 [67]"])
     }
 
+    /// The start of a 4/4 staff with its clef.
+    func opening(bottom: Double, bass: Bool = false) -> String {
+        TestPDF.staff(bottom: bottom) + TestPDF.glyph(bass ? "\u{E062}" : "\u{E050}", 55, bottom + (bass ? 15 : 5))
+            + TestPDF.glyph("\u{E084}", 90, bottom + 15) + TestPDF.glyph("\u{E084}", 90, bottom + 5) + TestPDF.line(300, bottom, 300, bottom + 20)
+    }
+
+    /// Notes G4 from `x` on under one beam or more, with a number over the beam.
+    func group(_ xs: [Double], bottom: Double = 700, beams: Int = 1, number: String? = nil, italic: Bool = true) -> String {
+        let middle = (xs.first! + xs.last!) / 2 + 3
+        return xs.map { TestPDF.note(black, $0, bottom + 5, stemTo: bottom + 28) }.joined()
+            + TestPDF.beams(beams, from: xs.first! + 5.9, to: xs.last! + 5.9, y: bottom + 28)
+            + (number.map { TestPDF.text($0, middle - 3, bottom + 32, italic: italic) } ?? "")
+    }
+
+    @Test(arguments: [true, false]) func readsATripletByItsNumber(italic: Bool) throws {
+        let score = try score(opening(bottom: 700) + group([110, 125, 140], number: "3", italic: italic)
+            + [160, 190, 220].map { TestPDF.note(black, $0, 705) }.joined())
+        #expect(score.events.map(\.start) == [0, 1.0 / 3, 2.0 / 3, 1, 2, 3].map(BeatGrid.snap))
+        #expect(score.events.map { $0.written.tuplet?.first } == [3, 3, 3, nil, nil, nil])
+    }
+
+    @Test func aFingerNumberOverAFullBarIsNoTriplet() throws {
+        let score = try score(opening(bottom: 700) + group([110, 125, 140, 155], number: nil) + TestPDF.text("3", 125, 732)
+            + [175, 205].map { TestPDF.note(black, $0, 705) }.joined())
+        #expect(score.events.map(\.beats) == [0.5, 0.5, 0.5, 0.5, 1, 1])
+    }
+
+    @Test func tripletsGoOnWithoutTheirNumber() throws {
+        let score = try score(opening(bottom: 700) + group([110, 125, 140], number: "3") + group([155, 170, 185]) + group([200, 215, 230]) + group([245, 260, 275]))
+        #expect(score.events.map(\.start) == (0..<12).map { BeatGrid.snap(Double($0) / 3) })
+    }
+
+    @Test func aNumberBetweenTheStavesBelongsToTheNotesItMakesFit() throws {
+        // The number stands nearer to the eighths of the left hand, but only the right hand is a beat too long with it left out.
+        let staves = TestPDF.line(48, 600, 48, 720) + opening(bottom: 700) + opening(bottom: 600, bass: true)
+        let triplet = [110.0, 122.5, 140].map { TestPDF.glyph(black, $0, 715) + TestPDF.line($0, 715, $0, 680) }.joined()
+        let right = triplet + "110 680 30 2.5 re f\n" + TestPDF.text("3", 122, 665, italic: true) + [170.0, 200, 230].map { TestPDF.note(black, $0, 705) }.joined()
+        let left = group([110, 125, 140, 155], bottom: 625) + group([170, 200, 230, 260], bottom: 625)
+        let score = try score(staves + right + left)
+        #expect(events(score, .right).count == 6)
+        #expect(score.events.filter { $0.hand == .left }.allSatisfy { $0.written.tuplet == nil })
+    }
+
+    @Test func readsThirtySecondNotes() throws {
+        let score = try score(opening(bottom: 700) + group((0..<8).map { 110 + Double($0) * 10 }, beams: 3)
+            + [200, 230, 260].map { TestPDF.note(black, $0, 705) }.joined())
+        #expect(score.events.map(\.beats) == Array(repeating: 0.125, count: 8) + [1, 1, 1])
+    }
+
+    @Test func keepsTwoVoicesOnOneStaffApart() throws {
+        // Two half notes with stems down under four quarters with stems up.
+        let score = try score(opening(bottom: 700) + [110.0, 150, 190, 230].map { TestPDF.note(black, $0, 715) }.joined()
+            + [110.0, 190].map { TestPDF.glyph(half, $0, 700) + TestPDF.line($0, 700, $0, 682.5) }.joined())
+        #expect(score.events.filter { $0.voice == nil }.map(\.beats) == [1, 1, 1, 1])
+        #expect(score.events.filter { $0.voice == 2 }.map(\.beats) == [2, 2])
+    }
+
+    @Test func readsAClefChangeInsideALine() throws {
+        let score = try score(opening(bottom: 700) + [110.0, 150].map { TestPDF.note(black, $0, 705) }.joined()
+            + TestPDF.glyph("\u{E062}", 175, 715, size: 14) + [190.0, 230].map { TestPDF.note(black, $0, 705) }.joined())
+        #expect(score.events.map(\.midi) == [[67], [67], [47], [47]])
+        #expect(score.clefs == [ScoreClef(start: 2, hand: .right, clef: .bass)])
+    }
+
+    @Test func aDashedLineWith8vaMovesItsNotesAnOctaveUp() throws {
+        let dashes = stride(from: 162.0, to: 200, by: 4).map { TestPDF.line($0, 745, $0 + 2, 745) }.joined()
+        let score = try score(opening(bottom: 700) + [110.0, 150, 190, 230].map { TestPDF.note(black, $0, 705) }.joined()
+            + TestPDF.text("8va", 148, 742, size: 8, italic: true) + dashes)
+        #expect(score.events.map(\.midi) == [[67], [79], [79], [67]])
+    }
+
+    @Test func aNewKeyCanStandBeforeARepeatSign() throws {
+        let bar = { (x: Double) in (0..<4).map { TestPDF.note(self.black, x + Double($0) * 30, 717.5) }.joined() }
+        let score = try score(opening(bottom: 700) + bar(110) + TestPDF.glyph("\u{E262}", 288, 720) + bar(320) + TestPDF.line(550, 700, 550, 720))
+        #expect(score.changes?.map(\.key) == ["G"])
+        #expect(score.events.map(\.midi) == Array(repeating: [76], count: 8))
+    }
+
     @Test func dotsAboveEachOtherInAChordAreOneDot() {
         let mark = { (symbol: SheetMusicPDF.Symbol, x: CGFloat, y: CGFloat) in SheetMusicPDF.Mark(symbol: symbol, x: x, y: y, width: 5, size: 20) }
         let chord = [mark(.head(2), 100, 700), mark(.head(2), 100, 705)]

@@ -7,7 +7,7 @@ import Synchronization
 /// read fully: a song with wrong notes is worse than no song.
 ///
 /// The music fonts it knows: Opus (Finale songbooks) and the SMuFL fonts (MuseScore, Dorico).
-/// shortcut: repeats, tuplets, grace notes and lyrics are not read. A tuplet fails the bar check, the rest is played as written once.
+/// shortcut: repeats, grace notes and lyrics are not read. The music is played once as written.
 nonisolated enum SheetMusicPDF {
     struct ReadError: LocalizedError, Equatable {
         let errorDescription: String?
@@ -104,8 +104,8 @@ nonisolated enum SheetMusicPDF {
     /// One song from its systems and the text above its first system.
     static func score(of songSystems: [(staves: [Staff], page: PDFPageContent, words: [Word], tempos: [(x: CGFloat, tempo: Int)])], title: String,
                       heading: [Word], id: String, source: String) throws -> Score {
-        var clefs: [Int] = []
-        let systems = try songSystems.map { try SystemMusic(staves: $0.staves, page: $0.page, words: $0.words, clefs: &clefs) }
+        var staffClefs: [Int] = []
+        let systems = try songSystems.map { try SystemMusic(staves: $0.staves, page: $0.page, words: $0.words, clefs: &staffClefs) }
         guard let first = systems.first else { throw noMusic }
         guard let timeSignature = first.timeSignature else { throw ReadError("MeasureUp found no time signature at the start of the music.") }
         let staffCount = first.staffCount
@@ -119,11 +119,15 @@ nonisolated enum SheetMusicPDF {
         var currentTempo = printedTempo ?? 90
         // Where the time signature in use starts, as a beat and a bar number.
         var meter = (start: 0.0, bar: 1)
+        var clefs: [ScoreClef] = [], signs: [ScoreMark] = []
+        // The groups like triplets seen so far. Many scores print their number only at the start.
+        var knowsTriplets = false
         // Where the next bar as printed starts. A bar can be printed in two parts, before and after a line break.
         var position = 0.0
         var shortBar: (number: Int, length: Double, endsLine: Bool)?
         for (system, songSystem) in zip(systems, songSystems) {
-            var columns: [(x: CGFloat, time: Double)] = []
+            var columns: [(x: CGFloat, time: Double, end: Double, staff: Int)] = []
+            let systemStart = position
             // A tempo mark stands above the first note of its bar.
             var barTempos: [Int: Int] = [:]
             for mark in songSystem.tempos {
@@ -149,10 +153,35 @@ nonisolated enum SheetMusicPDF {
                     }
                 }
                 let isFull = { (reading: ([Double], Double)) in abs(reading.1 - barLength) < 0.001 }
+                // The numbers of triplets are in italics, or in the music font. Other numbers can be fingering, and a number
+                // can be left out where the triplets go on. They count only where the bar does not come out full without them.
+                let printedBar = bar
+                var bar = printedBar.map { $0.inGroup($0.printed()) }
                 let strict = onsets(of: bar, barLength: barLength, gap: system.gap)
-                var bar = bar, full = readings(bar, false).first(where: isFull)
+                var full: ([Double], Double)?
+                if printedBar.contains(where: { $0.printedGroup != nil || $0.possibleGroup != nil || $0.unmarkedGroup != nil }) {
+                    let shared = Array(Set(printedBar.compactMap(\.sharedNumber?.place)).sorted { $0.x < $1.x }.prefix(4))
+                    var others = (0..<1 << shared.count).map { choice in
+                        let flipped = Set(shared.indices.filter { choice & 1 << $0 != 0 }.map { shared[$0] })
+                        return printedBar.map { $0.inGroup($0.printed(flipped: flipped)) }
+                    }
+                    others += [printedBar.map { $0.inGroup($0.printed() ?? $0.possibleGroup) }]
+                    if knowsTriplets || printedBar.contains(where: { $0.printed()?.first == 3 }) { others.append(printedBar.map { $0.inGroup($0.printed() ?? $0.unmarkedGroup) }) }
+                    others.append(printedBar)
+                    // The best reading makes the bar full on each staff.
+                    let isFullOnEachStaff = { (bar: [Item], reading: ([Double], Double)) in
+                        isFull(reading) && Set(bar.map(\.staff)).allSatisfy { staff in
+                            zip(bar, reading.0).contains { $0.staff == staff && abs($1 + ($0.beats ?? barLength) - barLength) < 0.001 }
+                        }
+                    }
+                    let best = others.lazy.compactMap { other in readings(other, false).first { isFullOnEachStaff(other, $0) }.map { (other, $0) } }.first
+                        ?? others.lazy.compactMap { other in readings(other, false).first(where: isFull).map { (other, $0) } }.first
+                    if let best { (bar, full) = best }
+                } else {
+                    full = readings(bar, false).first(where: isFull)
+                }
                 // A note can have its dot past the head of another voice drawn beside it.
-                let dottedBeside = bar.map { Item(staff: $0.staff, x: $0.x, beats: $0.besideBeats ?? $0.beats, notes: $0.notes, isStemUp: $0.isStemUp) }
+                let dottedBeside = bar.map { Item(staff: $0.staff, x: $0.x, beats: $0.besideBeats ?? $0.beats, notes: $0.notes, isStemUp: $0.isStemUp, tuplet: $0.tuplet) }
                 if full == nil, let reading = readings(dottedBeside, false).first(where: isFull) { (bar, full) = (dottedBeside, reading) }
                 // Where a voice hides its rests, no note ends where the next one starts. Then the spacing tells.
                 if full == nil, let reading = readings(bar, true).first(where: isFull) { full = reading }
@@ -164,15 +193,17 @@ nonisolated enum SheetMusicPDF {
                 let filled = position - meter.start - Double(number - meter.bar) * barLength
                 // A bar before a repeat sign leaves room for the pickup it repeats to. Played through once, that is a rest.
                 let length = system.repeatEnds.contains(index) ? max(readLength, barLength - filled) : readLength
-                if filled > 0.001, let shortBar, !shortBar.endsLine {
+                // Two parts of one bar, like before and after a repeat sign, make it full.
+                if filled > 0.001, abs(filled + length - barLength) > 0.001, let shortBar, !shortBar.endsLine {
                     throw barError(shortBar.number, length: shortBar.length, timeSignature: time)
                 }
                 if filled + length > barLength + 0.001 { throw barError(number, length: filled + length, timeSignature: time) }
                 shortBar = filled + length < barLength - 0.001 ? (number, filled + length, index == system.bars.count - 1) : nil
+                if bar.contains(where: { $0.tuplet?.first == 3 }) { knowsTriplets = true }
                 for (item, time) in zip(bar, times) {
-                    let start = position + time
-                    if item.beats != nil { columns.append((item.x, start)) }
-                    notes += item.notes.map { TimedNote(start: start, end: start + (item.beats ?? barLength), note: $0, staff: item.staff) }
+                    let start = BeatGrid.snap(position + time), end = BeatGrid.snap(start + (item.beats ?? barLength))
+                    if item.beats != nil { columns.append((item.x, start, end, item.staff)) }
+                    notes += item.notes.map { TimedNote(start: start, end: end, note: $0, staff: item.staff, isStemUp: item.isStemUp, tuplet: item.tuplet) }
                 }
                 position += length
             }
@@ -181,11 +212,24 @@ nonisolated enum SheetMusicPDF {
                     chords.append(ScoreChord(start: column.time, name: chord.name))
                 }
             }
+            for (staff, hand) in [ScoreEvent.Hand.right, .left].prefix(staffCount).enumerated() {
+                for change in system.clefs[staff] {
+                    // A clef at the end of a line only shows what the next line starts with.
+                    guard let start = change.x.map({ x in columns.filter { $0.x > x }.map(\.time).min() }) ?? systemStart else { continue }
+                    let clef: Clef = (change.bottom - 30) % 7 == 0 ? .treble : .bass
+                    if (clefs.last { $0.hand == hand }?.clef ?? Clef(hand)) != clef { clefs.append(ScoreClef(start: start, hand: hand, clef: clef)) }
+                }
+            }
+            for sign in system.signs {
+                let own = columns.filter { $0.staff == sign.staff }
+                guard let first = (own.isEmpty ? columns : own).min(by: { abs($0.x - sign.x) < abs($1.x - sign.x) }) else { continue }
+                let last = sign.endX.flatMap { endX in own.min { abs($0.x - endX) < abs($1.x - endX) } }
+                if sign.endX != nil, last.map({ $0.time <= first.time }) ?? true { continue }
+                let end = last.map { sign.kind == .slur ? $0.end : $0.time }
+                signs.append(ScoreMark(kind: sign.kind, start: first.time, end: end, hand: sign.kind.isDynamic || sign.endX != nil && sign.kind != .slur ? nil : sign.staff == 0 ? .right : .left))
+            }
         }
         guard !notes.isEmpty else { throw noMusic }
-        guard notes.allSatisfy({ isQuarterMultiple($0.start) && isQuarterMultiple($0.end) }) else {
-            throw ReadError("This song has notes shorter than a sixteenth, which MeasureUp cannot play yet.")
-        }
         tie(&notes)
 
         let bars = Score(id: id, title: title, composer: "", arranger: nil, source: source, key: majorKeys[first.fifths + 7], timeSignature: timeSignature,
@@ -193,9 +237,13 @@ nonisolated enum SheetMusicPDF {
                          changes: changes.isEmpty ? nil : changes, events: [])
         var events: [ScoreEvent] = []
         for (hand, staff) in [(ScoreEvent.Hand.right, 0), (.left, 1)] {
-            for event in oneVoice(notes.filter { $0.staff == staff }) {
-                events += split(event, hand: hand, barEnd: { bars.startBeat(ofBar: bars.bar(atBeat: $0) + 1) })
+            var read: [ScoreEvent] = []
+            let byBar = Dictionary(grouping: notes.filter { $0.staff == staff }) { bars.bar(atBeat: $0.start) }
+            for bar in byBar.keys.sorted() {
+                let key = bars.keySignature(ofBar: bar)
+                for (voice, notes) in voices(byBar[bar]!) { read += oneVoice(notes, voice: voice, after: read, key: key) }
             }
+            for event in read { events += split(event, hand: hand, barEnd: { bars.startBeat(ofBar: bars.bar(atBeat: $0) + 1) }) }
         }
         let writesLeftHand = staffCount == 1 && bars.chords != nil
         if writesLeftHand, let chords = bars.chords {
@@ -203,10 +251,12 @@ nonisolated enum SheetMusicPDF {
                 events += split(event, hand: .left, barEnd: { bars.startBeat(ofBar: bars.bar(atBeat: $0) + 1) })
             }
         }
-        events.sort { ($0.start, $0.hand.rawValue) < ($1.start, $1.hand.rawValue) }
+        events.sort { ($0.start, $0.hand.rawValue, $0.voiceNumber) < ($1.start, $1.hand.rawValue, $1.voiceNumber) }
+        signs = Set(signs).sorted { ($0.start, $0.kind.rawValue, $0.hand?.rawValue ?? "") < ($1.start, $1.kind.rawValue, $1.hand?.rawValue ?? "") }
         return Score(id: bars.id, title: bars.title, composer: bars.composer, arranger: nil, source: bars.source, key: bars.key, timeSignature: bars.timeSignature,
                      tempo: bars.tempo, chords: bars.chords, changes: bars.changes, events: events,
-                     guessedTempo: printedTempo == nil ? true : nil, generatedLeftHand: writesLeftHand ? true : nil)
+                     guessedTempo: printedTempo == nil ? true : nil, generatedLeftHand: writesLeftHand ? true : nil,
+                     clefs: clefs.isEmpty ? nil : clefs.sorted { $0.start < $1.start }, marks: signs.isEmpty ? nil : signs)
     }
 
     /// A left hand for a melody with chord names: bass, fifth, octave and fifth in eighths, and the last chord held
@@ -232,10 +282,8 @@ nonisolated enum SheetMusicPDF {
 
     static func barError(_ bar: Int, length: Double, timeSignature: [Int]) -> ReadError {
         let beats = length.formatted(.number.precision(.fractionLength(0...2)))
-        return ReadError("The notes of bar \(bar) add up to \(beats) beats, which does not fit \(timeSignature[0])/\(timeSignature[1]). The bar may have triplets or symbols MeasureUp does not read yet.")
+        return ReadError("The notes of bar \(bar) add up to \(beats) beats, which does not fit \(timeSignature[0])/\(timeSignature[1]). The bar may have symbols MeasureUp does not read yet.")
     }
-
-    static func isQuarterMultiple(_ beat: Double) -> Bool { abs(beat * 4 - (beat * 4).rounded()) < 0.001 }
 
     /// The start of each item in its bar, and the length of the bar. Items that line up across the staves start
     /// together, and each new column starts when the first note or rest that sounds before it ends.
@@ -302,19 +350,40 @@ nonisolated enum SheetMusicPDF {
         }
     }
 
-    /// The notes of one hand as one voice: notes that start together are one chord, lasting until the next chord.
-    static func oneVoice(_ notes: [TimedNote]) -> [ScoreEvent] {
+    /// The notes of one staff in one bar by voice: one voice where each chord ends before the next one starts, else the notes
+    /// with stems up as the upper voice and the others as the lower one.
+    static func voices(_ notes: [TimedNote]) -> [(voice: Int?, notes: [TimedNote])] {
+        let overlap = { (a: TimedNote, b: TimedNote) in a.start < b.end - BeatGrid.tolerance && b.start < a.end - BeatGrid.tolerance }
+        guard notes.contains(where: { note in notes.contains { $0.start > note.start && overlap($0, note) } }) else { return [(nil, notes)] }
+        // A whole note has no stem. It goes to the voice it does not overlap, the lower one when both are taken.
+        var upper = notes.filter { $0.isStemUp == true }, lower = notes.filter { $0.isStemUp == false }
+        for note in notes where note.isStemUp == nil {
+            if upper.contains(where: { overlap($0, note) }) { lower.append(note) } else { upper.append(note) }
+        }
+        return upper.isEmpty || lower.isEmpty ? [(nil, notes)] : [(nil, upper), (2, lower)]
+    }
+
+    /// Notes of one voice in one bar: notes that start together are one chord, lasting until the next chord.
+    /// `earlier` are the events of the same staff read before, which a tie can continue.
+    static func oneVoice(_ notes: [TimedNote], voice: Int? = nil, after earlier: [ScoreEvent] = [], key: Key = Key(tonic: 0, mode: .major)) -> [ScoreEvent] {
         let onsets = Set(notes.map(\.start)).sorted()
         var events: [ScoreEvent] = []
         for (start, following) in zip(onsets, onsets.dropFirst().map(Optional.some) + [nil]) {
             let here = notes.filter { $0.start == start }
-            let end = min(here.map(\.end).max()!, following ?? .infinity)
+            let longest = here.max { $0.end < $1.end }!, end = min(longest.end, following ?? .infinity)
             let allTied = here.allSatisfy(\.tied)
-            let midi = Set(here.filter { allTied || !$0.tied }.map(\.note.midi)).sorted()
-            // A tie only holds when it continues the event right before it, else the note is played again.
-            let before = events.last
-            let tied = allTied && before?.midi == midi && before.map { $0.start + $0.beats } == start
-            events.append(ScoreEvent(start: start, beats: end - start, midi: midi, hand: .right, finger: nil, tie: tied ? true : nil))
+            let sounding = Dictionary(here.filter { allTied || !$0.tied }.map { ($0.note.midi, $0.note) }) { first, _ in first }
+            let midi = sounding.keys.sorted()
+            // A tie only holds when it continues notes that end right here, else the notes are played again.
+            let tied = allTied && (events + earlier.suffix(200)).contains { abs($0.end - start) < BeatGrid.tolerance && Set($0.midi).isSuperset(of: midi) }
+            let names = midi.map { sounding[$0]!.name }
+            // The app spells the notes of the key by itself.
+            let needsNames = zip(midi, names).contains { midi, name in
+                let own = ScoreNotation.spelling(of: midi, in: key), read = ScoreNotation.spelling(of: midi, named: name)
+                return read.map { $0 != own || $0.alteration != ScoreNotation.signature(of: key)[$0.diatonic % 7] } ?? false
+            }
+            events.append(ScoreEvent(start: start, beats: end - start, midi: midi, hand: .right, finger: nil, tie: tied ? true : nil, voice: voice,
+                                     tuplet: end == longest.end ? longest.tuplet : nil, names: needsNames ? names : nil))
         }
         return events
     }
@@ -323,15 +392,26 @@ nonisolated enum SheetMusicPDF {
     /// `barEnd` gives the end of the bar a beat is in.
     static func split(_ event: ScoreEvent, hand: ScoreEvent.Hand, barEnd: (Double) -> Double) -> [ScoreEvent] {
         var pieces: [ScoreEvent] = [], start = event.start
-        let end = event.start + event.beats
-        while start < end - 0.001 {
-            let barEnd = barEnd(start)
-            let length = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25].first { $0 <= min(end, barEnd) - start + 0.001 } ?? 0.25
-            let tied = event.tie == true || !pieces.isEmpty
-            pieces.append(ScoreEvent(start: start, beats: length, midi: event.midi, hand: hand, finger: nil, tie: tied ? true : nil))
-            start += length
+        while start < event.end - BeatGrid.tolerance {
+            let end = min(event.end, barEnd(start))
+            let isWhole = pieces.isEmpty && end == event.end
+            let length = pieceLength(from: start, to: end, tuplet: isWhole ? event.tuplet : nil)
+            pieces.append(ScoreEvent(start: start, beats: length, midi: event.midi, hand: hand, finger: nil, tie: event.isTied || !pieces.isEmpty ? true : nil,
+                                     voice: event.voice, tuplet: isWhole && length == event.beats ? event.tuplet : nil, names: event.names))
+            start = BeatGrid.snap(start + length)
         }
         return pieces
+    }
+
+    /// The longest note from `start` that ends by `end`: all of it when one note can show it.
+    private static func pieceLength(from start: Double, to end: Double, tuplet: [Int]?) -> Double {
+        let length = BeatGrid.snap(end - start), written = WrittenLength(beats: length, tuplet: tuplet)
+        let ratio = written.tuplet.map { Double($0[0]) / Double($0[1]) } ?? 1
+        if abs(written.beats / ratio - length) < BeatGrid.tolerance { return length }
+        // Part of a triplet: first up to the next beat.
+        let nextBeat = (start + BeatGrid.tolerance).rounded(.down) + 1
+        if abs(length * 16 - (length * 16).rounded()) > 0.01, nextBeat < end - BeatGrid.tolerance { return BeatGrid.snap(nextBeat - start) }
+        return written.beats <= length ? written.beats : length
     }
 
     /// The biggest lines among the big lines above a system: a title over its subtitle, but no banner far above.
@@ -399,7 +479,7 @@ nonisolated enum Symbol: Equatable {
     case head(Double)
     /// nil for a whole-bar rest.
     case rest(Double?)
-    /// The diatonic number of the bottom staff line: 30 (E4) for treble, 18 (G2) for bass.
+    /// The diatonic number of the bottom staff line: 30 (E4) for treble, 18 (G2) for bass, 7 more or less for a clef with an 8.
     case clef(Int)
     /// +1 sharp, -1 flat, 0 natural.
     case accidental(Int)
@@ -408,6 +488,9 @@ nonisolated enum Symbol: Equatable {
     case digit(Int)
     case commonTime
     case cutTime
+    /// A sign on a note, or a loudness.
+    case sign(ScoreMark.Kind)
+    case pedalUp
 
     init?(_ glyph: PDFPageContent.Glyph) {
         guard !glyph.font.contains("Text"), !glyph.font.contains("Chord") else { return nil }
@@ -423,17 +506,26 @@ nonisolated enum Symbol: Equatable {
         // Diamond heads, for the notes of the instruments. "~" is the whole note of OpusSpecialStd.
         "‚": .head(1), "O": .head(2), "~": .head(4),
         "∑": .rest(nil), "Ó": .rest(2), "Œ": .rest(1), "‰": .rest(0.5), "≈": .rest(0.25),
-        "&": .clef(30), "?": .clef(18), "#": .accidental(1), "b": .accidental(-1), "n": .accidental(0),
+        "&": .clef(30), "?": .clef(18), "#": .accidental(1), "b": .accidental(-1), "n": .accidental(0), "‹": .accidental(2), "∫": .accidental(-2),
         "™": .dot, "j": .flag(1), "J": .flag(1), "r": .flag(2), "R": .flag(2), "c": .commonTime, "C": .cutTime,
+        "p": .sign(.p), "P": .sign(.mp), "π": .sign(.pp), "f": .sign(.f), "F": .sign(.mf), "ƒ": .sign(.ff),
+        ">": .sign(.accent), ".": .sign(.staccato), "-": .sign(.tenuto), "U": .sign(.fermata), "u": .sign(.fermata),
+        "Ÿ": .sign(.trill), "T": .sign(.turn), "m": .sign(.mordent), "M": .sign(.mordent), "°": .sign(.pedal), "*": .pedalUp,
     ].merging((0...9).map { (String($0), .digit($0)) }) { first, _ in first }
 
     /// Code points from the SMuFL specification, https://w3c.github.io/smufl/latest/
     static let smufl: [String: Symbol] = [
         "\u{E0A4}": .head(1), "\u{E0A3}": .head(2), "\u{E0A2}": .head(4),
-        "\u{E4E3}": .rest(nil), "\u{E4E4}": .rest(2), "\u{E4E5}": .rest(1), "\u{E4E6}": .rest(0.5), "\u{E4E7}": .rest(0.25), "\u{E4E8}": .rest(0.125),
-        "\u{E050}": .clef(30), "\u{E062}": .clef(18), "\u{E262}": .accidental(1), "\u{E260}": .accidental(-1), "\u{E261}": .accidental(0),
-        "\u{E1E7}": .dot, "\u{E240}": .flag(1), "\u{E241}": .flag(1), "\u{E242}": .flag(2), "\u{E243}": .flag(2), "\u{E244}": .flag(3), "\u{E245}": .flag(3),
+        "\u{E4E3}": .rest(nil), "\u{E4E4}": .rest(2), "\u{E4E5}": .rest(1), "\u{E4E6}": .rest(0.5), "\u{E4E7}": .rest(0.25), "\u{E4E8}": .rest(0.125), "\u{E4E9}": .rest(0.0625),
+        "\u{E050}": .clef(30), "\u{E052}": .clef(23), "\u{E053}": .clef(37), "\u{E064}": .clef(11), "\u{E065}": .clef(25), "\u{E062}": .clef(18), "\u{E262}": .accidental(1), "\u{E260}": .accidental(-1), "\u{E261}": .accidental(0),
+        "\u{E263}": .accidental(2), "\u{E264}": .accidental(-2),
+        "\u{E1E7}": .dot, "\u{E240}": .flag(1), "\u{E241}": .flag(1), "\u{E242}": .flag(2), "\u{E243}": .flag(2), "\u{E244}": .flag(3), "\u{E245}": .flag(3), "\u{E246}": .flag(4), "\u{E247}": .flag(4),
         "\u{E08A}": .commonTime, "\u{E08B}": .cutTime,
+        "\u{E4A0}": .sign(.accent), "\u{E4A1}": .sign(.accent), "\u{E4AC}": .sign(.accent), "\u{E4AD}": .sign(.accent),
+        "\u{E4A2}": .sign(.staccato), "\u{E4A3}": .sign(.staccato), "\u{E4A6}": .sign(.staccato), "\u{E4A7}": .sign(.staccato),
+        "\u{E4A4}": .sign(.tenuto), "\u{E4A5}": .sign(.tenuto), "\u{E4C0}": .sign(.fermata), "\u{E4C1}": .sign(.fermata),
+        "\u{E566}": .sign(.trill), "\u{E567}": .sign(.turn), "\u{E568}": .sign(.turn), "\u{E56C}": .sign(.mordent), "\u{E56D}": .sign(.mordent),
+        "\u{E650}": .sign(.pedal), "\u{E655}": .pedalUp,
     ].merging((0...9).map { (String(UnicodeScalar(0xE080 + $0)!), .digit($0)) }) { first, _ in first }
 }
 
@@ -470,6 +562,8 @@ nonisolated struct Word {
     let endX: CGFloat
     let y: CGFloat
     let size: CGFloat
+    /// Of the first letter.
+    var isItalic = false
 }
 
 /// A note as read, before the bars are put in a row.
@@ -477,6 +571,12 @@ nonisolated struct ReadNote {
     var midi: Int
     let diatonic: Int
     var tieStart = false
+
+    /// Like "Eb" or "F##".
+    var name: String {
+        let letter = diatonic % 7, alteration = Note.pitchClass(midi - [0, 2, 4, 5, 7, 9, 11][letter] + 6) - 6
+        return String(Array("CDEFGAB")[letter]) + String(repeating: alteration > 0 ? "#" : "b", count: abs(alteration))
+    }
 }
 
 /// Notes or a rest that start together on one staff: a chord on one stem, a whole note or a rest.
@@ -484,12 +584,35 @@ nonisolated struct Item {
     let staff: Int
     let x: CGFloat
     /// nil for a whole-bar rest.
-    let beats: Double?
+    var beats: Double?
     var notes: [ReadNote] = []
     /// nil for a whole note or a rest.
     var isStemUp: Bool? = nil
     /// The beats with a dot that stands past the head of another voice drawn beside it, when that adds one.
     var besideBeats: Double? = nil
+    /// The group the item is read in, like [3, 2] for a triplet. `beats` is the time it takes in the group.
+    var tuplet: [Int]? = nil
+    /// The group of a number that is surely one, of any number that fits, and of three notes under one beam without a number.
+    var printedGroup: [Int]? = nil
+    var possibleGroup: [Int]? = nil
+    var unmarkedGroup: [Int]? = nil
+    /// The number of its group when notes on both staves fit it, and whether these are the nearer ones.
+    var sharedNumber: (place: CGPoint, isNearer: Bool)? = nil
+
+    /// The printed group. A number that fits both staves counts for the nearer notes, but for the others when it is in `flipped`.
+    func printed(flipped: Set<CGPoint> = []) -> [Int]? {
+        sharedNumber.map { $0.isNearer != flipped.contains($0.place) } ?? true ? printedGroup : nil
+    }
+
+    func inGroup(_ tuplet: [Int]?) -> Item {
+        guard let tuplet else { return self }
+        var item = self
+        let ratio = Double(tuplet[1]) / Double(tuplet[0])
+        item.tuplet = tuplet
+        item.beats = beats.map { $0 * ratio }
+        item.besideBeats = besideBeats.map { $0 * ratio }
+        return item
+    }
 }
 
 nonisolated struct TimedNote {
@@ -497,6 +620,8 @@ nonisolated struct TimedNote {
     let end: Double
     var note: ReadNote
     let staff: Int
+    var isStemUp: Bool? = nil
+    var tuplet: [Int]? = nil
     var tied = false
 }
 
@@ -540,20 +665,24 @@ nonisolated struct PageMusic {
         // A note far below one staff can be nearer to the staff under it. The ledger lines between the note and
         // its own staff show where it belongs.
         let ledgers = content.paths.map(\.bounds).filter { $0.height < 1 && $0.width < 30 }
-        func hasLedgers(_ head: Mark, toward staff: Staff) -> Bool {
+        func hasLedgers(_ head: Mark, toward staff: Staff, all: Bool) -> Bool {
             let distance = staff.distance(toY: head.y)
-            guard distance > staff.gap, distance < staff.gap * 6 else { return false }
+            guard distance > staff.gap, distance < staff.gap * 10 else { return false }
             let towardStaff: CGFloat = head.y < staff.bottom ? 1 : -1
-            return ledgers.contains { ledger in
-                let offset = (ledger.midY - head.y) * towardStaff
-                return ledger.minX < head.x + head.width / 2 && ledger.maxX > head.x + head.width / 2 && offset > staff.gap * 0.3 && offset < staff.gap * 1.2
-            }
+            let offsets = ledgers.filter { $0.minX < head.x + head.width / 2 && $0.maxX > head.x + head.width / 2 }.map { ($0.midY - head.y) * towardStaff }
+            guard offsets.contains(where: { $0 > staff.gap * 0.3 && $0 < staff.gap * 1.2 }) else { return false }
+            let between = Set(offsets.filter { $0 > staff.gap * 0.3 && $0 < distance - staff.gap * 0.5 }.map { Int(($0 / staff.gap * 2).rounded()) })
+            return !all && distance < staff.gap * 6 || between.count >= Int(distance / staff.gap - 0.3)
         }
         var heads: [(mark: Mark, staff: Int)] = []
         for mark in marks {
             guard case .head = mark.symbol else { continue }
             let candidates = byDistance(mark.y)
-            let index = candidates.first { hasLedgers(mark, toward: staves[$0]) } ?? candidates[0]
+            // The first ledger line of a staff goes through the note itself.
+            let isNear = staves[candidates[0]].distance(toY: mark.y) < staves[candidates[0]].gap * 1.2
+            // Between two staves, a note can have a ledger line of a chord on either side. All the lines up to its own staff are there.
+            let index = isNear ? candidates[0] : candidates.first { hasLedgers(mark, toward: staves[$0], all: true) }
+                ?? candidates.first { hasLedgers(mark, toward: staves[$0], all: false) } ?? candidates[0]
             staves[index].marks.append(mark)
             heads.append((mark, index))
         }
@@ -634,10 +763,11 @@ nonisolated struct PageMusic {
                 if text.allSatisfy(\.isWhitespace) {
                     last = nil
                 } else if let word = last, glyph.origin.x - word.endX < word.size * 0.1 {
-                    last = Word(text: word.text + text, x: word.x, endX: glyph.origin.x + glyph.width, y: word.y, size: word.size)
+                    last = Word(text: word.text + text, x: word.x, endX: glyph.origin.x + glyph.width, y: word.y, size: word.size, isItalic: word.isItalic)
                     words[words.count - 1] = last!
                 } else {
-                    last = Word(text: text, x: glyph.origin.x, endX: glyph.origin.x + glyph.width, y: glyph.origin.y, size: glyph.size)
+                    last = Word(text: text, x: glyph.origin.x, endX: glyph.origin.x + glyph.width, y: glyph.origin.y, size: glyph.size,
+                                isItalic: glyph.font.contains("Ital") || glyph.font.contains("Oblique"))
                     words.append(last!)
                 }
             }
@@ -659,6 +789,10 @@ nonisolated struct SystemMusic {
     var changes: [Int: (fifths: Int?, timeSignature: [Int]?)] = [:]
     /// The indexes of the bars that end with a repeat sign.
     var repeatEnds: Set<Int> = []
+    /// For each staff its clef at the start of the line, with no x, and the clefs inside the line.
+    var clefs: [[(x: CGFloat?, bottom: Int)]] = []
+    /// Signs like loudness, dots and slurs. Slurs, pedal and hairpins have an end.
+    var signs: [(kind: ScoreMark.Kind, x: CGFloat, endX: CGFloat?, staff: Int)] = []
     var chords: [(x: CGFloat, name: String)]? = []
 
     /// `words` are the words of the whole page, see `PageMusic.words(in:)`.
@@ -677,7 +811,11 @@ nonisolated struct SystemMusic {
         let beams = page.paths.filter { Self.beamThickness($0).map { (gap * 0.3...gap * 0.9).contains($0) } ?? false }
         let curves = page.paths.filter { $0.hasCurves && $0.bounds.width > gap && $0.bounds.height < gap * 3 }
 
+        let octaveLines = Self.octaveLines(in: words, paths: page.paths, staves: staves)
+
         clefs += Array(repeating: 0, count: max(0, staves.count - clefs.count))
+        // The numbers of groups like triplets that found their notes: how far away these are, and where they are in `bars`.
+        var numbersRead: [CGPoint: (distance: CGFloat, items: [(bar: Int, index: Int)])] = [:]
         var rawChanges: [(x: CGFloat, fifths: Int?, timeSignature: [Int]?)] = []
         for (staffIndex, staff) in staves.enumerated() {
             let heads = staff.marks.filter { if case .head = $0.symbol { true } else { false } }
@@ -689,6 +827,7 @@ nonisolated struct SystemMusic {
                 throw SheetMusicPDF.ReadError("MeasureUp found no clef at the start of the music.")
             }
             clefs[staffIndex] = clefMarks.last?.bottom ?? startClef
+            self.clefs.append([(nil, startClef)] + clefMarks.filter { $0.x > firstTimedX }.map { ($0.x, $0.bottom) })
 
             // The key signature: accidentals between the clef and the first note, in the order of sharps or flats.
             let startAccidentals = staff.marks.filter { mark in
@@ -714,6 +853,11 @@ nonisolated struct SystemMusic {
             for line in barLines {
                 var run: [Mark] = []
                 for mark in allAccidentals where mark.x > line && mark.x - (run.last?.x ?? line) < gap * (run.isEmpty ? 3 : 1.5) { run.append(mark) }
+                // At a repeat sign the new key can stand before the line, after the last note of the old key.
+                if run.isEmpty {
+                    let lastTimedX = (heads + rests).map(\.x).filter { $0 < line }.max() ?? staff.minX
+                    run = allAccidentals.filter { $0.x > max(lastTimedX, firstTimedX) && $0.x < line }
+                }
                 // Naturals cancel the signs of the old key, then the new sharps or flats follow. Signs after them belong to the notes.
                 let old = Self.signature(fifths: keyChanges.last?.fifths ?? keyFifths), oldLetters = Set(old.indices.filter { old[$0] != 0 })
                 let naturals = Array(run.prefix { $0.symbol == .accidental(0) }.prefix(oldLetters.count))
@@ -742,7 +886,8 @@ nonisolated struct SystemMusic {
                 if case .accidental = mark.symbol { !changeMarks.contains { $0.x == mark.x && $0.y == mark.y } } else { false }
             }
             let dots = staff.marks.filter { $0.symbol == .dot }
-            let flags = staff.marks.compactMap { mark in if case .flag(let count) = mark.symbol { (mark, count) } else { nil } }
+            // The flag of a long stem can come nearer to the other staff.
+            let flags = staves.flatMap(\.marks).compactMap { mark in if case .flag(let count) = mark.symbol { (mark, count) } else { nil } }
 
             // Heads on one stem are one chord. Whole notes have no stem: they group when they stand above each other.
             // Two voices on one note draw its head twice, each on the stem of its voice.
@@ -757,8 +902,9 @@ nonisolated struct SystemMusic {
                     throw SheetMusicPDF.ReadError("MeasureUp found a note without a stem and cannot tell how long it is.")
                 }
             }
-            var items: [(x: CGFloat, beats: Double?, heads: [Mark], isStemUp: Bool?, besideBeats: Double?)] = stemless.map { group in
-                (group.map(\.x).min()!, 4 * Self.dotFactor(group, dots: dots, gap: gap), group, nil, 4 * Self.dotFactor(group, dots: dots, gap: gap, others: heads))
+            var items: [(x: CGFloat, beats: Double?, heads: [Mark], isStemUp: Bool?, besideBeats: Double?, beam: Int?, ys: ClosedRange<CGFloat>)] = stemless.map { group in
+                (group.map(\.x).min()!, 4 * Self.dotFactor(group, dots: dots, gap: gap), group, nil, 4 * Self.dotFactor(group, dots: dots, gap: gap, others: heads),
+                 nil, Self.ys(of: group))
             }
             for (stemIndex, group) in groups {
                 guard case .head(let base) = group[0].symbol else { continue }
@@ -766,40 +912,67 @@ nonisolated struct SystemMusic {
                 let stem = stems[stemIndex].bounds
                 let headY = group.map(\.y).reduce(0, +) / CGFloat(group.count)
                 let isStemUp = headY - stem.minY < stem.maxY - headY
+                var mainBeam: Int?
                 if base == 1 {
                     let farY = isStemUp ? stem.maxY : stem.minY
-                    let beamCount = beams.filter { beam in
-                        let bounds = beam.bounds
+                    let ownBeams = beams.indices.filter { index in
+                        let beam = beams[index], bounds = beam.bounds
                         guard stem.midX > bounds.minX - gap * 0.3, stem.midX < bounds.maxX + gap * 0.3 else { return false }
                         let y = Self.beamCenter(beam, atX: stem.midX)
                         return y > stem.minY - gap * 0.6 && y < stem.maxY + gap * 0.6
-                    }.count
+                    }
+                    mainBeam = ownBeams.max { beams[$0].bounds.width < beams[$1].bounds.width }
                     let flagCount = flags.filter { abs($0.0.x - stem.midX) < gap * 0.8 && abs($0.0.y - farY) < gap * 2 }.map(\.1).reduce(0, +)
-                    beats = 1 / pow(2, Double(beamCount + flagCount))
+                    beats = 1 / pow(2, Double(ownBeams.count + flagCount))
                 }
                 // A head a second from another is drawn on the other side of the stem. The heads on the usual side,
                 // left of a stem that goes up and right of one that goes down, line up with the other notes of the beat.
                 let usual = group.filter { isStemUp == ($0.x + $0.width / 2 < stem.midX) }
                 items.append(((usual.isEmpty ? group : usual).map(\.x).min()!, beats * Self.dotFactor(group, dots: dots, gap: gap), group, isStemUp,
-                              beats * Self.dotFactor(group, dots: dots, gap: gap, others: heads)))
+                              beats * Self.dotFactor(group, dots: dots, gap: gap, others: heads), mainBeam, stem.minY...stem.maxY))
             }
             // A rest under a notehead is left over from a voice the engraver hid.
             for rest in rests where !heads.contains(where: { abs($0.x - rest.x) < gap * 0.5 && abs($0.y - rest.y) < gap * 0.75 }) {
                 guard case .rest(let beats) = rest.symbol else { continue }
-                items.append((rest.x, beats.map { $0 * Self.dotFactor([rest], dots: dots, gap: gap, height: 1) }, [], nil, nil))
+                items.append((rest.x, beats.map { $0 * Self.dotFactor([rest], dots: dots, gap: gap, height: 1) }, [], nil, nil, nil, Self.ys(of: [rest])))
+            }
+            items.sort { ($0.x, $0.ys.lowerBound) < ($1.x, $1.ys.lowerBound) }
+            let barOf = { (x: CGFloat) in boundaries.lastIndex { $0 < x } ?? 0 }
+            let members = items.map { GroupMember(x: $0.x, beats: $0.beats, isStemUp: $0.isStemUp, ys: $0.ys, bar: barOf($0.x), isRest: $0.heads.isEmpty) }
+            var numberOf: [Int: (place: CGPoint, isNearer: Bool?)] = [:]
+            var printedGroups: [Int: [Int]] = [:], possibleGroups: [Int: [Int]] = [:], unmarkedGroups: [Int: [Int]] = [:]
+            for number in Self.groupNumbers(in: words, near: staff) {
+                guard let group = Self.members(of: number, in: members, gap: gap) else { continue }
+                // Between two staves, the number can belong to either of them. The nearer notes go first, the bar decides.
+                let place = CGPoint(x: number.x, y: number.y), other = numbersRead[place]
+                let isNearer = other.map { group.distance < $0.distance } ?? true
+                for (bar, index) in other?.items ?? [] { bars[bar][index].sharedNumber = (place, !isNearer) }
+                numbersRead[place] = (group.distance, [])
+                for index in group.indices { numberOf[index] = (place, other == nil ? nil : isNearer) }
+                for index in group.indices { if number.isSure { printedGroups[index] = group.tuplet } else { possibleGroups[index] = group.tuplet } }
+            }
+            for (beam, group) in Dictionary(grouping: items.indices, by: { items[$0].beam }) where beam != nil && (group.count == 3 || group.count == 6) {
+                if Set(group.map { items[$0].beats }).count == 1 { for index in group { unmarkedGroups[index] = [3, 2] } }
             }
 
             // Pitches, bar by bar from left to right: an accidental holds for the rest of the bar on its line or space.
             var barAlterations: [Int: [Int: Int]] = [:], usedAccidentals: [CGPoint] = []
-            for item in items.sorted(by: { $0.x < $1.x }) {
+            for (index, item) in items.enumerated() {
                 let bar = min(boundaries.lastIndex { $0 < item.x } ?? 0, bars.count - 1)
                 var notes: [ReadNote] = []
                 for head in item.heads.sorted(by: { $0.y < $1.y }) {
                     let diatonic = clef(atX: head.x) + staff.step(ofY: head.y)
-                    let accidental = accidentals.filter { $0.x < head.x && $0.x > head.x - gap * 4 && abs($0.y - head.y) < gap * 0.35 }.max { $0.x < $1.x }
+                    // In a full chord the signs stand in several columns, the first far from the notes.
+                    let accidental = accidentals.filter { sign in
+                        sign.x < head.x && abs(sign.y - head.y) < gap * 0.35 && (sign.x > head.x - gap * 4 || sign.x > head.x - gap * 7
+                            && !heads.contains { $0.x > sign.x && $0.x < head.x - gap * 1.5 } && !rests.contains { $0.x > sign.x && $0.x < head.x })
+                    }.max { $0.x < $1.x }
                     if let accidental, case .accidental(let alteration) = accidental.symbol {
                         barAlterations[bar, default: [:]][diatonic] = alteration
                         usedAccidentals.append(CGPoint(x: accidental.x, y: accidental.y))
+                        // Old scores write a natural before the flat that takes one of two flats away.
+                        usedAccidentals += accidentals.filter { $0.x < accidental.x && $0.x > accidental.x - gap * 2 && abs($0.y - accidental.y) < gap * 0.35 }
+                            .map { CGPoint(x: $0.x, y: $0.y) }
                     }
                     let alteration = barAlterations[bar]?[diatonic] ?? Self.signature(fifths: keyChanges.last { $0.x < head.x }?.fifths ?? keyFifths)[diatonic % 7]
                     let midi = 12 * (diatonic / 7 + 1) + [0, 2, 4, 5, 7, 9, 11][diatonic % 7] + alteration
@@ -808,15 +981,23 @@ nonisolated struct SystemMusic {
                         return start.x > head.x + head.width * 0.3 && start.x < head.x + head.width + gap * 1.2 && abs(start.y - head.y) < gap * 1.2
                             && !item.heads.contains { $0.y != head.y && abs(start.y - $0.y) < abs(start.y - head.y) }
                     }
-                    notes.append(ReadNote(midi: midi, diatonic: diatonic, tieStart: tieStart))
+                    let octaves = octaveLines.first { $0.staff == staffIndex && $0.xs.contains(head.x) }?.octaves ?? 0
+                    notes.append(ReadNote(midi: midi + 12 * octaves, diatonic: diatonic + 7 * octaves, tieStart: tieStart))
                 }
                 bars[bar].append(Item(staff: staffIndex, x: item.x, beats: item.beats, notes: notes, isStemUp: item.isStemUp,
-                                    besideBeats: item.besideBeats == item.beats ? nil : item.besideBeats))
+                                    besideBeats: item.besideBeats == item.beats ? nil : item.besideBeats,
+                                    printedGroup: printedGroups[index], possibleGroup: possibleGroups[index], unmarkedGroup: unmarkedGroups[index]))
+                if let number = numberOf[index] {
+                    numbersRead[number.place]?.items.append((bar, bars[bar].count - 1))
+                    if let isNearer = number.isNearer { bars[bar][bars[bar].count - 1].sharedNumber = (number.place, isNearer) }
+                }
             }
+            readSigns(on: staff, index: staffIndex, words: words, curves: curves, items: items.filter { !$0.heads.isEmpty }.map { ($0.x, $0.heads.map(\.y)) })
             if accidentals.contains(where: { $0.x > firstTimedX && $0.x < (barLines.last ?? staff.maxX) && !usedAccidentals.contains(CGPoint(x: $0.x, y: $0.y)) }) {
                 throw SheetMusicPDF.ReadError("MeasureUp found a sharp or flat next to no note, and cannot tell what it changes.")
             }
         }
+        readHairpins(in: page, staves: staves)
         // Space after the last bar line, like a new key signature at the end of a line, holds no bar.
         bars.removeAll { $0.isEmpty }
         // A change after the last bar line only shows what the next line starts with.
@@ -835,6 +1016,149 @@ nonisolated struct SystemMusic {
         }
     }
 
+    private static func ys(of marks: [Mark]) -> ClosedRange<CGFloat> { marks.map(\.y).min()!...marks.map(\.y).max()! }
+
+    /// A number over or under a group of notes, like the 3 of a triplet.
+    struct GroupNumber {
+        let count: Int
+        /// The middle of the number.
+        let x: CGFloat
+        let y: CGFloat
+        /// In italics or in the music font. Another number can be fingering.
+        let isSure: Bool
+    }
+
+    struct GroupMember {
+        let x: CGFloat
+        let beats: Double?
+        let isStemUp: Bool?
+        let ys: ClosedRange<CGFloat>
+        let bar: Int
+        let isRest: Bool
+    }
+
+    static func groupNumbers(in words: [Word], near staff: Staff) -> [GroupNumber] {
+        words.compactMap { word in
+            // SMuFL has its own digits for groups, from E880 on.
+            let digits = word.text.unicodeScalars.map { (0xE880...0xE889).contains($0.value) ? Int($0.value) - 0xE880 : Int(String($0)) }
+            guard !digits.contains(nil), digits.count <= 2, staff.distance(toY: word.y) < staff.gap * 12 else { return nil }
+            let count = digits.reduce(0) { $0 * 10 + $1! }
+            guard count > 1 else { return nil }
+            return GroupNumber(count: count, x: (word.x + word.endX) / 2, y: word.y + word.size * 0.3, isSure: word.isItalic || word.text.unicodeScalars.first!.value >= 0xE880)
+        }
+    }
+
+    /// The notes and rests a number stands over: they follow each other in one bar, with the number in their middle, and add up
+    /// to as many equal parts as the number says. `members` are sorted by x.
+    /// `distance` tells how far the number is from them: with two staves, it belongs to the nearer notes.
+    static func members(of number: GroupNumber, in members: [GroupMember], gap: CGFloat) -> (indices: [Int], tuplet: [Int], distance: CGFloat)? {
+        let time = [2: 3, 4: 3, 3: 2, 5: 4, 6: 4, 7: 4][number.count] ?? (number.count < 16 ? 8 : 16)
+        let near = members.indices.filter { index in
+            let ys = members[index].ys
+            // A rest stands in the middle of its staff, also in a group of low or high notes.
+            let reach = gap * (members[index].isRest ? 10 : 5)
+            return members[index].beats != nil && number.y > ys.lowerBound - reach && number.y < ys.upperBound + reach
+        }
+        // The notes of one voice first, then those with stems both ways.
+        var best: (distance: CGFloat, indices: [Int])?
+        for voice in [near.filter { members[$0].isStemUp != false }, near.filter { members[$0].isStemUp != true }, near] {
+            if voice.count == near.count, best != nil { break }
+            for first in voice.indices {
+                var beats = 0.0, shortest = Double.infinity
+                for last in voice[first...].indices {
+                    guard members[voice[last]].bar == members[voice[first]].bar else { break }
+                    beats += members[voice[last]].beats!
+                    shortest = min(shortest, members[voice[last]].beats!)
+                    let part = beats / Double(number.count), exponent = log2(part)
+                    guard last > first, abs(exponent - exponent.rounded()) < 0.001, part > shortest - 0.001 else { continue }
+                    // A head is a little wider than a space, so the middle of the group is right of the middle of its x.
+                    let distance = abs((members[voice[first]].x + members[voice[last]].x) / 2 + gap * 0.6 - number.x)
+                    guard distance < gap * 1.5 else { continue }
+                    let group = Array(voice[first...last])
+                    let heights = group.filter { !members[$0].isRest }.map { max(members[$0].ys.lowerBound - number.y, number.y - members[$0].ys.upperBound, 0) }
+                    // Further away it belongs to the notes of another line.
+                    let height = heights.reduce(0, +) / CGFloat(max(heights.count, 1)), total = distance + height
+                    if height < gap * 4.5, total < best?.distance ?? .infinity { best = (total, group) }
+                }
+            }
+        }
+        return best.map { ($0.indices, [number.count, time], $0.distance) }
+    }
+
+    /// The loudness, the signs on notes, the pedal and the slurs of one staff. `items` are its notes, sorted by x.
+    private mutating func readSigns(on staff: Staff, index: Int, words: [Word], curves: [PDFPageContent.Path], items: [(x: CGFloat, ys: [CGFloat])]) {
+        for mark in staff.marks {
+            if case .sign(let kind) = mark.symbol, kind != .pedal { signs.append((kind, mark.x, nil, index)) }
+        }
+        let pedals = staff.marks.filter { $0.symbol == .sign(.pedal) || $0.symbol == .pedalUp }.sorted { $0.x < $1.x }
+        for (index_, pedal) in pedals.enumerated() where pedal.symbol != .pedalUp {
+            signs.append((.pedal, pedal.x, index_ + 1 < pedals.count ? pedals[index_ + 1].x : staff.maxX, index))
+        }
+        // MuseScore writes a loudness with the letters of its text font.
+        let letters: [Unicode.Scalar: String] = ["\u{E520}": "p", "\u{E521}": "m", "\u{E522}": "f", "\u{E524}": "s", "\u{E525}": "z", "\u{E52B}": "pp", "\u{E52C}": "mp",
+                                                 "\u{E52D}": "mf", "\u{E52F}": "ff", "\u{E52A}": "ppp", "\u{E530}": "fff", "\u{E534}": "fp", "\u{E536}": "sf", "\u{E539}": "sf"]
+        for word in words where staff.distance(toY: word.y) < staff.gap * 4.5 {
+            let text = word.text.unicodeScalars.map { letters[$0] ?? "?" }.joined()
+            let kind = ["fz", "sfz"].contains(text) ? .sf : ScoreMark.Kind(rawValue: text)
+            // The loudness between the staves is read once, with the upper one.
+            if let kind, kind.isDynamic, index == 0 || word.y < staff.bottom { signs.append((kind, word.x, nil, index)) }
+        }
+        for curve in curves where curve.bounds.width > gap * 2.5 {
+            let nearest = { (x: CGFloat) in items.indices.min { abs(items[$0].x + staff.gap * 0.6 - x) < abs(items[$1].x + staff.gap * 0.6 - x) } }
+            guard let first = nearest(curve.bounds.minX), let last = nearest(curve.bounds.maxX), last > first, staff.distance(toY: curve.bounds.midY) < gap * 5,
+                  let distance = items[first].ys.map({ abs($0 - curve.bounds.midY) }).min(), distance < gap * 6 else { continue }
+            // A curve between two notes of the same height is a tie.
+            let isTie = last == first + 1 && items[first].ys.contains { y in items[last].ys.contains { abs($0 - y) < gap * 0.2 } }
+            if !isTie { signs.append((.slur, items[first].x, items[last].x, index)) }
+        }
+    }
+
+    /// Two slanted lines that meet at one end: they open while the music grows louder.
+    private mutating func readHairpins(in page: PDFPageContent, staves: [Staff]) {
+        let gap = gap
+        let isSlanted = { (path: PDFPageContent.Path) -> Bool in
+            let size = path.bounds.size
+            return !path.hasCurves && path.points.count <= 3 && size.width > gap * 2 && size.height > gap * 0.25 && size.height < gap * 1.5
+        }
+        let highest = staves[0].top + gap * 5, lowest = staves[staves.count - 1].bottom - gap * 6
+        var lines: [(CGPoint, CGPoint)] = []
+        for path in page.paths where isSlanted(path) && path.bounds.maxY < highest && path.bounds.minY > lowest {
+            for (from, to) in zip(path.points, path.points.dropFirst()) { lines.append(from.x < to.x ? (from, to) : (to, from)) }
+        }
+        for (index, line) in lines.enumerated() {
+            for other in lines[(index + 1)...] where abs(line.0.x - other.0.x) < gap * 0.3 && abs(line.1.x - other.1.x) < gap * 0.3 {
+                let left = abs(line.0.y - other.0.y), right = abs(line.1.y - other.1.y)
+                guard max(left, right) > gap * 0.5, max(left, right) < gap * 3, min(left, right) < max(left, right) * 0.7 else { continue }
+                signs.append((left < right ? .crescendo : .diminuendo, line.0.x, line.1.x, 0))
+            }
+        }
+    }
+
+    /// The dashed lines that start with "8va" or "8vb": the notes under or over them sound one octave away from where they stand.
+    static func octaveLines(in words: [Word], paths: [PDFPageContent.Path], staves: [Staff]) -> [(staff: Int, xs: ClosedRange<CGFloat>, octaves: Int)] {
+        words.compactMap { word in
+            // SMuFL has whole signs for these words, from E510 on.
+            let signs: [Character: String] = ["\u{E510}": "8", "\u{E511}": "8va", "\u{E512}": "8va", "\u{E513}": "8vb", "\u{E51C}": "8vb",
+                                              "\u{E514}": "15", "\u{E515}": "15ma", "\u{E516}": "15ma", "\u{E517}": "15mb", "\u{E51D}": "15mb"]
+            let text = word.text.filter { !"()\u{E51A}\u{E51B}".contains($0) }.map { signs[$0] ?? String($0) }.joined().lowercased()
+            guard ["8", "8va", "8vb", "8ba", "15", "15ma", "15mb"].contains(text) else { return nil }
+            let isBelow = text.last == "b" || text == "8ba", gap = staves[0].gap
+            // "8va" stands over its staff and "8vb" under it. A bare "8" belongs to the nearest staff.
+            let candidates = staves.indices.filter { index in
+                let staff = staves[index], above = word.y > staff.top, below = word.y < staff.bottom
+                return staff.distance(toY: word.y) < gap * 12 && (text.last!.isNumber ? above || below : isBelow ? below : above)
+            }
+            guard let staff = candidates.min(by: { staves[$0].distance(toY: word.y) < staves[$1].distance(toY: word.y) }) else { return nil }
+            // The dashes that follow the word, one after the other.
+            var end = word.endX
+            let dashes = paths.map(\.bounds).filter { $0.height < gap * 0.2 && $0.width > 0.5 && $0.maxX > word.x && $0.midY > word.y - gap && $0.midY < word.y + word.size }
+            for dash in dashes.sorted(by: { $0.minX < $1.minX }) where dash.minX < end + gap * 2.5 { end = max(end, dash.maxX) }
+            guard end > word.endX + gap else { return nil }
+            let octaves = (text.hasPrefix("15") ? 2 : 1) * (text.last!.isNumber ? (word.y > staves[staff].top ? 1 : -1) : isBelow ? -1 : 1)
+            return (staff, (word.x - gap)...max(end, word.x), octaves)
+        }
+    }
+
     static func fifths(of keySignature: [Mark]) -> Int {
         keySignature.isEmpty ? 0 : (keySignature[0].symbol == .accidental(1) ? keySignature.count : -keySignature.count)
     }
@@ -849,13 +1173,15 @@ nonisolated struct SystemMusic {
     /// The x of each bar line, without the line at the start of the system.
     static func barLines(in verticals: [PDFPageContent.Path], staff: Staff) -> [CGFloat] {
         let heads = staff.marks.filter { if case .head = $0.symbol { true } else { false } }
+        // A long stem can cross the whole staff too, but it has a note at one end.
+        func isStem(_ line: CGRect) -> Bool {
+            heads.contains { head in
+                let isBeside = abs(line.midX - head.x) < staff.gap * 0.5 || abs(line.midX - head.x - head.width) < staff.gap * 0.5
+                return isBeside && min(abs(head.y - line.minY), abs(head.y - line.maxY)) < staff.gap
+            }
+        }
         let xs = verticals.map(\.bounds).filter { line in
-            line.minY <= staff.bottom + staff.gap * 0.5 && line.maxY >= staff.top - staff.gap * 0.5 && line.midX > staff.minX + staff.gap
-                // A long stem can cross the whole staff too, but it has a note at one end.
-                && !heads.contains { head in
-                    (abs(line.midX - head.x) < staff.gap * 0.5 || abs(line.midX - head.x - head.width) < staff.gap * 0.5)
-                        && min(abs(head.y - line.minY), abs(head.y - line.maxY)) < staff.gap
-                }
+            line.minY <= staff.bottom + staff.gap * 0.5 && line.maxY >= staff.top - staff.gap * 0.5 && line.midX > staff.minX + staff.gap && !isStem(line)
         }.map(\.midX).sorted()
         // Double and final bar lines are two lines close together.
         return xs.reduce(into: []) { lines, x in if lines.last.map({ x - $0 > staff.gap * 1.5 }) ?? true { lines.append(x) } }
