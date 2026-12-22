@@ -21,6 +21,8 @@ final class GameSession {
 
     private(set) var question: Question?
     private(set) var score = GameScore()
+    /// What went wrong in the round, for its report.
+    private(set) var mistakes = RoundMistakes()
     private(set) var questionNumber = 0
     private(set) var secondsLeft: Int
     private(set) var feedback: Feedback?
@@ -149,6 +151,7 @@ final class GameSession {
         // The beat goes on, so a missed bar is not retried.
         if !barWasHit {
             score.miss()
+            mistakes.add(asked: currentChord?.name)
             feedback(.wrong, message: "Missed \(currentChord?.name ?? "")")
         }
         questionNumber += 1
@@ -224,7 +227,7 @@ final class GameSession {
             case .correct: answered(correct: true, message: game == .chordFamilies ? "\(prompt) in \(key.name) is \(chord.name)" : "\(chord.name)!")
             case .wrong:
                 answered(correct: false, message: "\(chord.name) is \(chord.midiNotes.map { Note.name(pitchClass: $0, flats: chord.flats) }.joined(separator: " – "))",
-                         hintNotes: Set(chord.midiNotes), wrongNotes: played.filter { !chord.pitchClasses.contains(Note.pitchClass($0)) })
+                         hintNotes: Set(chord.midiNotes), wrongNotes: played.filter { !chord.pitchClasses.contains(Note.pitchClass($0)) }, asked: prompt)
             case .pending: break
             }
         case .staff(let staff) where staff.second != nil:
@@ -238,7 +241,10 @@ final class GameSession {
             if intervalNotes.union(pressed).isSuperset(of: staff.notes) { answered(correct: true, message: "\(names)!") }
         case .staff(let staff):
             let name = Note.name(staff.midi, flats: staff.isFlat)
-            if note == staff.midi { answered(correct: true, message: "\(name)!") } else { answered(correct: false, message: "It is \(name)", hintNotes: [staff.midi], wrongNotes: [note]) }
+            if note == staff.midi { answered(correct: true, message: "\(name)!") } else {
+                answered(correct: false, message: "It is \(name)", hintNotes: [staff.midi], wrongNotes: [note],
+                         asked: Note.name(pitchClass: staff.midi, flats: staff.isFlat), played: Note.name(pitchClass: note, flats: staff.isFlat))
+            }
         case .ear(let ear) where !ear.melody.isEmpty:
             guard time >= echoListensFrom else { return }
             if Note.pitchClass(note) == Note.pitchClass(ear.melody[echoProgress]) {
@@ -272,16 +278,22 @@ final class GameSession {
             answered(correct: true, message: "\(ear.answer)!")
         } else {
             wrongChoices.insert(choice)
-            answered(correct: false, message: "It is \(ear.answer)")
+            // With two choices the wrong one says nothing more than the right one.
+            answered(correct: false, message: "It is \(ear.answer)", asked: ear.answer, played: ear.choices.count > 2 ? choice : nil)
         }
     }
 
     /// Only a first-try answer earns points. A miss breaks the combo once and keeps the question.
     /// For a wrong answer, `message` is the hint, shown from the second miss on together with `hintNotes`.
-    private func answered(correct: Bool, message: String, hintNotes hint: Set<Int> = [], wrongNotes: Set<Int> = []) {
+    /// `asked` and `played` name the question and the wrong answer in the report of the round, where they have a short name.
+    private func answered(correct: Bool, message: String, hintNotes hint: Set<Int> = [], wrongNotes: Set<Int> = [],
+                          asked: String? = nil, played: String? = nil) {
         self.wrongNotes = wrongNotes
         guard correct else {
-            if misses == 0 { score.miss() }
+            if misses == 0 {
+                score.miss()
+                mistakes.add(asked: asked, played: played)
+            }
             misses += 1
             if misses >= 2 { hintNotes = hint }
             feedback(.wrong, message: misses >= 2 ? message : "Not quite. Try again!")
@@ -307,7 +319,8 @@ final class GameSession {
                 return
             }
             let correct = Touch.isDynamic(played.velocity, loud: touch.isLoud, median: touchMedian)
-            answered(correct: correct, message: correct ? (touch.isLoud ? "Loud!" : "Soft!") : touch.isLoud ? "Louder than your usual touch" : "Softer than your usual touch")
+            answered(correct: correct, message: correct ? (touch.isLoud ? "Loud!" : "Soft!") : touch.isLoud ? "Louder than your usual touch" : "Softer than your usual touch",
+                     asked: touch.isLoud ? "the loud notes" : "the soft notes")
         case 1, 2:
             guard Note.pitchClass(played.note) == Touch.fiveNotes[touchPlayed.count] else {
                 touchWrong("Play C D E F G", wrongNotes: [played.note])
@@ -361,8 +374,9 @@ final class GameSession {
     }
 
     private func touchWrong(_ message: String, wrongNotes: Set<Int> = []) {
+        let asked: String? = if level == 1, case .touch(let touch) = question { touch.prompt.lowercased() } else { nil }
         resetTouch()
-        answered(correct: false, message: message, wrongNotes: wrongNotes)
+        answered(correct: false, message: message, wrongNotes: wrongNotes, asked: asked)
     }
 
     private func resetTouch() {
@@ -458,6 +472,7 @@ final class GameSession {
         if misses == 0 {
             for mark in follower.marks { if mark == .onTime { earned += score.hit() } else { score.miss() } }
             for _ in 0..<summary.wrongNotes { score.miss() }
+            mistakes.add(rhythm: summary)
         }
         let total = follower.moments.count
         if summary.passed {

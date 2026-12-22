@@ -132,6 +132,17 @@ final class AppUITests: XCTestCase {
         for note in majorTriad(prompt.label) { element(app, "key-\(note)").tap() }
         element(app, "closeGame").tap()
         XCTAssertTrue(element(app, "doneGame").waitForExistence(timeout: 5))
+        // One wrong first answer and one right: an honest half, and no star for a round this short.
+        XCTAssertEqual(element(app, "finalPercent").label, "50%")
+        XCTAssertTrue(element(app, "goalResult").label.hasPrefix("Too short to count"), element(app, "goalResult").label)
+        XCTAssertEqual(element(app, "roundMistakes").label, "You missed \(chordName).")
+        screenshot(app, "game-report")
+        element(app, "playAgain").tap()
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5), "Play again starts a new round")
+        XCTAssertEqual(element(app, "score").label, "0")
+        for note in majorTriad(prompt.label) { element(app, "key-\(note)").tap() }
+        element(app, "closeGame").tap()
+        XCTAssertTrue(element(app, "doneGame").waitForExistence(timeout: 5))
         element(app, "doneGame").tap()
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(element(app, "game-chordSprint").waitForExistence(timeout: 5))
