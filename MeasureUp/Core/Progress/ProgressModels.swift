@@ -76,13 +76,28 @@ final class PlayRecord {
     var date: Date
     /// What was played, as `TodayItem.key` writes it: "game:<game>:<level>" or "song:<song id>".
     var item: String
-    /// From 0 to 1: the right first answers of a round, or the clean bars of a run.
+    /// From 0 to 1: the right first answers of a round, or the clean share of a run's bars with notes.
     var result: Double
+    /// The bars and hands of a song run. nil for a game round, and for a run saved before the app kept them.
+    var firstBar: Int?
+    var lastBar: Int?
+    /// The raw value of `Hands`.
+    var hands: String?
+    /// The share of the song's tempo of a run in time. nil at my pace too.
+    var tempo: Double?
 
     init(date: Date, item: String, result: Double) {
         self.date = date
         self.item = item
         self.result = result
+    }
+
+    convenience init(date: Date, item: String, result: Double, bars: ClosedRange<Int>, hands: Hands, tempo: Double?) {
+        self.init(date: date, item: item, result: result)
+        firstBar = bars.lowerBound
+        lastBar = bars.upperBound
+        self.hands = hands.rawValue
+        self.tempo = tempo
     }
 }
 

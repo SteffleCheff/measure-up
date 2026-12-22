@@ -46,7 +46,8 @@ final class ScoreFollower {
     }
 
     var current: ScoreMoment? { moments.indices.contains(currentIndex) ? moments[currentIndex] : nil }
-    var isFinished: Bool { currentIndex >= moments.count }
+    /// Never for a passage without notes: nothing was played.
+    var isFinished: Bool { !moments.isEmpty && currentIndex >= moments.count }
 
     /// A quick next moment can be played before the microphone has reported this one.
     static let quickMoment: TimeInterval = 0.5

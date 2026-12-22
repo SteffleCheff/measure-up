@@ -8,6 +8,7 @@ what it does, how to build it and where things live.
 Run these before you open a pull request. All must pass.
 
 - Content: `python3 -I tools/check-content.py MeasureUp/Resources/Content`
+- Tests of the content check: `python3 -I tools/test-check-content.py`
 - Unit tests: `xcodebuild test -project MeasureUp.xcodeproj -scheme MeasureUp -destination "platform=iOS Simulator,name=<simulator>" -only-testing:MeasureUpTests`
 - UI tests: the same with `-only-testing:MeasureUpUITests`
 

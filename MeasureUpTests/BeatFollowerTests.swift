@@ -132,6 +132,16 @@ struct BeatFollowerTests {
         #expect(follower.cleanBars(in: score) == [1], "bar 2 has a wrong note, bar 3 was missed")
     }
 
+    /// Two bars without notes: the count-in ends at 2 s and the first bar at 4 s.
+    @Test func aPassageWithoutNotesEnds() {
+        let follower = BeatFollower(moments: [], secondsPerBeat: 0.5, barLengths: [4, 4], firstBeat: 0)
+        follower.start(at: time)
+        follower.update(at: time + 1)
+        #expect(!follower.isFinished, "still in the count-in")
+        follower.update(at: time + 10)
+        #expect(follower.isFinished)
+    }
+
     @Test func summaryCountsAndPassThreshold() {
         follower.noteOn(60, at: time + 2)
         follower.noteOn(64, at: time + 2.7)

@@ -65,6 +65,8 @@ struct SongPracticeView: View {
     }
 
     init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false) {
+        // Choices kept from before, or bars picked for another hand, may leave the hand without notes.
+        let settings = settings.playable(in: score)
         self.score = score
         self.isAdjustable = isAdjustable
         _settings = State(initialValue: settings)
@@ -149,7 +151,7 @@ struct SongPracticeView: View {
         // shortcut: a run without a clean bar saves nothing, so the song still counts as unseen for reading. Keep a "played" mark if that gets abused.
         let wasUnseen = progress.songBests(for: score.id).isEmpty
         progress.recordSongRun(songID: score.id, cleanBars: cleanBars, hands: settings.hands, tempo: tempo)
-        progress.logPlay(TodayItem.song(score).key, result: Double(cleanBars.filter(settings.bars.contains).count) / Double(settings.bars.count))
+        progress.logRun(of: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo)
         progress.recordSkillPasses(PathProgress.skillsPassed(
             bySong: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo,
             bests: progress.songBests(for: score.id), wasUnseen: wasUnseen, passed: Set(progress.skillsLastPassed.keys),
@@ -569,7 +571,10 @@ struct SongPracticeView: View {
     private func startBeat() {
         player.stop()
         stopBeat()
-        let follower = BeatFollower(moments: ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands),
+        let moments = ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands)
+        // Nothing to play for the picked hand in these bars, so there is no run to start.
+        guard !moments.isEmpty else { return }
+        let follower = BeatFollower(moments: moments,
                                     tempo: score.tempoMap(share: tempo),
                                     barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound))
         // A short lead lets the audio engine start before the first click is due.

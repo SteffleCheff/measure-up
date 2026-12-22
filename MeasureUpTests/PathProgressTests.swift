@@ -187,6 +187,27 @@ struct PathProgressTests {
         #expect(PathProgress.pieceHands(Self.waltz, bests: []) == .both, "a song for one hand")
     }
 
+    /// A song with notes in only one hand is played whole: both hands is that one hand, and only it finishes a song.
+    @Test func aSongForTheLeftHandIsNotPlannedForTheRight() throws {
+        let leftOnly = Score(id: "left", title: "Left", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
+                             events: Self.duet.events.filter { $0.hand == .left })
+        #expect(PathProgress.pieceHands(leftOnly, bests: []) == .both)
+        for score in SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self)).songs {
+            let hands = PathProgress.pieceHands(score, bests: [])
+            #expect(!ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: hands).isEmpty, "\(score.id)")
+        }
+    }
+
+    /// The right hand rests in bars 5 to 8.
+    @Test func thePlanLooksAtTheBarsTheSongOpensWith() {
+        let score = Score(id: "rests", title: "Rests", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
+                          events: Self.duet.events.filter { $0.hand == .left || $0.start < 16 })
+        #expect(PathProgress.pieceHands(score, bests: [], bars: 1...8) == .right)
+        #expect(PathProgress.pieceHands(score, bests: [], bars: 5...8) == .both)
+        #expect(score.playableHands(.right, inBars: 1...4) == .right)
+        #expect(score.playableHands(.right, inBars: 5...8) == .both)
+    }
+
     @Test func theNextPieceMissesTheFewestSkillsThenIsTheEasiest() throws {
         let songs = PathProgress.analyse([Self.waltz, Self.duet])
         #expect(songs.allSatisfy { PathLevel(difficulty: $0.analysis.difficulty) == .foundations })
@@ -229,6 +250,22 @@ struct PathProgressTests {
         #expect(PathProgress.finish(Self.duet, bests: slower, plays: [run(1, 0.9), run(0, 0.9)]).barsLeft == 8)
         let rightOnly = Self.bests(Self.duet, hands: .right, tempo: 1)
         #expect(!PathProgress.isFinished(Self.duet, bests: rightOnly, plays: [run(1, 0.9), run(0, 0.9)]), "both hands")
+    }
+
+    @Test func onlyARunOfTheWholeSongCountsTowardsFinishing() {
+        let fullTempo = Self.bests(Self.duet, hands: .both, tempo: 1)
+        let run = { (day: Int, bars: ClosedRange<Int>, hands: Hands, tempo: Double?) in
+            PlayRecord(date: Self.daysAgo(day), item: "song:duet", result: 1, bars: bars, hands: hands, tempo: tempo)
+        }
+        let daysLeft = { (second: PlayRecord) in
+            PathProgress.finish(Self.duet, bests: fullTempo, plays: [run(1, 1...8, .both, 1), second]).daysLeft
+        }
+        #expect(daysLeft(run(0, 1...8, .both, 1)) == 0)
+        #expect(daysLeft(run(0, 3...3, .both, 1)) == 1, "one bar")
+        #expect(daysLeft(run(0, 1...8, .right, 1)) == 1, "one hand")
+        #expect(daysLeft(run(0, 1...8, .both, 0.9)) == 1, "too slow")
+        #expect(daysLeft(run(0, 1...8, .both, nil)) == 1, "at my pace")
+        #expect(daysLeft(PlayRecord(date: Self.daysAgo(0), item: "song:duet", result: 1)) == 0, "a run saved before the app kept its bars still counts")
     }
 
     @Test func songsOfASkillGoFromEasyToHard() {

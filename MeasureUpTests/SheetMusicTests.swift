@@ -111,6 +111,15 @@ struct SheetMusicTests {
         #expect(both.moments.first?.notes == [48, 52, 55, 60])
     }
 
+    @Test func aPassageWithoutNotesIsNotFinished() {
+        let follower = ScoreFollower(score: score, bars: 2...2, hands: .left)
+        #expect(follower.moments.isEmpty)
+        #expect(!follower.isFinished, "nothing was played")
+        follower.noteOn(60, at: time)
+        #expect(!follower.isFinished)
+        #expect(follower.cleanBars(in: score).isEmpty)
+    }
+
     @Test func barRangeLimitsTheMoments() {
         let follower = ScoreFollower(score: score, bars: 2...2, hands: .both)
         #expect(follower.moments.map(\.start) == [4])
