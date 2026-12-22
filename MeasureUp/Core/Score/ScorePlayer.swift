@@ -82,7 +82,7 @@ final class ScorePlayer {
         let group = group
         // A key that two voices share sounds once, for the longer of the two.
         let durations = moments.map { moment in
-            let lengths = moment.events.flatMap { event in event.midi.map { ($0, score.soundingBeats(of: event)) } }
+            let lengths = moment.events.flatMap { event in event.midi.map { ($0, score.soundingBeats(of: $0, in: event)) } }
             return Dictionary(lengths, uniquingKeysWith: max).mapValues { tempoMap.seconds(from: moment.start, to: moment.start + $0) * 0.95 }
         }
         scheduling = Task {

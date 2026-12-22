@@ -92,6 +92,13 @@ class RhythmTests(unittest.TestCase):
         self.assert_accepts([note(0, 4, 60, voice=2), note(0, 1, 72), note(1, 1, 74)])
         self.assert_refuses("overlaps at beat 1", [note(0, 4), note(1, 1, 74)])
 
+    def test_a_tie_continues_a_note_of_the_same_hand(self):
+        chord = {"start": 0, "beats": 4, "midi": [60, 64], "hand": "R"}
+        self.assert_accepts([chord, note(4, 1, 64, tie=True)])
+        self.assert_accepts([chord, note(4, 1, 64, tie=True, voice=2)])
+        for wrong in (note(4, 1, 65, tie=True), note(4.5, 1, 64, tie=True), note(4, 1, 64, "L", tie=True)):
+            self.assert_refuses("does not continue", [chord, wrong])
+
     def test_accepts_large_metres(self):
         for signature, beats in (([9, 8], 3), ([6, 4], 6), ([2, 2], 4), ([9, 16], 1.5)):
             with self.subTest(signature=signature):

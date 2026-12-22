@@ -58,8 +58,8 @@ It must report no errors. Fix warnings unless there is a reason.
   printed over the group. Without `tuplet` the app works it out from
   `beats` for groups of 3, 5, 7 and 9 with no dotted notes.
 - A note never crosses a bar line. Split it and mark the second part with
-  `"tie": true` (same `midi`, starts exactly where the first one ends, in the
-  same voice). A tied note is drawn with a tie and is not played again. Split a
+  `"tie": true`. It starts exactly where the first one ends, and has the same
+  `midi`, or some of its notes where only a part of a chord is held. A tied note is drawn with a tie and is not played again. Split a
   length that is no single note, like 2.5 beats, the same way.
 - `midi`: one note, or several for a chord that starts together. Middle C = 60.
   Any key of the piano, 21 to 108, in both hands.

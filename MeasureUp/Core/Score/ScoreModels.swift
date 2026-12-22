@@ -106,11 +106,13 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
         hasNotes(inBars: bars, hands: hands) ? hands : .both
     }
 
-    /// How long an event sounds, with the tied notes that continue it.
-    func soundingBeats(of event: ScoreEvent) -> Double {
-        guard let next = events.first(where: { $0.isTied && $0.start == event.end && $0.isInVoice(of: event) && $0.midi == event.midi })
-        else { return event.beats }
-        return event.beats + soundingBeats(of: next)
+    /// How long an event sounds, with the tied notes that continue it. Of a chord, its longest note.
+    func soundingBeats(of event: ScoreEvent) -> Double { event.midi.map { soundingBeats(of: $0, in: event) }.max() ?? event.beats }
+
+    /// How long one note of an event sounds: a tie can hold only some notes of a chord, and go on in another voice.
+    func soundingBeats(of note: Int, in event: ScoreEvent) -> Double {
+        guard let next = events.first(where: { $0.isTied && $0.start == event.end && $0.hand == event.hand && $0.midi.contains(note) }) else { return event.beats }
+        return event.beats + soundingBeats(of: note, in: next)
     }
 }
 
@@ -196,7 +198,7 @@ nonisolated struct ScoreEvent: Codable, Hashable, Sendable {
     let midi: [Int]
     let hand: Hand
     let finger: Int?
-    /// true when this note continues the one before it over a bar line. It is drawn with a tie and not played again.
+    /// true when these notes go on from the ones before them, over a bar line or inside a bar. They are drawn with a tie and not played again.
     var tie: Bool? = nil
     /// Where one hand plays two or three voices at once: 1 or nil is the upper one, 2 the lower one, 3 one more in between.
     var voice: Int? = nil

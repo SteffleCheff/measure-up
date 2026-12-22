@@ -203,10 +203,10 @@ def check_score(score, where):
         for before, after in zip(own, own[1:]):
             if after["start"] < before["start"] + before["beats"] - TOLERANCE:
                 errors.append(f"{where}: {name} overlaps at beat {after['start']}, write the held note as another voice")
-            if after.get("tie") and (abs(after["start"] - before["start"] - before["beats"]) > TOLERANCE or after["midi"] != before["midi"]):
-                errors.append(f"{where}: {name}, tie at beat {after['start']} does not continue the note before it")
-        if own and own[0].get("tie"):
-            errors.append(f"{where}: first event of {name} cannot be tied")
+    for event in events:
+        if event.get("tie") and not any(other["hand"] == event["hand"] and set(event["midi"]) <= set(other["midi"])
+                                        and abs(other["start"] + other["beats"] - event["start"]) < TOLERANCE for other in events):
+            errors.append(f"{where}: hand {event['hand']}, tie at beat {event['start']} does not continue the note before it")
     end = max(event["start"] + event["beats"] for event in events)
     check_signs(score, where, end)
     chords = score.get("chords", [])
