@@ -19,6 +19,8 @@ struct SongbookCard: View {
     /// 0 closed, 1 open, between while dragged.
     @State private var openness: CGFloat
     @State private var dragStart: CGFloat?
+    /// The finger has moved in this drag, so lifting it is no tap, also when it came back to where it went down.
+    @State private var hasMoved = false
     /// Resets by itself when a drag is cancelled, so a cancelled drag still settles and the next one starts afresh.
     @GestureState private var isDragging = false
     /// A song is being practised inside: the card stays open.
@@ -66,7 +68,7 @@ struct SongbookCard: View {
                     // Closed, the songs under the header are the handle: a tap opens the card, a drag pulls it up.
                     // Not a Button: a button takes over the touch once it moves and the drag stops following.
                     Color.clear.contentShape(Rectangle())
-                        .gesture(drag)
+                        .gesture(drag())
                         .onTapGesture { settle(open: true) }
                         .accessibilityElement()
                         .accessibilityAddTraits(.isButton)
@@ -126,7 +128,7 @@ struct SongbookCard: View {
     private func header(showsOpen: Bool) -> some View {
         headerLook(showsOpen: showsOpen, isPicture: false)
             .contentShape(Rectangle())
-            .gesture(drag)
+            .gesture(drag())
             .onTapGesture { if !showsOpen { settle(open: true) } }
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: showsOpen ? "Close songbook" : "Open songbook") { settle(open: !showsOpen) }
@@ -140,7 +142,8 @@ struct SongbookCard: View {
                         .accessibilityLabel("Home")
                         .accessibilityAction { settle(open: false) }
                         .accessibilityIdentifier("closeSongbook")
-                        .onTapGesture { settle(open: false) }
+                        // Not a tap gesture: that one no longer counts once the finger has rested for about 0.8 seconds.
+                        .gesture(drag(minimumDistance: 0) { settle(open: false) })
                 }
             }
     }
@@ -232,14 +235,16 @@ struct SongbookCard: View {
         }
     }
 
-    /// The card follows the finger one to one, and settles where the fling points.
-    private var drag: some Gesture {
+    /// The card follows the finger one to one, and settles where the fling points. With `tapped`, a finger that lifts
+    /// without having moved is a tap, however long it rested.
+    private func drag(minimumDistance: CGFloat = 6, tapped: (() -> Void)? = nil) -> some Gesture {
         // Global, because the card moves under the finger.
-        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+        DragGesture(minimumDistance: minimumDistance, coordinateSpace: .global)
             .updating($isDragging) { _, dragging, _ in dragging = true }
             .onChanged { value in
                 let start = dragStart ?? openness
-                if dragStart == nil { dragStart = start }
+                if dragStart == nil { dragStart = start; hasMoved = false }
+                if !hasMoved, hypot(value.translation.width, value.translation.height) >= 6 { hasMoved = true }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { openness = min(max(start - value.translation.height / travel, 0), 1) }
@@ -247,6 +252,7 @@ struct SongbookCard: View {
             .onEnded { value in
                 guard let start = dragStart else { return }
                 dragStart = nil
+                if let tapped, !hasMoved { return tapped() }
                 settle(open: start - value.predictedEndTranslation.height / travel > 0.5, velocity: -value.velocity.height / travel)
             }
     }
