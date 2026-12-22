@@ -687,7 +687,7 @@ final class AppUITests: XCTestCase {
         }
     }
 
-    /// The first launch asks what the learner plays on, hears a key and ends on home. A silent piano gets help and another choice.
+    /// The first launch asks what the learner plays on, hears a key, asks whether they played before and ends on home. A silent piano gets help and another choice.
     @MainActor
     func testOnboarding() {
         let app = launch(screen: nil, withOnboarding: true)
@@ -709,6 +709,13 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "soundCheck-status").label.hasPrefix("That was E."))
         screenshot(app, "onboarding-heard")
         app.buttons["soundCheck-continue"].tap()
+
+        XCTAssertTrue(element(app, "played-yes").waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "onboarding-title").label, "Have you played before?")
+        screenshot(app, "onboarding-played")
+        element(app, "played-yes").tap()
+        XCTAssertTrue(waitForLabel(element(app, "page-title"), "Show me what you play"))
+        app.buttons["page-other"].tap()
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
     }
 
@@ -717,15 +724,17 @@ final class AppUITests: XCTestCase {
         let app = launch(screen: nil, withOnboarding: true)
         XCTAssertTrue(app.buttons["onboarding-skip"].waitForExistence(timeout: 5))
         app.buttons["onboarding-skip"].tap()
+        XCTAssertTrue(element(app, "played-no").waitForExistence(timeout: 5), "no instrument, so no sound check")
+        app.buttons["onboarding-skip"].tap()
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
     }
 
     /// Most tests start in the songbook. `screen: nil` starts on home.
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withLessonsDone: Bool = false, withOnboarding: Bool = false) -> XCUIApplication {
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withLessonsDone: Bool = false,
+                        withOnboarding: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
-            + (withOnboarding ? ["-withOnboarding"] : [])
-            + (withLessonsDone ? ["-withLessonsDone"] : [])
+            + (withLessonsDone ? ["-withLessonsDone"] : []) + (withOnboarding ? ["-withOnboarding"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
         app.launch()
         return app
