@@ -20,6 +20,15 @@ struct BeatFollowerTests {
         for (i, note) in [60, 64, 67].enumerated() { follower.noteOn(note, at: time + seconds + Double(i) * spread) }
     }
 
+    /// The microphone reports a key a little after it went down, so a moment is expected until then.
+    @Test func expectsTheNotesDueAroundNow() {
+        #expect(follower.expectedNotes(at: time + 1.5) == [])
+        #expect(follower.expectedNotes(at: time + 1.8) == [60])
+        #expect(follower.expectedNotes(at: time + 2.3) == [60, 64])
+        #expect(follower.expectedNotes(at: time + 2.8) == [64, 67])
+        #expect(follower.expectedNotes(at: time + 5) == [])
+    }
+
     @Test func allOnTimePasses() {
         follower.noteOn(60, at: time + 2)
         follower.noteOn(64, at: time + 2.55)
