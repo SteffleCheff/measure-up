@@ -24,8 +24,9 @@ struct TuneStaff: View {
                 context.stroke(line(0, y(step), size.width, y(step)), with: .color(.textPrimary.opacity(0.28)), lineWidth: 1)
             }
             guard !steps.isEmpty else { return }
-            context.draw(Text(verbatim: "𝄞").font(.system(size: gap * 6.4)).foregroundStyle(Color.textPrimary.opacity(0.85)),
-                         at: CGPoint(x: gap * 1.7, y: y(3)))
+            // As big as home's clef, so its curl wraps the G line.
+            context.draw(Text(verbatim: "𝄞").font(.system(size: gap * 8.6)).foregroundStyle(Color.textPrimary.opacity(0.85)),
+                         at: CGPoint(x: gap * 1.7, y: y(4) - gap * 0.35))
             let left = gap * 3.6
             let slot = (size.width - left - gap * 0.6) / CGFloat(steps.count)
             // Many notes on a narrow screen get smaller heads, so they never touch.
@@ -62,6 +63,26 @@ struct TuneStaff: View {
     }
 }
 
+/// A round button that plays a tune or a phrase.
+struct PlayButton: View {
+    let isPlaying: Bool
+    /// What it plays, for VoiceOver.
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                .foregroundStyle(Color.textPrimary)
+                .frame(width: 44, height: 44)
+                .overlay(Circle().strokeBorder(Color.divider))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPlaying ? "Stop" : label)
+    }
+}
+
 /// How far a thing or a step is, as a note head: open, half full, full, or brass for the one to do now.
 struct MapHead: View {
     enum Look { case open, half, full, next }
@@ -80,7 +101,7 @@ struct MapHead: View {
                 Ellipse().fill(Color.textPrimary)
             case .next:
                 Circle().fill(Color.accent.opacity(0.2)).frame(width: 26, height: 26)
-                Ellipse().fill(Color.accent)
+                Ellipse().fill(Color.accent).frame(width: 17, height: 12)
             }
         }
         .frame(width: 17, height: 12)
@@ -154,7 +175,7 @@ struct BarMap: View {
     private var rows: Int { (score.barCount + columns - 1) / columns }
 
     var body: some View {
-        let melody = Dictionary(grouping: score.events.filter { $0.hand == .right && !$0.isTied }) { score.bar(atBeat: $0.start) }
+        let bars = Dictionary(grouping: score.events.filter { !$0.isTied }) { score.bar(atBeat: $0.start) }
         Canvas { context, size in
             let space: CGFloat = columns == 8 ? 5 : 3
             let width = (size.width - space * CGFloat(columns - 1)) / CGFloat(columns)
@@ -171,10 +192,14 @@ struct BarMap: View {
                                    with: .color(.textPrimary.opacity(0.2)), lineWidth: 0.75)
                 }
                 let dot = gap * 0.8
-                for event in melody[bar] ?? [] {
+                // The right hand, or the left where it plays alone.
+                let notes = bars[bar] ?? [], right = notes.filter { $0.hand == .right }
+                // The middle line of its staff: B4, or D3 for the left hand.
+                let middle = right.isEmpty ? 22 : 34
+                for event in right.isEmpty ? notes : right {
                     guard let top = event.midi.max() else { continue }
                     let share = (event.start - score.startBeat(ofBar: bar)) / score.beatsPerBar(ofBar: bar)
-                    let y = cell.midY - CGFloat(OpeningStaff.step(top) - 34) * gap / 2
+                    let y = cell.midY - CGFloat(OpeningStaff.step(top) - middle) * gap / 2
                     let center = CGPoint(x: cell.minX + dot + CGFloat(share) * (width - dot * 1.6), y: min(max(y, cell.minY + dot / 2), cell.maxY - dot / 2))
                     context.fill(Path(ellipseIn: CGRect(x: center.x - dot / 2, y: center.y - dot / 2, width: dot, height: dot)),
                                  with: .color(isNew ? .accent : .textPrimary))

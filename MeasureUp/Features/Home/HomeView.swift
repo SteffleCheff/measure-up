@@ -581,7 +581,9 @@ struct HomeView: View {
         var id: String { source }
 
         static var atStart: Opened? {
-            AppEnvironment.startScreen == "path" ? .path : nil
+            guard let screen = AppEnvironment.startScreen else { return nil }
+            if screen == "path" { return .path }
+            return screen.hasPrefix("thing-") ? .thing(String(screen.dropFirst("thing-".count)), from: "start") : nil
         }
 
         /// The view the screen grows out of, and shrinks back into.
@@ -848,7 +850,6 @@ private struct HomeScore: View, Animatable {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            if zoom > 0 { path(layout) }
         }
         .frame(width: size.width, height: size.height)
     }
@@ -913,12 +914,6 @@ private struct HomeScore: View, Animatable {
                 lines.addLine(to: CGPoint(x: size.width, y: layout.lineY(line)))
             }
             context.stroke(lines, with: .color(Color.textPrimary.opacity(0.28)), lineWidth: 1)
-            // Expression, the sixth strand, is a line of the path only.
-            var expression = Path()
-            expression.move(to: CGPoint(x: 0, y: layout.lineY(5)))
-            expression.addLine(to: CGPoint(x: size.width, y: layout.lineY(5)))
-            context.stroke(expression, with: .color(Color.textPrimary.opacity(0.28 * zoom)), lineWidth: 1)
-
             // A bar line opens each day.
             var bars = Path()
             for page in visible {
@@ -927,18 +922,6 @@ private struct HomeScore: View, Animatable {
             }
             context.opacity = max(0, 1 - zoom * 2)
             context.stroke(bars, with: .color(Color.textPrimary.opacity(0.4)), lineWidth: 1.2)
-
-            // The path: each strand is ink as far as its skills are passed in a row.
-            context.opacity = zoom
-            for strand in Strand.allCases {
-                let skills = Skill.all.filter { $0.strand == strand && $0.level == level }
-                let passedInARow = skills.prefix { states[$0.id]?.isPassed == true }
-                guard let first = passedInARow.first.flatMap(layout.skillNote), let last = passedInARow.last.flatMap(layout.skillNote) else { continue }
-                var ink = Path()
-                ink.move(to: first)
-                ink.addLine(to: last)
-                context.stroke(ink, with: .color(Color.textPrimary), lineWidth: 2.5)
-            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -948,9 +931,6 @@ private struct HomeScore: View, Animatable {
 
     private func dayNote(_ note: DayNote, page: Int, index: Int, count: Int, layout: HomeLayout) -> some View {
         let onDay = layout.dayNote(page: page, index: index, count: count, line: note.line)
-        // Today's notes fly to their skill on the path; a note without one fades.
-        let landing = page == 0 ? note.skill.flatMap(layout.skillNote) : nil
-        let point = landing.map { layout.mix(onDay, $0) } ?? onDay
         let isNext = page == 0 && note.item == next
         let headHeight = layout.dayGap * 0.95
         let source = DayPage.source(page: page, key: note.item.key)
@@ -990,8 +970,8 @@ private struct HomeScore: View, Animatable {
             }
             .buttonStyle(.plain)
             .scaleEffect(layout.mix(1, 12 / headHeight))
-            .position(point)
-            .opacity(landing == nil ? max(0, 1 - zoom * 2) : 1 - zoom * zoom)
+            .position(onDay)
+            .opacity(max(0, 1 - zoom * 2))
             .accessibilityLabel("\(note.item.title), \(note.item.detail(lastSongID: ""))")
             .accessibilityValue(note.accessibilityValue(isNext: isNext))
             .accessibilityIdentifier(page == 0 ? "today-\(note.item.key)" : "day-\(note.item.key)")
@@ -1241,8 +1221,8 @@ extension Date {
 }
 
 private extension Strand {
-    /// The strand's name where a staff line has little room for it.
-    var lineName: String { self == .chords ? "Chords" : title }
+    /// The strand's name where a staff line has little room for it, as the path calls it.
+    var lineName: String { self == .chords ? "Harmony" : title }
 }
 
 private extension SongbookView.Shelf {

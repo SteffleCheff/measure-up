@@ -47,9 +47,18 @@ struct ThingView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(guide.thing.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
-                        Text("Stage \(guide.thing.stage), \(guide.thing.area.title.lowercased())").font(.subheadline).foregroundStyle(Color.textSecondary)
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(guide.thing.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
+                            Text("Stage \(guide.thing.stage), \(guide.thing.area.title.lowercased())").font(.subheadline).foregroundStyle(Color.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if guide.demo != nil, tryStep == nil {
+                            PlayButton(isPlaying: player.isPlaying, label: "Hear it") {
+                                player.isPlaying ? player.stop() : start(.hear, guide: guide)
+                            }
+                            .accessibilityIdentifier("thing-hear")
+                        }
                     }
                     Text(guide.thing.why).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
                     Text(guide.how).foregroundStyle(Color.textPrimary).lineSpacing(3)
@@ -68,11 +77,17 @@ struct ThingView: View {
     // MARK: The phrase
 
     private func phrase(_ demo: Score, showsNames: Bool) -> some View {
-        let staff = GrandStaffView(score: demo, cursor: follower?.current?.start ?? player.current?.start, playedBefore: follower?.current?.start,
-                                   wrongNote: wrongNote, showsBass: demo.events.contains { $0.hand == .left }, spacing: 8)
+        let hasBass = demo.events.contains { $0.hand == .left }
+        var staff = GrandStaffView(score: demo, cursor: follower?.current?.start ?? player.current?.start, playedBefore: follower?.current?.start,
+                                   wrongNote: wrongNote, showsBass: hasBass, spacing: 9)
+        // A single staff has no brace, so it starts at the edge of the text.
+        let outset = hasBass ? 0 : staff.spacing
+        let staffWidth = max(width, 280) + outset
+        staff.spacing = staff.fittingSpacing(width: staffWidth)
         return VStack(spacing: 0) {
             staff
-                .frame(height: max(staff.fullHeight(width: max(width, 280)), 80))
+                .frame(height: staff.fullHeight(width: staffWidth))
+                .padding(.leading, -outset)
                 .allowsHitTesting(false)
                 .padding(.bottom, 8)
             PianoKeyboardView(range: PianoKeyboardView.compactRange(covering: demo.events.flatMap(\.midi)),
@@ -81,7 +96,7 @@ struct ThingView: View {
                               wrongNotes: wrongNote.map { [$0] } ?? [], showLabels: showsNames,
                               // Otherwise a finger on the keys scrolls the page.
                               isInteractive: tryStep != nil)
-                .frame(height: 130)
+                .frame(height: 120)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
@@ -182,29 +197,25 @@ struct ThingView: View {
                         .buttonStyle(.primary)
                         .accessibilityIdentifier("thing-main")
                 }
-                HStack(spacing: 10) {
-                    if guide.demo != nil, action != .hear || player.isPlaying {
-                        Button(player.isPlaying ? "Stop" : "Hear it", systemImage: player.isPlaying ? "stop.fill" : "ear") {
-                            player.isPlaying ? player.stop() : start(.hear, guide: guide)
-                        }
-                        .buttonStyle(.secondary)
+                if !guide.progress.isKnown, !provesIt {
+                    Button("I know this already") {
+                        provesIt = true
+                        start(guide.practise, guide: guide)
                     }
-                    if !guide.progress.isKnown, !provesIt {
-                        Button("I know this already") {
-                            provesIt = true
-                            start(guide.practise, guide: guide)
-                        }
-                        .buttonStyle(.secondary)
-                        .accessibilityIdentifier("thing-known")
-                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(minHeight: 36)
+                    .accessibilityIdentifier("thing-known")
                 }
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
         .frame(maxWidth: 640)
         .frame(maxWidth: .infinity)
         .background(Color.appBackground)
+        .overlay(alignment: .top) { Divider() }
     }
 
     /// nil when there is nothing to do now. A main button always says what happens.

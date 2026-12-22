@@ -74,6 +74,18 @@ struct GrandStaffView: View {
         return lines.reduce(0) { $0 + lineHeight(of: $1, layout: layout, spacing: spacing) }
     }
 
+    /// The largest distance between two staff lines, from 6 to `spacing`, that needs no more lines of music than 6 does.
+    func fittingSpacing(width: CGFloat) -> CGFloat {
+        let layout = ScoreLayout(score: score)
+        func lines(at spacing: CGFloat) -> Int {
+            var staff = self
+            staff.spacing = spacing
+            return staff.arrangement(of: layout, width: width).lines.count
+        }
+        let fewest = lines(at: 6)
+        return stride(from: spacing, to: 6, by: -0.5).first { lines(at: $0) == fewest } ?? 6
+    }
+
     private var scrollTarget: Int {
         cursor.map(score.bar(atBeat:)) ?? circledBars.min() ?? focusBars?.lowerBound ?? 1
     }
@@ -198,7 +210,7 @@ private struct SystemCanvas: View {
                 let endX = barX(bar + 1)
                 context.stroke(line(from: CGPoint(x: endX, y: y(Self.topLine, .right)), to: CGPoint(x: endX, y: bottom)), with: ink, lineWidth: bar == score.barCount ? 3 : 1)
                 context.draw(Text(verbatim: "\(bar)").font(.system(size: s * 1.1, weight: .medium)).foregroundStyle(Color.textSecondary),
-                             at: CGPoint(x: barX(bar), y: y(Self.topLine + 5, .right)), anchor: .bottomLeading)
+                             at: CGPoint(x: barX(bar), y: y(Self.topLine + 5, .right) + s * 0.4), anchor: .bottomLeading)
 
                 if let wrong = staff.wrongNote, let cursor = staff.cursor, score.bar(atBeat: cursor) == bar {
                     let hand: ScoreEvent.Hand = staff.hands == .left || (staff.hands == .both && wrong < 60) ? .left : .right

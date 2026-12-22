@@ -82,7 +82,6 @@ struct LearningPathView: View {
         // The page has its own large title.
         .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
         .closeButton(close)
-        .simultaneousGesture(MagnifyGesture().onEnded { if $0.magnification < 0.8 { close() } })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-path")
     }
@@ -149,21 +148,13 @@ struct LearningPathView: View {
     /// Plays the notes of the tune the learner has earned so far.
     private func playButton(_ stage: Int, learned: Int) -> some View {
         let isPlaying = playingStage == stage && player.isPlaying
-        return Button {
+        return PlayButton(isPlaying: isPlaying, label: "Hear your \(StageTune.all[stage]?.title ?? "tune") so far") {
             if isPlaying { player.stop(); return }
             guard let score = StageTune.all[stage]?.score(stage: stage), !score.events.isEmpty else { return }
             let last = score.events[min(learned, score.events.count) - 1]
             playingStage = stage
             player.play(score, bars: 1...score.barCount, hands: .right, beats: 0..<(last.start + last.beats), sound: sound)
-        } label: {
-            Image(systemName: isPlaying ? "stop.fill" : "play.fill")
-                .foregroundStyle(Color.textPrimary)
-                .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(Color.divider))
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isPlaying ? "Stop" : "Hear your \(StageTune.all[stage]?.title ?? "tune") so far")
     }
 
     private func nextCard(_ thing: Thing) -> some View {

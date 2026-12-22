@@ -27,11 +27,11 @@ struct MeasureUpApp: App {
 /// Builds the shared services once. The launch argument `-uiTesting` starts with empty settings, an in-memory store,
 /// no imported songs and no sound. Add `-withImportedSong` for one imported song, a copy of Ode to Joy, and
 /// `-withHistory` for two earlier days of practice, and `-withPassedRound` for a round today that passed the treble clef.
-/// It skips the onboarding; `-withOnboarding` shows it.
+/// `-withLearned` has learned stages 1 and 2 and seven things of stage 3. It skips the onboarding; `-withOnboarding` shows it.
 @MainActor @Observable
 final class AppEnvironment {
     static let isUITesting = CommandLine.arguments.contains("-uiTesting")
-    /// With `-uiTesting`, the launch argument `-screen games|path|song-setup|song-practice` opens that screen, for screenshots.
+    /// With `-uiTesting`, the launch argument `-screen games|path|thing-<id>|song-setup|song-practice` opens that screen, for screenshots.
     /// The view that shows it sets it back to nil, so it opens only once.
     static var startScreen = isUITesting ? UserDefaults.standard.string(forKey: "screen") : nil
     static let importedSongs = (isUITesting ? URL.temporaryDirectory : URL.applicationSupportDirectory).appending(path: "Imported Songs")
@@ -74,6 +74,11 @@ final class AppEnvironment {
         if Self.isUITesting, CommandLine.arguments.contains("-withPassedRound") {
             progress.logPlay("game:noteReading:0", result: 0.95)
             progress.recordSkillPasses(Skill.all.filter { $0.id == "treble" })
+        }
+        if Self.isUITesting, CommandLine.arguments.contains("-withLearned") {
+            let map = LearningMap.bundled
+            progress.recordLearned((map.things(inStage: 1) + map.things(inStage: 2) + map.things(inStage: 3).prefix(7)).map(\.id),
+                                   at: .now.addingTimeInterval(-86_400 * 3))
         }
         showsOnboarding = Self.isUITesting ? CommandLine.arguments.contains("-withOnboarding")
             : !UserDefaults.standard.bool(forKey: Self.onboardingDoneKey) && !progress.hasPractised
