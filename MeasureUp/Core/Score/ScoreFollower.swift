@@ -20,6 +20,11 @@ struct ScoreMoment: Hashable, Sendable {
         Set(Dictionary(grouping: moments.indices) { score.bar(atBeat: moments[$0].start) }
             .filter { $0.value.allSatisfy(isClean) }.keys)
     }
+
+    /// How many mistakes each bar with moments has. `count` gets the index of the moment.
+    static func mistakes(of moments: [ScoreMoment], in score: Score, count: (Int) -> Int) -> [Int: Int] {
+        Dictionary(moments.indices.map { (score.bar(atBeat: moments[$0].start), count($0)) }, uniquingKeysWith: +)
+    }
 }
 
 /// Waits for the learner to play a passage, moment by moment. Feed it every note-on.
@@ -63,6 +68,11 @@ final class ScoreFollower {
     /// Bars played through with no wrong note.
     func cleanBars(in score: Score) -> Set<Int> {
         ScoreMoment.cleanBars(of: moments, in: score) { $0 < currentIndex && wrongNotesByMoment[$0] == 0 }
+    }
+
+    /// The wrong notes in each bar.
+    func mistakes(in score: Score) -> [Int: Int] {
+        ScoreMoment.mistakes(of: moments, in: score) { wrongNotesByMoment[$0] }
     }
 
     /// `held` is `NoteInput.pressedNotes`, so a chord can be built up slowly while holding keys.

@@ -1,0 +1,80 @@
+import Foundation
+
+/// The honest end of a run through a song: how many bars were clean, against the goal of the path, and which one or two
+/// need the most work.
+struct RunReport: Equatable {
+    /// A bar is weak from this many mistakes on. A single one can be a note the microphone misheard.
+    static let weakMistakes = 2
+    /// Two weak bars are practised together when that takes at most this many bars.
+    static let practiceLength = 4
+    /// The same share of clean bars that passes a skill.
+    static let goal = PathTuning.songCleanShare
+
+    /// Bars with notes to play. The others say nothing about the run.
+    let barCount: Int
+    let cleanBars: Int
+    /// The one or two bars that went wrong most, in the order of the song.
+    /// Empty when the whole passage went wrong, because then no bar stands out.
+    let weakBars: [Int]
+    /// The part of the passage to practise next, around the weakest bar.
+    let practiceBars: ClosedRange<Int>?
+    /// The bars with a mistake, in the order of the song.
+    let barsWithMistakes: [Int]
+    /// nil at my pace, where timing does not count.
+    let timing: BeatFollower.Summary?
+
+    /// `mistakes` has every bar with notes, see `ScoreMoment.mistakes`.
+    init(bars: ClosedRange<Int>, mistakes: [Int: Int], timing: BeatFollower.Summary? = nil) {
+        barCount = mistakes.count
+        barsWithMistakes = mistakes.filter { $0.value > 0 }.keys.sorted()
+        cleanBars = barCount - barsWithMistakes.count
+        self.timing = timing
+
+        // The first bar wins a tie.
+        let worst = mistakes.filter { $0.value >= Self.weakMistakes }
+            .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+            .prefix(2).map(\.key)
+        let isAllThrough = timing != nil && cleanBars * 2 < barCount
+        guard let weakest = worst.first, worst.count < barCount, !isAllThrough else {
+            weakBars = []
+            practiceBars = nil
+            return
+        }
+        weakBars = worst.sorted()
+        let both = weakBars[0]...weakBars[weakBars.count - 1]
+        // One bar alone is hard to join to the rest again, so the next one comes with it.
+        let practice = if weakBars.count == 2 && both.count <= Self.practiceLength {
+            both
+        } else if weakest < bars.upperBound {
+            weakest...(weakest + 1)
+        } else {
+            max(weakest - 1, bars.lowerBound)...weakest
+        }
+        practiceBars = practice == bars ? nil : practice
+    }
+
+    var share: Double { barCount == 0 ? 0 : Double(cleanBars) / Double(barCount) }
+    /// The same rule that passes a skill.
+    var reachesGoal: Bool { share >= Self.goal }
+
+    var title: String { "\(cleanBars) of \(barCount) \(barCount == 1 ? "bar" : "bars") clean" }
+    var goalText: String { reachesGoal ? "Well played" : "The goal is \(Int((Self.goal * 100).rounded()))%" }
+
+    /// What went wrong most, and in time whether the learner rushes or drags.
+    var sentence: String {
+        [barsSentence, timing?.tendency].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private var barsSentence: String {
+        if let timing, timing.closeFraction == 0, timing.wrongNotes == 0 { return "No notes were heard." }
+        if weakBars.count == 2 { return "Bars \(weakBars[0]) and \(weakBars[1]) went wrong most." }
+        if let bar = weakBars.first { return "Bar \(bar) went wrong most." }
+        switch barsWithMistakes.count {
+        case 0: return barCount == 1 ? "No mistakes." : "No mistakes in any bar."
+        case barCount where barCount > 1: return "There were mistakes in every bar."
+        case 1: return "There was a mistake in bar \(barsWithMistakes[0])."
+        case 2: return "There were mistakes in bars \(barsWithMistakes[0]) and \(barsWithMistakes[1])."
+        default: return "There were mistakes in \(barsWithMistakes.count) bars."
+        }
+    }
+}

@@ -15,6 +15,8 @@ struct GrandStaffView: View {
     var wrongNote: Int?
     /// Rhythm marks of the focused notes, by start beat.
     var marks: [Double: BeatFollower.Mark] = [:]
+    /// Bars that went wrong most in the last run, circled like a teacher does with a pencil.
+    var circledBars: Set<Int> = []
     var showsChords = false
     /// Off leaves the room for the numbers, so the music does not jump when they are switched.
     var showsFingers = true
@@ -53,7 +55,7 @@ struct GrandStaffView: View {
     }
 
     private var scrollTarget: Int {
-        cursor.map(score.bar(atBeat:)) ?? focusBars?.lowerBound ?? 1
+        cursor.map(score.bar(atBeat:)) ?? circledBars.min() ?? focusBars?.lowerBound ?? 1
     }
 
     private func scroll(_ proxy: ScrollViewProxy, lines: [ClosedRange<Int>], animated: Bool) {
@@ -200,6 +202,14 @@ private struct SystemCanvas: View {
                                  color: isActive(bar: bar, hand: hand) ? .textPrimary.opacity(0.8) : .textPrimary.opacity(0.3), in: context)
                     }
                 }
+            }
+
+            for bar in bars where staff.circledBars.contains(bar) {
+                // Over the finger numbers, and with its corner under the number of the bar.
+                let top = y(Self.topLine + 4, .right) - s * (0.7 + CGFloat(extraAbove))
+                let right = min(barX(bar + 1) + s * 0.4, size.width - s * 0.2)
+                let rect = CGRect(x: barX(bar) - s * 0.4, y: top, width: right - barX(bar) + s * 0.4, height: size.height - s * 0.5 - top)
+                context.stroke(pencilLoop(in: rect), with: .color(.wrongNote), style: StrokeStyle(lineWidth: max(s * 0.26, 2), lineCap: .round, lineJoin: .round))
             }
         }
     }
@@ -377,6 +387,21 @@ private struct SystemCanvas: View {
         return (stem, flags, dotPath)
     }
 
+    /// A loop drawn by hand: it leans inwards on its way round, so its end passes inside its start.
+    private func pencilLoop(in rect: CGRect) -> Path {
+        // Nearly a rectangle, so it goes around the notes and finger numbers in the corners of the bar.
+        let bend = { (value: Double) in (value < 0 ? -1 : 1) * pow(abs(value), 1.0 / 3) }
+        return Path { path in
+            for step in 0...90 {
+                let turn = Double(step) / 84
+                let angle = (turn * 360 - 115) * .pi / 180
+                let point = CGPoint(x: rect.midX + rect.width / 2 * (1 - 0.05 * turn) * bend(cos(angle)),
+                                    y: rect.midY + rect.height / 2 * (1 - 0.015 * turn) * bend(sin(angle)))
+                if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+        }
+    }
+
     private func line(from start: CGPoint, to end: CGPoint) -> Path {
         Path { $0.move(to: start); $0.addLine(to: end) }
     }
@@ -406,7 +431,8 @@ extension SystemCanvas: Equatable {
         let start = score.startBeat(ofBar: bars.lowerBound), end = score.startBeat(ofBar: bars.upperBound + 1)
         let cursor = staff.cursor.flatMap { (start..<end).contains($0) ? $0 : nil }
         return [score, staff.focusBars, staff.hands, cursor, cursor == nil ? nil : staff.wrongNote, staff.marks.filter { (start..<end).contains($0.key) },
-                staff.playedBefore.map { min(max($0, start), end) }, staff.showsChords, staff.showsFingers, staff.showsBass, staff.spacing]
+                staff.playedBefore.map { min(max($0, start), end) }, staff.circledBars.filter(bars.contains),
+                staff.showsChords, staff.showsFingers, staff.showsBass, staff.spacing]
     }
 }
 
