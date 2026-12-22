@@ -39,7 +39,7 @@ It must report no errors. Fix warnings unless there is a reason.
   Each starts on a bar line and holds until the next one. `key`,
   `timeSignature` and `tempo` above are the ones at the start. The app starts
   a new line of music at each new key or time signature.
-- `tempo`: quarter notes per minute.
+- `tempo`: quarter notes per minute, a positive whole number.
 - `start`, `beats`: in quarter-note beats from the start (0.5 = eighth).
   Bar = floor(start / beatsPerBar) + 1, where beatsPerBar is in quarter
   notes (6/8 is 3). After a time signature change, bars count on from the
