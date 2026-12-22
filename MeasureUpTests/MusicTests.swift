@@ -28,7 +28,7 @@ struct ChordParsingTests {
         #expect(chord.name == "Csus4")
     }
 
-    @Test(arguments: ["", "H", "Cx", "C/", "C/H", "Cmaj9", "m"])
+    @Test(arguments: ["", "H", "Cx", "C/", "C/H", "Cmaj13", "m"])
     func rejectsInvalid(name: String) {
         #expect(Chord(name: name) == nil)
     }

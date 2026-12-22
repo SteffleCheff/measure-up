@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum ChordQuality: String, CaseIterable, Sendable {
-    case major, minor, dominant7, major7, minor7, diminished, sus2, sus4, add9
+    case major, minor, dominant7, major7, minor7, diminished, sus2, sus4, add9, augmented, diminished7, dominant9, major9, minor9
 
     var suffix: String {
         switch self {
@@ -14,6 +14,11 @@ nonisolated enum ChordQuality: String, CaseIterable, Sendable {
         case .sus2: "sus2"
         case .sus4: "sus4"
         case .add9: "add9"
+        case .augmented: "aug"
+        case .diminished7: "dim7"
+        case .dominant9: "9"
+        case .major9: "maj9"
+        case .minor9: "m9"
         }
     }
 
@@ -28,8 +33,16 @@ nonisolated enum ChordQuality: String, CaseIterable, Sendable {
         case .sus2: [0, 2, 7]
         case .sus4: [0, 5, 7]
         case .add9: [0, 4, 7, 14]
+        case .augmented: [0, 4, 8]
+        case .diminished7: [0, 3, 6, 9]
+        case .dominant9: [0, 4, 7, 10, 14]
+        case .major9: [0, 4, 7, 11, 14]
+        case .minor9: [0, 3, 7, 10, 14]
         }
     }
+
+    /// Five notes, more than one hand holds well: the left hand takes the root, and the fifth may stay out.
+    var isNinth: Bool { intervals.count == 5 }
 }
 
 nonisolated struct Chord: Hashable, Sendable {
@@ -79,8 +92,34 @@ nonisolated struct Chord: Hashable, Sendable {
     }
 
     /// True when the played notes contain exactly this chord's pitch classes, in any inversion or octave.
+    /// A ninth is complete without its fifth.
     func matches(_ notes: Set<Int>) -> Bool {
-        Set(notes.map(Note.pitchClass)) == pitchClasses
+        let played = Set(notes.map(Note.pitchClass))
+        return played == pitchClasses || (quality.isNinth && played == pitchClasses.subtracting([Note.pitchClass(root + 7)]))
+    }
+
+    /// The name of each note, on the letter it has in the chord: the seventh of C7 is a B flat, not an A sharp.
+    /// A note that would need a double sharp or flat gets its plain name.
+    var noteNames: [String] {
+        let letters = Array("CDEFGAB"), naturals = [0, 2, 4, 5, 7, 9, 11]
+        guard let rootLetter = Note.name(pitchClass: root, flats: flats).first.flatMap(letters.firstIndex(of:)) else { return [] }
+        return quality.intervals.map { interval in
+            // The letters a chord skips: root, second (or ninth), third, fourth, fifth and seventh.
+            let steps = interval == 0 ? 0 : interval % 12 <= 2 ? 1 : interval <= 4 ? 2 : interval == 5 ? 3 : interval <= 8 ? 4 : 6
+            let letter = (rootLetter + steps) % 7, pitchClass = Note.pitchClass(root + interval)
+            let sign = Note.pitchClass(pitchClass - naturals[letter] + 6) - 6
+            return abs(sign) > 1 ? Note.name(pitchClass: pitchClass, flats: flats) : String(letters[letter]) + ["b", "", "#"][sign + 1]
+        }
+    }
+
+    /// Where the hands play it on the keys that every screen shows: a ninth with its root in the left hand and the other
+    /// notes close together in the right one, any other chord close together around middle C.
+    var practiceNotes: [Int] {
+        if quality.isNinth {
+            return [Note.middleC - 12 + root] + [quality.intervals[1], quality.intervals[3], quality.intervals[4]].map { Note.middleC + Note.pitchClass(root + $0) }.sorted()
+        }
+        let notes = midiNotes
+        return (notes.last ?? 0) > 76 ? notes.map { $0 - 12 } : notes
     }
 
     /// Names the chord in a set of pressed MIDI notes. The lowest note becomes the slash bass.

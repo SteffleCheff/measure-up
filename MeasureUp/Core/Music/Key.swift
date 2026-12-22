@@ -69,11 +69,12 @@ nonisolated struct Key: Hashable, Sendable {
         diatonicChords.enumerated().map { Self.numeral(degree: $0.offset + 1, quality: $0.element.quality) }
     }
 
-    private static func numeral(degree: Int, quality: ChordQuality) -> String {
+    static func numeral(degree: Int, quality: ChordQuality) -> String {
         let roman = ["I", "II", "III", "IV", "V", "VI", "VII"][degree - 1]
         return switch quality {
         case .major: roman
         case .diminished: roman.lowercased() + "°"
+        case .dominant7: roman + "7"
         default: roman.lowercased()
         }
     }
