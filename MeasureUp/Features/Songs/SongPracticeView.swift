@@ -149,7 +149,7 @@ struct SongPracticeView: View {
         // shortcut: a run without a clean bar saves nothing, so the song still counts as unseen for reading. Keep a "played" mark if that gets abused.
         let wasUnseen = progress.songBests(for: score.id).isEmpty
         progress.recordSongRun(songID: score.id, cleanBars: cleanBars, hands: settings.hands, tempo: tempo)
-        progress.logPlay(TodayItem.song(score).key, result: Double(cleanBars.filter(settings.bars.contains).count) / Double(settings.bars.count))
+        progress.logRun(of: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo)
         progress.recordSkillPasses(PathProgress.skillsPassed(
             bySong: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo,
             bests: progress.songBests(for: score.id), wasUnseen: wasUnseen, passed: Set(progress.skillsLastPassed.keys),

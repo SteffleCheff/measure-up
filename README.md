@@ -34,6 +34,7 @@ Content check (seconds):
 
 ```sh
 python3 -I tools/check-content.py MeasureUp/Resources/Content
+python3 -I tools/test-check-content.py  # tests the check itself
 ```
 
 Unit tests (about 2 minutes) and UI tests (about 5 minutes) run on any iPhone simulator, for example:

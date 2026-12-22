@@ -235,7 +235,7 @@ enum PathProgress {
     // MARK: Finished songs
 
     /// What a song still needs to be finished: bars not yet clean in time with both hands at full tempo, and days with a
-    /// good run (`songCleanShare` or more) still to come.
+    /// good run of the whole song still to come.
     struct Finish: Equatable {
         let barsLeft: Int
         let daysLeft: Int
@@ -245,9 +245,17 @@ enum PathProgress {
     static func finish(_ score: Score, bests: [SongBarBest], plays: [PlayRecord], calendar: Calendar = .current) -> Finish {
         let clean = Set(bests.filter { $0.hands == Hands.both.rawValue && $0.bestTempo >= PathTuning.finishedTempo - 0.001 }.map(\.bar))
         let barsWithNotes = Set(ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: .both).map { score.bar(atBeat: $0.start) })
-        let key = TodayItem.song(score).key
-        let goodDays = Set(plays.filter { $0.item == key && $0.result >= PathTuning.songCleanShare }.map { calendar.startOfDay(for: $0.date) })
+        let goodDays = Set(plays.filter { isGoodRun($0, of: score) }.map { calendar.startOfDay(for: $0.date) })
         return Finish(barsLeft: barsWithNotes.subtracting(clean).count, daysLeft: max(0, 2 - goodDays.count))
+    }
+
+    /// A run of the whole song in time, with both hands at full tempo, and clean enough (`songCleanShare` or more).
+    private static func isGoodRun(_ play: PlayRecord, of score: Score) -> Bool {
+        guard play.item == TodayItem.song(score).key, play.result >= PathTuning.songCleanShare else { return false }
+        // Runs saved before the app kept their bars still count, so no finished song opens again.
+        guard let firstBar = play.firstBar, let lastBar = play.lastBar else { return true }
+        return firstBar == 1 && lastBar == score.barCount && play.hands == Hands.both.rawValue
+            && (play.tempo ?? 0) >= PathTuning.finishedTempo - 0.001
     }
 
     static func isFinished(_ score: Score, bests: [SongBarBest], plays: [PlayRecord]) -> Bool {
