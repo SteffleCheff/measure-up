@@ -27,19 +27,21 @@ struct TuneStaff: View {
             // As big as home's clef, so its curl wraps the G line.
             context.draw(Text(verbatim: "𝄞").font(.system(size: gap * 8.6)).foregroundStyle(Color.textPrimary.opacity(0.85)),
                          at: CGPoint(x: gap * 1.7, y: y(4) - gap * 0.35))
-            let left = gap * 3.6
+            let left = gap * 4.1
             let slot = (size.width - left - gap * 0.6) / CGFloat(steps.count)
             // Many notes on a narrow screen get smaller heads, so they never touch.
             let width = min(gap * 1.3, slot * 0.85), height = width * 0.72
+            // Neighbours keep their own ledger lines.
+            let ledger = min(width * 0.9, slot * 0.42)
             for (index, step) in steps.enumerated() {
                 let x = left + slot * (CGFloat(index) + 0.5)
                 let isFilled = index < filled, isNext = showsNext && index == filled
                 let ink: Color = isNext ? .accent : isFilled ? .textPrimary : .textSecondary.opacity(0.7)
-                for ledger in stride(from: -2, through: step, by: -2) {
-                    context.stroke(line(x - width * 0.9, y(ledger), x + width * 0.9, y(ledger)), with: .color(.textPrimary.opacity(0.4)), lineWidth: 1)
+                for ledgerStep in stride(from: -2, through: step, by: -2) {
+                    context.stroke(line(x - ledger, y(ledgerStep), x + ledger, y(ledgerStep)), with: .color(.textPrimary.opacity(0.4)), lineWidth: 1)
                 }
-                for ledger in stride(from: 10, through: step, by: 2) {
-                    context.stroke(line(x - width * 0.9, y(ledger), x + width * 0.9, y(ledger)), with: .color(.textPrimary.opacity(0.4)), lineWidth: 1)
+                for ledgerStep in stride(from: 10, through: step, by: 2) {
+                    context.stroke(line(x - ledger, y(ledgerStep), x + ledger, y(ledgerStep)), with: .color(.textPrimary.opacity(0.4)), lineWidth: 1)
                 }
                 let isUp = step < 4
                 let stem = isUp ? line(x + width * 0.46, y(step), x + width * 0.46, y(step) - gap * 2.9)
@@ -69,13 +71,14 @@ struct PlayButton: View {
     /// What it plays, for VoiceOver.
     let label: String
     let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 44
 
     var body: some View {
         Button(action: action) {
             Image(systemName: isPlaying ? "stop.fill" : "play.fill")
                 .foregroundStyle(Color.textPrimary)
-                .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(Color.divider))
+                .frame(width: size, height: size)
+                .overlay(Circle().strokeBorder(Color.textSecondary.opacity(0.5)))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -141,20 +144,22 @@ struct MapRow: View {
     var isStrong = false
     /// The word on the right in brass.
     var highlightsValue = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let word = value.map { Text($0).font(.subheadline).foregroundStyle(highlightsValue ? Color.accent : Color.textSecondary) }
+        // At the largest text sizes there is no room beside the title, so the word goes under it.
+        let isBelow = dynamicTypeSize.isAccessibilitySize
         HStack(spacing: 12) {
             if let look { MapHead(look: look) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fontWeight(isStrong ? .semibold : .regular).foregroundStyle(Color.textPrimary)
                 if let detail { Text(detail).font(.footnote).foregroundStyle(Color.textSecondary) }
+                if isBelow { word }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            if let value {
-                Text(value).font(.subheadline).foregroundStyle(highlightsValue ? Color.accent : Color.textSecondary)
-                    .multilineTextAlignment(.trailing)
-            }
+            if !isBelow { word.multilineTextAlignment(.trailing) }
         }
         .padding(.vertical, 8)
         .frame(minHeight: 48)

@@ -259,9 +259,9 @@ private struct SystemCanvas: View {
     }
 
     private func drawClef(_ clef: Clef, at x: CGFloat, size: CGFloat = 1, y: (Int) -> CGFloat, color: Color, in context: GraphicsContext) {
-        let text = clef == .treble ? Text(verbatim: "𝄞").font(.system(size: spacing * 6.4 * size)) : Text(verbatim: "𝄢").font(.system(size: spacing * 3.6 * size))
+        let text = clef == .treble ? Text(verbatim: "𝄞").font(.system(size: spacing * 8.6 * size)) : Text(verbatim: "𝄢").font(.system(size: spacing * 3.6 * size))
         // The treble clef curls around the G line, the dots of the bass clef sit around the F line, also when it is small.
-        let step = clef == .treble ? y(2) - spacing * 0.5 * size : y(6) + spacing * 0.5 * size
+        let step = clef == .treble ? y(4) - spacing * 0.35 * size : y(6) + spacing * 0.5 * size
         context.draw(text.foregroundStyle(color), at: CGPoint(x: x, y: step))
     }
 

@@ -57,11 +57,7 @@ struct LearningPathView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Your path").font(.screenTitle).foregroundStyle(Color.textPrimary)
-                    Text("\(path.learnedCount) of \(path.map.things.count) things learned")
-                        .monospacedDigit().foregroundStyle(Color.textSecondary)
-                        .accessibilityIdentifier("path-count")
-                        .padding(.bottom, 12)
+                    Text("Your path").font(.screenTitle).foregroundStyle(Color.textPrimary).padding(.bottom, 12)
                     ForEach(path.map.stages) { stage in
                         Divider()
                         section(stage).padding(.vertical, 18).id(stage.number)
@@ -78,8 +74,16 @@ struct LearningPathView: View {
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle("Your path")
         .navigationBarTitleDisplayMode(.inline)
-        // The page has its own large title.
-        .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+        // In the bar, because the page opens at the learner's stage, with its title above that.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("\(path.learnedCount) of \(path.map.things.count) things learned")
+                    .font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color.textPrimary)
+                    .accessibilityIdentifier("path-count")
+            }
+        }
+        .toolbarBackground(Color.appBackground, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .closeButton(close)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-path")
@@ -122,8 +126,6 @@ struct LearningPathView: View {
             }
             if let tune = StageTune.all[stage.number] {
                 TuneStaff(steps: tune.steps, filled: learned, showsNext: isHere)
-            } else {
-                TuneStaff(steps: [], filled: 0)
             }
             if isOpen(stage.number) {
                 if things.isEmpty {

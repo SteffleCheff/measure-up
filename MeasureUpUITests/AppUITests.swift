@@ -563,7 +563,8 @@ final class AppUITests: XCTestCase {
         let home = element(app, "screen-home")
         home.pinch(withScale: 2, velocity: 2)
         XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
-        element(app, "screen-path").pinch(withScale: 0.5, velocity: -2)
+        // The path closes with the system's own pinch for a screen that grew out of its place, which wants the fingers close together.
+        element(app, "screen-path").pinch(withScale: 0.2, velocity: -5)
         let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-next"))
         XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, "back on today")
     }

@@ -61,6 +61,14 @@ struct ThingGuide {
         }
     }
 
+    /// Nothing to do now: learned, or waiting for the day to show it again.
+    var isAtRest: Bool {
+        switch action() {
+        case .wait, .nothing: true
+        default: false
+        }
+    }
+
     /// Practising, also right away for a learner who knows it already.
     var practise: Action {
         if let practice = practices.first(where: { !passed.contains($0.id) }) ?? practices.last { return .practise(practice) }

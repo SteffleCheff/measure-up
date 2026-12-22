@@ -36,6 +36,8 @@ struct ThingView: View {
         }
         .background(Color.appBackground.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.appBackground, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .mapCover($play)
         .onNoteOn(perform: hear)
         .onChange(of: play == nil) { if play == nil { refresh() } }
@@ -74,7 +76,7 @@ struct ThingView: View {
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
-            .safeAreaInset(edge: .bottom) { footer(guide) }
+            .safeAreaInset(edge: .bottom) { if message != nil || !guide.isAtRest { footer(guide) } }
             .onChange(of: tryStep) { if tryStep != nil { withAnimation { proxy.scrollTo(Self.phraseID, anchor: .top) } } }
         }
     }
@@ -95,7 +97,7 @@ struct ThingView: View {
                 .padding(.leading, -outset)
                 .allowsHitTesting(false)
                 .padding(.bottom, 8)
-            PianoKeyboardView(range: PianoKeyboardView.compactRange(covering: demo.events.flatMap(\.midi)),
+            PianoKeyboardView(range: Self.keys(covering: demo.events.flatMap(\.midi)),
                               targetNotes: lit(demo, hand: .right), targetID: follower?.current?.start ?? player.current?.start,
                               leftHandNotes: lit(demo, hand: .left), fingers: fingers(demo),
                               wrongNotes: wrongNote.map { [$0] } ?? [], showLabels: showsNames,
@@ -106,10 +108,19 @@ struct ThingView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    /// The notes on the keys: those to play or heard now, else the whole phrase if it is only a few keys.
+    /// The notes on the keys: those to play or heard now, else a short melody as a whole, or the first chord.
     private func shown(_ demo: Score) -> [ScoreEvent] {
         if let current = follower?.current ?? player.current { return current.events }
-        return Set(demo.events.flatMap(\.midi)).count <= 8 ? demo.events : ScoreMoment.moments(in: demo, bars: 1...demo.barCount, hands: .both).first?.events ?? []
+        let moments = ScoreMoment.moments(in: demo, bars: 1...demo.barCount, hands: .both)
+        let isShortMelody = moments.allSatisfy { $0.notes.count == 1 } && Set(moments.flatMap(\.notes)).count <= 8
+        return isShortMelody ? demo.events : moments.first?.events ?? []
+    }
+
+    /// From the lowest key of the phrase, at least ten white keys, so no half of the keyboard stays empty.
+    private static func keys(covering notes: [Int]) -> ClosedRange<Int> {
+        let lowest = notes.min() ?? 60, low = Note.isBlack(lowest) ? lowest - 1 : lowest
+        let highest = max(notes.max() ?? 76, low + 16)
+        return low...(Note.isBlack(highest) ? highest + 1 : highest)
     }
 
     private func lit(_ demo: Score, hand: ScoreEvent.Hand) -> Set<Int> {
