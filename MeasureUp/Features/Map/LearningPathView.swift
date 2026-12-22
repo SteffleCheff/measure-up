@@ -124,8 +124,17 @@ struct LearningPathView: View {
                 .accessibilityIdentifier("stage-\(stage.number)")
                 if learned > 0 { playButton(stage.number, learned: learned) }
             }
-            if let tune = StageTune.all[stage.number] {
-                TuneStaff(steps: tune.steps, filled: learned, showsNext: isHere)
+            // Only where the learner is or has been: a stage ahead stays quiet, with its name and one line.
+            if isHere || learned > 0, let tune = StageTune.all[stage.number] {
+                VStack(alignment: .leading, spacing: 2) {
+                    TuneStaff(steps: tune.steps, filled: learned, showsNext: isHere)
+                    // Says what the notes are, where the learner looks most.
+                    if isHere {
+                        Text("\(tune.title), \(learned) of \(things.count) notes. Each thing you learn fills in one more.")
+                            .font(.footnote).foregroundStyle(Color.textSecondary)
+                            .accessibilityIdentifier("path-tune")
+                    }
+                }
             }
             if isOpen(stage.number) {
                 if things.isEmpty {
@@ -141,7 +150,7 @@ struct LearningPathView: View {
 
     private func tuneText(_ stage: Int, learned: Int, count: Int) -> String {
         let title = StageTune.all[stage]?.title ?? ""
-        if learned == 0 { return "\(count) things to learn, with \(title)" }
+        if learned == 0 { return "\(count) things to learn" }
         if learned == count { return "\(title), complete" }
         return "\(count - learned) \(count - learned == 1 ? "note" : "notes") left of \(title)"
     }
