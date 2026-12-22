@@ -41,7 +41,8 @@ struct MapProgressTests {
     @Test func aPhraseReadsAsNotes() {
         let events = Phrase.events("C4e:1 -e C#4+Eb4h. A4t B4t C5t", hand: .right)
         #expect(events.map(\.midi) == [[60], [61, 63], [69], [71], [72]])
-        #expect(events.map(\.beats) == [0.5, 3, 1.0 / 3, 1.0 / 3, 1.0 / 3])
+        let third = 1.0 / 3
+        #expect(events.map(\.beats) == [0.5, 3, third, third, third])
         #expect(events[0].finger == 1 && events[1].start == 1 && events[2].start == 4)
     }
 
