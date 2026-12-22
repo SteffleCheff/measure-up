@@ -696,6 +696,8 @@ private struct HomeLayout {
     var lineNamesWidth: CGFloat = 0
     /// The least distance between two strands of the path: a skill's name under one and the title of the next.
     var minPathGap: CGFloat = 0
+    /// From the top of a strand's title down to its line, clear of the notes on it.
+    var pathTitleRoom: CGFloat = 0
 
     /// The notes and the path stay in a column this wide on iPad; the staff lines run across the whole screen.
     var content: (minX: CGFloat, width: CGFloat) {
@@ -711,10 +713,11 @@ private struct HomeLayout {
     var detailTop: CGFloat { labelsTop + labelsHeight + 12 }
     private var belowStaff: CGFloat { dayGap * 1.2 + labelsHeight + 12 + detailHeight }
     /// The path's strands on a screen with room for them. Room under the last for the level piece.
-    private var fittingPathGap: CGFloat { (size.height - 100) / CGFloat(Strand.allCases.count - 1) }
+    private var fittingPathGap: CGFloat { (size.height - minPathTop - 60) / CGFloat(Strand.allCases.count - 1) }
     /// The strands keep a readable distance and do not stretch over a tall iPad screen.
     private var pathGap: CGFloat { max(min(fittingPathGap, 120), minPathGap) }
-    private var pathTop: CGFloat { max(40, (size.height - 40 - CGFloat(Strand.allCases.count - 1) * pathGap) * 0.4) }
+    private var minPathTop: CGFloat { pathTitleRoom + 6 }
+    private var pathTop: CGFloat { max(minPathTop, (size.height - 40 - CGFloat(Strand.allCases.count - 1) * pathGap) * 0.4) }
     /// The height of the score. It is more than the screen's when the strands do not fit, and then the path scrolls.
     var contentHeight: CGFloat { fittingPathGap >= minPathGap ? size.height : lineYOnPath(Strand.allCases.count - 1) + 100 }
     /// Under the last strand: the level piece.
@@ -810,6 +813,7 @@ private struct HomeScore: View, Animatable {
     @ScaledMetric(relativeTo: .body) private var largeDetailHeight: CGFloat = 108
     @ScaledMetric(relativeTo: .caption2) private var lineNamesWidth: CGFloat = 64
     @ScaledMetric(relativeTo: .headline) private var minPathGap: CGFloat = 72
+    @ScaledMetric(relativeTo: .headline) private var pathTitleRoom: CGFloat = 34
     /// On iPad the staff is bigger, and so is its text.
     private var isLarge: Bool { sizeClass == .regular }
     let open: (TodayItem, String) -> Void
@@ -823,7 +827,7 @@ private struct HomeScore: View, Animatable {
     var body: some View {
         let layout = HomeLayout(size: size, zoom: zoom, daysBack: daysBack, level: level, labelsHeight: isLarge ? largeLabelsHeight : labelsHeight,
                                 detailHeight: isLarge ? largeDetailHeight : detailHeight, lineNamesWidth: lineNamesWidth * (isLarge ? 1.4 : 1),
-                                minPathGap: minPathGap)
+                                minPathGap: minPathGap, pathTitleRoom: pathTitleRoom)
         let visible = pages.indices.filter { abs(daysBack - CGFloat($0)) < 1.5 }
         let dayOpacity = max(0, 1 - zoom * 2)
         let today = notes(of: 0, layout: layout)
@@ -1028,7 +1032,7 @@ private struct HomeScore: View, Animatable {
                 .font(.system(.headline, design: .serif))
                 .foregroundStyle(Color.textPrimary)
                 .frame(width: layout.content.width - 2 * layout.pathMargin)
-                .offset(x: layout.content.minX + layout.pathMargin, y: layout.lineY(Strand.allCases.firstIndex(of: strand) ?? 0) - 34)
+                .offset(x: layout.content.minX + layout.pathMargin, y: layout.lineY(Strand.allCases.firstIndex(of: strand) ?? 0) - layout.pathTitleRoom)
                 .opacity(max(0, zoom * 2 - 1))
                 .accessibilityHidden(true)
             }

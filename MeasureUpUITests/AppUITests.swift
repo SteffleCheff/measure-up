@@ -507,10 +507,8 @@ final class AppUITests: XCTestCase {
     /// On a short screen, and with large text, the strands of the path keep their distance and the path scrolls to the last one.
     @MainActor
     func testThePathScrollsWhereItDoesNotFit() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         for (name, orientation, textSize) in [("landscape", UIDeviceOrientation.landscapeLeft, "L"), ("large-text", .portrait, "XXXL")] {
-            XCUIDevice.shared.orientation = orientation
-            let app = launch(screen: nil, textSize: textSize)
+            let app = launch(screen: nil, textSize: textSize, orientation: orientation)
             XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
             element(app, "home-path").tap()
             let first = element(app, "skill-five-finger-right"), second = element(app, "skill-treble"), last = element(app, "skill-soft-loud")
@@ -519,7 +517,13 @@ final class AppUITests: XCTestCase {
             screenshot(app, "path-\(name)")
             XCTAssertGreaterThan(second.frame.midY - first.frame.midY, 65, "the strands keep their distance, \(name)")
 
-            for _ in 0..<4 where !last.isHittable { app.swipeUp() }
+            // Between the header and the level buttons: in landscape a swipe over the whole screen starts on the header.
+            let top = element(app, "home-today").frame.maxY + 10, bottom = element(app, "path-level-0").frame.minY - 10
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            for _ in 0..<8 where !last.isHittable {
+                origin.withOffset(CGVector(dx: app.frame.midX, dy: bottom))
+                    .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top)))
+            }
             XCTAssertTrue(last.isHittable, "the path scrolls to the last strand, \(name)")
             screenshot(app, "path-\(name)-end")
 
@@ -531,7 +535,10 @@ final class AppUITests: XCTestCase {
     }
 
     /// Most tests start in the songbook. `screen: nil` starts on home. `textSize` is the end of a content size category, such as "XXXL".
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, textSize: String? = nil) -> XCUIApplication {
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, textSize: String? = nil,
+                        orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
+        // Every test sets it, so a test that fails in landscape does not leave the next one there.
+        XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
