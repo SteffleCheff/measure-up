@@ -11,12 +11,15 @@ struct RoundMistakes: Equatable {
 
     private var slips: [Slip] = []
     private var early = 0, late = 0, missed = 0, extra = 0
+    /// "extra tap", or "wrong note" where the notes are written.
+    private var extraName = "extra tap"
 
     mutating func add(asked: String?, played: String? = nil) {
         slips.append(Slip(asked: asked, played: played))
     }
 
-    mutating func add(rhythm summary: BeatFollower.Summary) {
+    mutating func add(rhythm summary: BeatFollower.Summary, extra name: String = "extra tap") {
+        extraName = name
         early += summary.early
         late += summary.late
         missed += summary.missed
@@ -29,7 +32,7 @@ struct RoundMistakes: Equatable {
     }
 
     private var rhythmSentence: String? {
-        let parts = [(early, "early"), (late, "late"), (missed, "missed"), (extra, extra == 1 ? "extra tap" : "extra taps")]
+        let parts = [(early, "early"), (late, "late"), (missed, "missed"), (extra, extra == 1 ? extraName : extraName + "s")]
             .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
         guard !parts.isEmpty else { return nil }
         let tendency = BeatFollower.Summary(early: early, late: late).tendency
@@ -93,7 +96,7 @@ struct RoundReport: Equatable {
     var isTooShort: Bool { answers < PathTuning.minimumAnswers }
 
     /// What the percentage counts.
-    var measure: String { game == .rhythmTap ? "on time" : "right first time" }
+    var measure: String { game.countsTiming ? "on time" : "right first time" }
 
     var goalText: String {
         if reachesGoal { return "Goal reached" }
@@ -101,7 +104,7 @@ struct RoundReport: Equatable {
         return "The goal is \(Int((Self.goal * 100).rounded()))%"
     }
 
-    var mistakesText: String { mistakes.sentence ?? (game == .rhythmTap ? "Every note was on time." : "Everything was right first time.") }
+    var mistakesText: String { mistakes.sentence ?? (game.countsTiming ? "Every note was on time." : "Everything was right first time.") }
 
     var pointsText: String {
         score.points > previousBest ? "\(score.points) points, your best so far" : "\(score.points) points, your best is \(previousBest)"
