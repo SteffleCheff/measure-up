@@ -18,20 +18,18 @@ final class PathModel {
 
     var learnedCount: Int { states.values.filter(\.isLearned).count }
 
-    func refresh(songs scores: [Score], progress: ProgressStore, lastSongID: Score.ID) {
+    /// Returns what counts as learned but is not saved as such yet, with the day it was last shown.
+    func refresh(songs scores: [Score], plays: [PlayRecord], passed: [String: Date], lastSongID: Score.ID,
+                 isFinished: @escaping (Score) -> Bool) -> [(id: Thing.ID, day: Date)] {
         demands = Dictionary(scores.map { ($0, demands[$0] ?? SongDemands(score: $0, map: map)) }) { first, _ in first }
         songs = scores.compactMap { score in demands[score].map { (score, $0) } }
-        states = MapProgress.states(map: map, history: .init(plays: progress.plays, passed: progress.skillsLastPassed, songs: songs))
-        // Kept for good, so a later change of what a thing practises never takes it away.
-        for (id, state) in states where state.isLearned && progress.skillsLastPassed[MapProgress.recordKey(id)] == nil {
-            progress.recordLearned([id], at: state.lastShown ?? .now)
-        }
+        states = MapProgress.states(map: map, history: .init(plays: plays, passed: passed, songs: songs))
         stage = MapProgress.currentStage(map: map, states: states)
-        let isFinished = { (score: Score) in PathProgress.isFinished(score, bests: progress.songBests(for: score.id), plays: progress.plays) }
         today = MapPlan.today(map: map, states: states, songs: songs, lastSongID: lastSongID, isFinished: isFinished)
         nextSong = MapPlan.nextPiece(songs: songs, stage: stage, states: states, lastSongID: nil) { $0.id == lastSongID || isFinished($0) }?.score
         let piece = songs.first { $0.score.id == today.piece?.id }
         upNext = MapProgress.upNext(map: map, states: states, piece: piece.map { SongDistance(demands: $0.demands, states: states) })
+        return states.filter { $0.value.isLearned && passed[MapProgress.recordKey($0.key)] == nil }.map { ($0.key, $0.value.lastShown ?? .now) }
     }
 
     func state(of thing: Thing) -> ThingProgress { states[thing.id] ?? ThingProgress() }

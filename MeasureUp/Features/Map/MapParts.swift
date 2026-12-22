@@ -244,6 +244,16 @@ extension View {
     }
 }
 
+extension PathModel {
+    func refresh(songs: [Score], progress: ProgressStore, lastSongID: Score.ID) {
+        let learned = refresh(songs: songs, plays: progress.plays, passed: progress.skillsLastPassed, lastSongID: lastSongID) { score in
+            PathProgress.isFinished(score, bests: progress.songBests(for: score.id), plays: progress.plays)
+        }
+        // Kept for good, so a later change of what a thing practises never takes it away.
+        for thing in learned { progress.recordLearned([thing.id], at: thing.day) }
+    }
+}
+
 /// A page the map opens.
 enum MapPage: Hashable {
     case thing(Thing.ID)
