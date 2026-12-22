@@ -9,8 +9,18 @@ import re
 import sys
 from pathlib import Path
 
-BEATS = {0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4}
-TIME_SIGNATURES = {(4, 4), (3, 4), (2, 4), (3, 8), (6, 8), (12, 8)}
+# Whole to 64th notes with no dot, one dot or two.
+LENGTHS = [length * dots for length in (4, 2, 1, 0.5, 0.25, 0.125, 0.0625) for dots in (1, 1.5, 1.75)]
+# Groups the app finds from the length alone, see `WrittenLength` in ScoreModels.swift.
+COMMON_TUPLETS = [(3, 2), (5, 4), (7, 4), (9, 8)]
+# The app keeps beats on a grid of this many steps, see `BeatGrid`.
+TICKS = 10080
+TOLERANCE = 0.001
+TIME_SIGNATURES = {(2, 2), (3, 2), (4, 2), *((beats, 4) for beats in (2, 3, 4, 5, 6, 7, 9)),
+                   *((beats, 8) for beats in (2, 3, 4, 5, 6, 7, 8, 9, 12)), (3, 16), (6, 16), (9, 16), (12, 16)}
+DYNAMICS = {"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "sf", "fp"}
+SPANS = {"crescendo", "diminuendo", "slur", "pedal"}
+ON_NOTES = {"staccato", "tenuto", "accent", "fermata", "trill", "mordent", "turn", "grace", "arpeggio"}
 SUFFIXES = {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "maj7": [0, 4, 7, 11], "m7": [0, 3, 7, 10],
             "dim": [0, 3, 6], "sus2": [0, 2, 7], "sus4": [0, 5, 7], "add9": [0, 4, 7, 2]}
 LETTERS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -59,6 +69,68 @@ def check_tempo(tempo, where):
         errors.append(f"{where}: tempo must be a positive whole number, not {json.dumps(tempo)}")
 
 
+def is_length(beats):
+    return any(abs(beats - length) < TOLERANCE for length in LENGTHS)
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def check_length(event, at):
+    beats, tuplet = event["beats"], event.get("tuplet")
+    if tuplet is None:
+        if not is_length(beats) and not any(is_length(beats * many / time) for many, time in COMMON_TUPLETS):
+            errors.append(f"{at}: beats {beats} is no note length, split it with a tie or add its tuplet")
+    elif not (isinstance(tuplet, list) and len(tuplet) == 2 and all(type(part) is int and part > 0 for part in tuplet)):
+        errors.append(f"{at}: tuplet must be two whole numbers like [3, 2]")
+    elif not is_length(beats * tuplet[0] / tuplet[1]):
+        errors.append(f"{at}: beats {beats} is no note length in a {tuplet[0]}:{tuplet[1]} group")
+    # A group of 11 or 13 has no place on the grid, so only the common ones can be checked for lost decimals.
+    if tuplet is None or tuplet[0] in (3, 5, 6, 7, 9):
+        for field in ("start", "beats"):
+            ticks = event[field] * TICKS
+            if abs(ticks - round(ticks)) > 0.06:
+                errors.append(f"{at}: {field} {event[field]} is off the beat, write at least 5 decimals")
+
+
+def check_names(event, at):
+    names = event["names"]
+    if len(names) != len(event["midi"]):
+        errors.append(f"{at}: names must have one name for each note of midi")
+        return
+    for name, note in zip(names, event["midi"]):
+        match = re.fullmatch(r"([A-G])(#|##|b|bb|)", name)
+        if not match or (LETTERS[match[1]] + match[2].count("#") - match[2].count("b") - note) % 12:
+            errors.append(f"{at}: {name!r} is no name for midi {note}")
+
+
+def check_signs(score, where, end):
+    """The clefs and marks."""
+    for field in ("clefs", "marks"):
+        starts = [sign.get("start") for sign in score.get(field, [])]
+        if not all(map(is_number, starts)):
+            errors.append(f"{where}: each of {field} needs a start")
+            return
+        if starts != sorted(starts):
+            errors.append(f"{where}: {field} are not sorted by start")
+    for clef in score.get("clefs", []):
+        if clef.get("hand") not in ("R", "L") or clef.get("clef") not in ("treble", "bass"):
+            errors.append(f"{where}: clef at beat {clef['start']} needs hand R or L, and clef treble or bass")
+    for mark in score.get("marks", []):
+        at, kind = f"{where}: mark at beat {mark['start']}", mark.get("kind")
+        if kind not in DYNAMICS | SPANS | ON_NOTES:
+            errors.append(f"{at}: unknown kind {kind!r}")
+        elif (kind in SPANS) != ("end" in mark):
+            errors.append(f"{at}: {kind} {'needs an end' if kind in SPANS else 'has no end'}")
+        elif "end" in mark and not mark["start"] <= mark["end"] <= end + TOLERANCE:
+            errors.append(f"{at}: {kind} ends at {mark['end']}, outside the song or before it starts")
+        if mark.get("hand", "R") not in ("R", "L"):
+            errors.append(f"{at}: hand must be R or L")
+        if (kind == "grace") != ("midi" in mark):
+            errors.append(f"{at}: midi belongs to grace notes, and only to them")
+
+
 def check_score(score, where):
     if not need(score, ["id", "title", "composer", "source", "key", "timeSignature", "tempo", "events"], where):
         return None
@@ -103,42 +175,53 @@ def check_score(score, where):
     for index, event in enumerate(events):
         at = f"{where}: event {index} (start {event.get('start')})"
         if not need(event, ["start", "beats", "midi", "hand"], at):
-            continue
-        if event["beats"] not in BEATS:
-            errors.append(f"{at}: beats {event['beats']} not allowed")
-        if event["start"] < 0 or (event["start"] * 4) % 1:
-            errors.append(f"{at}: start must be a multiple of 0.25")
-        if bar(event["start"]) != bar(event["start"] + event["beats"] - 0.001):
+            return None
+        if not (is_number(event["start"]) and is_number(event["beats"]) and event["start"] >= 0 and event["beats"] > 0):
+            errors.append(f"{at}: start and beats must be numbers, start from 0 and beats above 0")
+            return None
+        check_length(event, at)
+        if bar(event["start"] + TOLERANCE) != bar(event["start"] + event["beats"] - TOLERANCE):
             errors.append(f"{at}: crosses a bar line, split it with a tie")
         if event["hand"] not in ("R", "L"):
             errors.append(f"{at}: hand must be R or L")
-        low, high = (55, 96) if event["hand"] == "R" else (28, 67)
-        if not event["midi"] or any(not low <= note <= high for note in event["midi"]):
-            errors.append(f"{at}: midi {event['midi']} outside {low}-{high} for hand {event['hand']}")
+        if not event["midi"] or any(type(note) is not int or not 21 <= note <= 108 for note in event["midi"]):
+            errors.append(f"{at}: midi {event['midi']} outside the piano, 21-108")
+            return None
+        if len(set(event["midi"])) != len(event["midi"]):
+            errors.append(f"{at}: midi {event['midi']} has a note twice")
+        if event.get("voice", 1) not in (1, 2, 3):
+            errors.append(f"{at}: voice must be 1, 2 or 3")
+        if event.get("staff", "R") not in ("R", "L"):
+            errors.append(f"{at}: staff must be R or L")
+        if "names" in event:
+            check_names(event, at)
         if "finger" in event and event["finger"] not in range(1, 6):
             errors.append(f"{at}: finger must be 1-5")
-    for hand in ("R", "L"):
-        own = sorted((event for event in events if event.get("hand") == hand and "start" in event), key=lambda event: event["start"])
+    for hand, voice in ((hand, voice) for hand in ("R", "L") for voice in (1, 2, 3)):
+        own = sorted((event for event in events if event.get("hand") == hand and event.get("voice", 1) == voice), key=lambda event: event["start"])
+        name = f"hand {hand}" + (f" voice {voice}" if voice > 1 else "")
         for before, after in zip(own, own[1:]):
-            if after["start"] < before["start"] + before["beats"] - 1e-9:
-                errors.append(f"{where}: hand {hand} overlaps at beat {after['start']}, one voice per hand")
-            if after.get("tie") and (abs(after["start"] - before["start"] - before["beats"]) > 1e-9 or after["midi"] != before["midi"]):
-                errors.append(f"{where}: tie at beat {after['start']} does not continue the note before it")
+            if after["start"] < before["start"] + before["beats"] - TOLERANCE:
+                errors.append(f"{where}: {name} overlaps at beat {after['start']}, write the held note as another voice")
+            if after.get("tie") and (abs(after["start"] - before["start"] - before["beats"]) > TOLERANCE or after["midi"] != before["midi"]):
+                errors.append(f"{where}: {name}, tie at beat {after['start']} does not continue the note before it")
         if own and own[0].get("tie"):
-            errors.append(f"{where}: first {hand} event cannot be tied")
+            errors.append(f"{where}: first event of {name} cannot be tied")
+    end = max(event["start"] + event["beats"] for event in events)
+    check_signs(score, where, end)
     chords = score.get("chords", [])
     for index, chord in enumerate(chords):
         parsed = parse_chord(chord.get("name", ""))
         if parsed is None:
             errors.append(f"{where}: chord {chord.get('name')!r} cannot be parsed")
             continue
-        left = [event for event in events if event.get("hand") == "L" and event.get("start") == chord.get("start") and not event.get("tie")]
+        left = [event for event in events if event.get("hand") == "L" and abs(event["start"] - chord.get("start", 0)) < TOLERANCE and not event.get("tie")]
         stray = {note % 12 for event in left for note in event["midi"]} - parsed[0]
         if stray:
             warnings.append(f"{where}: left hand at beat {chord['start']} has notes outside {chord['name']}")
     if [chord.get("start") for chord in chords] != sorted(chord.get("start", 0) for chord in chords):
         errors.append(f"{where}: chords are not sorted by start")
-    return bar(max(event["start"] + event["beats"] for event in events if "start" in event) - 0.001), events
+    return bar(end - TOLERANCE), events
 
 
 def check_map(data, where):

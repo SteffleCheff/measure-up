@@ -33,7 +33,8 @@ It must report no errors. Fix warnings unless there is a reason.
 
 - `key`: `C`, `G`, `F`, `Bb`, `Am`, `F#m`, ... The app draws the key signature
   and spells black keys with sharps or flats to match.
-- `timeSignature`: `[4,4]`, `[3,4]`, `[2,4]`, `[3,8]`, `[6,8]` or `[12,8]`.
+- `timeSignature`: any of `[2,2]`, `[3,2]`, `[4,2]`, `[2,4]` to `[7,4]`, `[9,4]`, `[2,8]` to
+  `[9,8]`, `[12,8]`, `[3,16]`, `[6,16]`, `[9,16]` and `[12,16]`.
 - `changes`: optional, for a song whose key, time signature or tempo changes, in order:
   `[{"start": 32, "key": "G"}, {"start": 64, "timeSignature": [2, 4]}, {"start": 96, "tempo": 120}]`.
   Each starts on a bar line and holds until the next one. `key`,
@@ -44,16 +45,49 @@ It must report no errors. Fix warnings unless there is a reason.
   Bar = floor(start / beatsPerBar) + 1, where beatsPerBar is in quarter
   notes (6/8 is 3). After a time signature change, bars count on from the
   bar where it starts.
-- `beats` must be one of 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.
+- `beats` is how long the note sounds. Without a group like a triplet it is a
+  whole (4), half, quarter, eighth, sixteenth, 32nd or 64th (0.0625) note,
+  with no dot, one dot (x 1.5) or two dots (x 1.75).
+- Triplets and other groups: `start` and `beats` hold the real time, with **at
+  least 5 decimals**. A triplet eighth is `"beats": 0.33333`, the last one of
+  the beat starts at `0.66667`. The app moves each number to an exact grid of
+  10080 steps in a beat, so rounding never adds up. Add `"tuplet": [3, 2]`
+  (three in the time of two) to each note of the group. The printed length is
+  `beats` x 3 / 2 and must be one of the lengths above. Any group works:
+  `[5, 4]`, `[6, 4]`, `[7, 4]`, `[11, 8]`, `[48, 32]`. The first number is
+  printed over the group. Without `tuplet` the app works it out from
+  `beats` for groups of 3, 5, 7 and 9 with no dotted notes.
 - A note never crosses a bar line. Split it and mark the second part with
-  `"tie": true` (same `midi`, starts exactly where the first one ends). A tied
-  note is drawn with a tie and is not played again.
+  `"tie": true` (same `midi`, starts exactly where the first one ends, in the
+  same voice). A tied note is drawn with a tie and is not played again. Split a
+  length that is no single note, like 2.5 beats, the same way.
 - `midi`: one note, or several for a chord that starts together. Middle C = 60.
-- `hand`: `R` (treble staff) or `L` (bass staff). Keep R in 55–96 and L in 28–67.
-- One voice per hand: an event in a hand ends before the next one in that hand
-  starts. Write a held note under moving notes as repeated or broken notes instead.
-- Gaps are rests and are drawn by the app. A pickup is written as a full
-  first bar that starts with rests.
+  Any key of the piano, 21 to 108, in both hands.
+- `hand`: `R` or `L`, the hand that plays. It is written on its own staff, R on
+  the upper and L on the lower one. `"staff": "L"` writes a note of the right
+  hand on the lower staff, and `"staff": "R"` the other way round.
+- `voice`: optional, where one hand plays several voices at once. 1 (or left
+  out) is the upper voice with stems up, 2 the lower one with stems down, 3 one
+  more in between. In each voice of a hand, a note ends before the next one
+  starts. Use `voice` only in the bars that need it.
+- `names`: optional, the name of each note in `midi`, in the same order:
+  `"midi": [63], "names": ["D#"]`. Names have `#`, `##`, `b`, `bb` or no sign.
+  Without it the app spells from the key, the chord and the next note. Add
+  names where that comes out wrong.
+- Gaps are rests and are drawn by the app, where no voice of the hand sounds. A
+  pickup is written as a full first bar that starts with rests.
+- Write a repeat once, without its repeat sign.
+- `clefs`: optional, where a staff changes its clef, in order:
+  `[{"start": 32, "hand": "L", "clef": "treble"}, {"start": 40, "hand": "L", "clef": "bass"}]`.
+  `hand` is the staff. Without it the R staff has the treble clef and the L staff the bass clef.
+- `marks`: optional signs, sorted by `start`. The app uses them to tell what a
+  song teaches. They do not change what the learner has to play.
+  `[{"kind": "p", "start": 0}, {"kind": "slur", "start": 0, "end": 4, "hand": "R"}]`
+  - loudness: `ppp`, `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sf`, `fp`
+  - with an `end`: `crescendo`, `diminuendo`, `slur` (`end` is where its last note ends), `pedal`
+  - on a note: `staccato`, `tenuto`, `accent`, `fermata`, `trill`, `mordent`, `turn`, `arpeggio`
+  - `grace`: small notes before the note at `start`, with `"midi": [71, 72]`
+  - `hand`: `R` or `L`. Leave it out for loudness and pedal.
 - `difficulty`: optional, 1 to 4. The app computes a rough difficulty from the
   score to sort songs in the skill path. Set it only for a song the formula
   places clearly wrong.
@@ -64,7 +98,6 @@ It must report no errors. Fix warnings unless there is a reason.
   the next one. Use them on every song with a harmony. Names: root + optional
   `m`, `7`, `maj7`, `m7`, `dim`, `sus2`, `sus4`, `add9`, and `/bass`.
   Roots use `#` or `b`. The left-hand notes at a chord's start must belong to it.
-- No triplets. Write swing as dotted eighth + sixteenth.
 
 ## Learning map: `learning-map.json`
 
