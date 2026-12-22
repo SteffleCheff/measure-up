@@ -154,16 +154,23 @@ final class ProgressStore {
 
     /// Logs a finished round or run for the history on home.
     func logPlay(_ item: String, result: Double, at date: Date = .now) {
+        log(PlayRecord(date: date, item: item, result: result))
+    }
+
+    private func log(_ play: PlayRecord) {
         // A round without one right answer does not count as done.
-        guard result > 0 else { return }
-        context.insert(PlayRecord(date: date, item: item, result: result))
+        guard play.result > 0 else { return }
+        context.insert(play)
         try? context.save()
         reloadPlays()
     }
 
     /// Logs a finished run of a song with the share of its bars with notes for `hands` that were clean.
-    func logRun(of score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, at date: Date = .now) {
-        logPlay(TodayItem.song(score).key, result: PathProgress.cleanShare(of: score, bars: bars, hands: hands, cleanBars: cleanBars).share, at: date)
+    /// `tempo` is nil at my pace.
+    func logRun(of score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, tempo: Double?, at date: Date = .now) {
+        log(PlayRecord(date: date, item: TodayItem.song(score).key,
+                       result: PathProgress.cleanShare(of: score, bars: bars, hands: hands, cleanBars: cleanBars).share,
+                       bars: bars, hands: hands, tempo: tempo))
     }
 
     private func reloadPlays() {
