@@ -105,7 +105,7 @@ enum PathProgress {
                              otherBests: (Score) -> [SongBarBest] = { _ in [] }) -> [Skill] {
         let analysis = SongAnalysis(score: score)
         // An exercise trains only its own skill, not the song skills its notes happen to have.
-        let isExercise = TechniqueExercise.allCases.contains { $0.score.id == score.id }
+        let isExercise = Practice.exercises[score.id] != nil
         return Skill.all.filter { skill in
             switch skill.test {
             case .exercises(let exercises):

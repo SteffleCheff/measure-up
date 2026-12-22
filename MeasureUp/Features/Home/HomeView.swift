@@ -461,7 +461,7 @@ struct HomeView: View {
 
     /// A song of today is learned right hand first, then with both hands. An exercise is always both parts.
     private func hands(for score: Score) -> Hands {
-        TechniqueExercise.allCases.contains { $0.score.id == score.id } ? .both
+        Practice.exercises[score.id] != nil ? .both
             : PathProgress.pieceHands(score, bests: progress.songBests(for: score.id), bars: PracticeSettings.saved(for: score).bars)
     }
 

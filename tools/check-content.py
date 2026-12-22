@@ -172,6 +172,40 @@ def check_map(data, where):
         errors.append(f"{where}: things must be sorted by stage, then by area")
 
 
+NOTE = re.compile(r"(-|[A-G][#b]?\d(?:\+[A-G][#b]?\d)*)([whqest]?)(\.?)(?::([1-5]))?")
+LENGTHS = {"w": 4, "h": 2, "": 1, "q": 1, "e": 0.5, "s": 0.25, "t": 1 / 3}
+
+
+def check_steps(data, things, where):
+    ids = [step.get("id") for step in data.get("things", [])]
+    if ids != things:
+        errors.append(f"{where}: needs one entry for each thing of the map, in the same order")
+    for step in data.get("things", []):
+        at = f"{where}: thing {step.get('id')}"
+        if not step.get("how"):
+            errors.append(f"{at}: how is missing")
+        demo = step.get("demo")
+        if demo is None or not need(demo, ["key", "timeSignature", "tempo", "right"], at):
+            continue
+        beats, unit = demo["timeSignature"]
+        bar, ends = beats * 4 / unit, set()
+        for hand in ("right", "left"):
+            time = 0
+            for token in demo.get(hand, "").split():
+                note = NOTE.fullmatch(token)
+                if not note:
+                    errors.append(f"{at}: cannot read {token}")
+                    break
+                length = LENGTHS[note[2]] * (1.5 if note[3] else 1)
+                if time % bar + length > bar + 0.01 and bar - time % bar > 0.01:
+                    errors.append(f"{at}: {token} goes over a bar line")
+                time += length
+            if time:
+                ends.add(round(time, 2))
+        if len(ends) != 1 or abs(max(ends) / bar - round(max(ends) / bar)) > 0.01:
+            errors.append(f"{at}: both hands must fill the same whole bars")
+
+
 def main(root):
     root = Path(root)
     map_path = root / "learning-map.json"
@@ -179,6 +213,9 @@ def main(root):
         data = load(map_path)
         if data is not None:
             check_map(data, map_path.name)
+            steps = load(root / "learning-steps.json")
+            if steps is not None:
+                check_steps(steps, [thing.get("id") for thing in data.get("things", [])], "learning-steps.json")
     songs = 0
     for path in sorted((root / "Scores").glob("*.json")):
         data = load(path)

@@ -26,7 +26,7 @@ enum TodayItem: Hashable, Identifiable {
             self = .warmUp(game, level: level)
         case ("song", 2):
             // A warm-up exercise is played like a song.
-            guard let score = (songs + TechniqueExercise.allCases.map(\.score)).first(where: { $0.id == parts[1] }) else { return nil }
+            guard let score = songs.first(where: { $0.id == parts[1] }) ?? Practice.exercises[parts[1]] else { return nil }
             self = .song(score)
         case ("test", 2):
             guard Skill.all.contains(where: { $0.id == parts[1] }) else { return nil }
