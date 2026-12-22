@@ -4,11 +4,17 @@ import SwiftUI
 /// spacing of the map are set here and in the three pages, never in the rules.
 
 /// The famous tune of a stage on a treble staff. Learned things fill in its notes from the left, the next one is brass.
-struct TuneStaff: View {
+struct TuneStaff: View, Animatable {
     let steps: [Int]
-    let filled: Int
+    /// How many notes are filled in. Between two numbers while a new note takes its ink.
+    var filled: Double
     var showsNext = false
     var gap: CGFloat = 7
+
+    var animatableData: Double {
+        get { filled }
+        set { filled = newValue }
+    }
 
     private var above: CGFloat { max(CGFloat((steps.max() ?? 8) - 8) * gap / 2 + gap * 1.2, gap * 2.2) }
     private var below: CGFloat { max(CGFloat(-(steps.min() ?? 0)) * gap / 2 + gap * 1.2, gap * 2.2) }
@@ -35,8 +41,9 @@ struct TuneStaff: View {
             let ledger = min(width * 0.9, slot * 0.42)
             for (index, step) in steps.enumerated() {
                 let x = left + slot * (CGFloat(index) + 0.5)
-                let isFilled = index < filled, isNext = showsNext && index == filled
-                let ink: Color = isNext ? .accent : isFilled ? .textPrimary : .textSecondary.opacity(0.7)
+                let ink = min(max(filled - Double(index), 0), 1)
+                let isFilled = ink == 1, isNext = showsNext && Double(index) == filled
+                let color: Color = isNext ? .accent : ink > 0 ? .textPrimary : .textSecondary.opacity(0.7)
                 for ledgerStep in stride(from: -2, through: step, by: -2) {
                     context.stroke(line(x - ledger, y(ledgerStep), x + ledger, y(ledgerStep)), with: .color(.textPrimary.opacity(0.4)), lineWidth: 1)
                 }
@@ -46,7 +53,7 @@ struct TuneStaff: View {
                 let isUp = step < 4
                 let stem = isUp ? line(x + width * 0.46, y(step), x + width * 0.46, y(step) - gap * 2.9)
                     : line(x - width * 0.46, y(step), x - width * 0.46, y(step) + gap * 2.9)
-                context.stroke(stem, with: .color(ink), lineWidth: isFilled || isNext ? 1.3 : 1)
+                context.stroke(stem, with: .color(color), lineWidth: isFilled || isNext ? 1.3 : 1)
                 let head = Path(ellipseIn: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
                     .applying(CGAffineTransform(rotationAngle: -0.38).concatenating(CGAffineTransform(translationX: x, y: y(step))))
                 if isNext {
@@ -54,9 +61,20 @@ struct TuneStaff: View {
                     context.fill(Path(ellipseIn: halo), with: .color(.accent.opacity(0.2)))
                 }
                 if isFilled || isNext {
-                    context.fill(head, with: .color(ink))
+                    context.fill(head, with: .color(color))
                 } else {
-                    context.stroke(head, with: .color(ink), lineWidth: 1.2)
+                    context.stroke(head, with: .color(color), lineWidth: 1.2)
+                }
+                if ink > 0, ink < 1 {
+                    // A new note takes its ink from the middle, in brass that turns to ink, with one ripple around it.
+                    var fresh = context
+                    fresh.translateBy(x: x, y: y(step))
+                    fresh.scaleBy(x: ink, y: ink)
+                    fresh.translateBy(x: -x, y: -y(step))
+                    fresh.fill(head, with: .color(.accent))
+                    let radius = gap * (1 + 1.6 * ink)
+                    context.stroke(Path(ellipseIn: CGRect(x: x - radius, y: y(step) - radius, width: radius * 2, height: radius * 2)),
+                                   with: .color(.accent.opacity(1 - ink)), lineWidth: 1.5)
                 }
             }
         }

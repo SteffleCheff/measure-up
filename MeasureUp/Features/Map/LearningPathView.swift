@@ -13,6 +13,9 @@ struct LearningPathView: View {
     /// The stages opened or closed by hand. The learner's own stage is open until closed.
     @State private var toggled: Set<Int> = []
     @State private var showsAll: Set<Int> = []
+    /// The filled notes of each tune as drawn. They catch up when the map is in view again, so the learner sees a new note ink in.
+    @State private var inked: [Int: Int] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What the right side shows until something is picked. It stays while the learner works on it.
     @State private var firstShown: Thing.ID?
     @State private var player = ScorePlayer()
@@ -41,9 +44,30 @@ struct LearningPathView: View {
             }
         }
         .background(Color.appBackground.ignoresSafeArea())
-        .onAppear { if firstShown == nil { firstShown = path.upNext.first?.id } }
+        .onAppear {
+            if firstShown == nil { firstShown = path.upNext.first?.id }
+            if inked.isEmpty { inked = learnedByStage }
+        }
+        .task(id: InkState(learned: path.learnedCount, isCovered: !pages.isEmpty)) { await inkNewNotes() }
         .onDisappear { player.stop() }
         .onChange(of: progress.plays.count) { refresh() }
+    }
+
+    private struct InkState: Equatable {
+        let learned: Int
+        let isCovered: Bool
+    }
+
+    private var learnedByStage: [Int: Int] {
+        Dictionary(uniqueKeysWithValues: path.map.stages.map { ($0.number, path.learnedCount(inStage: $0.number)) })
+    }
+
+    private func inkNewNotes() async {
+        guard inked != learnedByStage else { return }
+        // After the page over the map has moved away.
+        try? await Task.sleep(for: .milliseconds(450))
+        guard !Task.isCancelled else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 1)) { inked = learnedByStage }
     }
 
     private func refresh() {
@@ -127,7 +151,7 @@ struct LearningPathView: View {
             // Only where the learner is or has been: a stage ahead stays quiet, with its name and one line.
             if isHere || learned > 0, let tune = StageTune.all[stage.number] {
                 VStack(alignment: .leading, spacing: 2) {
-                    TuneStaff(steps: tune.steps, filled: learned, showsNext: isHere)
+                    TuneStaff(steps: tune.steps, filled: Double(inked[stage.number] ?? learned), showsNext: isHere)
                     // The name alone tells what the notes are. The learner asked for no more text here.
                     if isHere {
                         Text(tune.title)
