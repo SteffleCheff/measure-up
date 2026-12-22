@@ -23,10 +23,14 @@ It must report no errors. Fix warnings unless there is a reason.
   forbids changes or selling.
 - Songs are famous piano pieces, with the composer's own notes and as long as
   they are. Do not make a hard piece easier: it belongs to a later stage.
+- A tune from an orchestra piece may help to fill the first stages. Use the
+  composer's own tune and bass, note for note, and say in `source` which bars
+  and parts they are. Never invent a left hand.
 - When the notes of a song change so much that its bars are not the same any
   more, give it a new id. Otherwise clean bars of the old notes would count for
   the new ones.
-- No Christmas or birthday songs.
+- No birthday songs, and nothing that belongs to a holiday such as Christmas,
+  Easter or Halloween.
 
 ## Score: `Scores/<id>.json`
 
