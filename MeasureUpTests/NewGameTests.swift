@@ -120,8 +120,9 @@ struct NewGameTests {
         for level in 0...4 {
             let score = SightReading.run(level: level).score, looks = SightReading.lookAt(score)
             #expect(looks.count == 4)
-            #expect(looks[0].contains("sharp") || looks[0].contains("flat"))
-            #expect(level != 1 || looks[3] == "The hand moves in bar 5.")
+            #expect(looks[0].text.contains("sharp") || looks[0].text.contains("flat"))
+            #expect(looks[2].text.contains("hand"))
+            #expect(level != 1 || looks[3].text == "The hand moves in bar 5.")
         }
     }
 
@@ -196,8 +197,22 @@ struct NewGameTests {
         defer { session.stop() }
         // Bars 3 and 4 are silent: 8 beats in, each a little earlier.
         play(session, offset: { (8..<16).contains($0) ? -0.015 * Double($0 - 7) : 0 }, goesOn: false)
+        #expect(abs((session.beatOffsets[15] ?? 0) + 0.12) < 0.001 && session.beatOffsets.count == 24)
         #expect(session.message == "In the silence you got faster")
         #expect(session.score.wrong == 0, "still near the beat")
+    }
+
+    @Test func theDriftIsSaidWhileTheClickIsSilent() throws {
+        let session = GameSession(game: .pulse, level: 0)
+        session.start()
+        defer { session.stop() }
+        let run = try #require(session.currentRun), start = Date(timeIntervalSince1970: 0), spb = 60 / Double(run.score.tempo)
+        session.startRhythm(at: start)
+        for beat in 0..<11 {
+            session.noteOn(60, source: .midi, pressed: [], at: start + Double(4 + beat) * spb + (beat < 8 ? 0 : 0.08))
+            session.updateRhythm(at: start + Double(4 + beat) * spb + 0.1)
+            #expect(session.drift == (beat < 10 ? nil : "You are getting slower"), "\(beat)")
+        }
     }
 
     // MARK: Play by Ear
@@ -269,7 +284,7 @@ struct NewGameTests {
                 guard run.hands == .both else { continue }
                 let isSwapped = run.score.events.filter { $0.hand == .left }.count > run.score.events.filter { $0.hand == .right }.count
                 let said = TwoHandRhythm.saying(level: level, isSwapped: isSwapped).components(separatedBy: ", ")
-                #expect(said == moments.map { $0.events.count == 2 ? "together" : $0.events[0].hand == .left ? "left" : "right" })
+                #expect(said == moments.map { $0.events.count == 2 ? "both" : $0.events[0].hand == .left ? "left" : "right" })
             }
         }
     }
@@ -319,6 +334,43 @@ struct NewGameTests {
         #expect(result([(48, 1)]) == [.wrong])
     }
 
+    @Test func theChordsOfALeadSheetAreShownFirstAndDoNotCount() {
+        let session = GameSession(game: .leadSheet, level: 0)
+        session.start()
+        defer { session.stop() }
+        #expect(session.isIntroduction && !session.hintNotes.isEmpty)
+        play(session)
+        #expect(session.score == GameScore() && !session.isIntroduction && session.hintNotes.isEmpty)
+        play(session, goesOn: false)
+        #expect(session.score.correct > 10)
+    }
+
+    @Test func theLitChordFollowsTheMusic() throws {
+        let session = GameSession(game: .leadSheet, level: 1)
+        session.start()
+        defer { session.stop() }
+        let run = try #require(session.currentRun), start = Date(timeIntervalSince1970: 0), spb = 60 / Double(run.score.tempo)
+        session.startRhythm(at: start)
+        for chord in run.score.events.filter({ $0.hand == .left }) {
+            session.updateRhythm(at: start + (4 + chord.start + 0.5) * spb)
+            #expect(session.hintNotes == Set(chord.midi))
+            #expect(session.leadSheetChord.map { $0.pitchClasses } == Set(chord.midi.map(Note.pitchClass)))
+        }
+    }
+
+    @Test func aWrongKeyShowsInThePiece() throws {
+        let session = GameSession(game: .sightReading, level: 0)
+        session.start()
+        defer { session.stop() }
+        let run = try #require(session.currentRun), note = run.score.events[0].midi[0], start = Date(timeIntervalSince1970: 0)
+        let due = start + 4 * 60 / Double(run.score.tempo)
+        session.startRhythm(at: start)
+        session.noteOn(note, source: .midi, pressed: [], at: due)
+        #expect(session.rhythmMarks[0] == .onTime)
+        session.noteOn(note + 1, source: .midi, pressed: [], at: due + 0.1)
+        #expect(session.rhythmMarks[0] == .late)
+    }
+
     @Test func aRoundOfLeadSheetsStartsWithTheChordsAlone() {
         for level in LeadSheet.levels.indices {
             let runs = LeadSheet.runs(level: level)
@@ -362,6 +414,7 @@ struct NewGameTests {
         #expect(session.score == GameScore())
         session.noteOn(61, source: .midi, pressed: [], at: start + 8 * spb)
         #expect(session.score.wrong == 1 && session.mistakes.sentence?.contains("the notes that fit") == true)
+        #expect(session.bandMarks == [3: [false]])
         session.updateBand(at: start + 1000)
         #expect(session.isFinished)
     }
@@ -397,6 +450,16 @@ struct NewGameTests {
     @Test func theAskedVoiceIsTheLoudest() {
         let chord = played([(60, 50, 0, 1), (64, 70, 0, 1), (67, 60, 0, 1)])
         #expect(Touch.bringsOut(voice: 1, of: chord) && !Touch.bringsOut(voice: 2, of: chord) && !Touch.bringsOut(voice: 0, of: chord))
+    }
+
+    @Test func thePictureShowsHowLoudEachNoteHasToBe() {
+        let picture = Touch.Picture(played([(60, 50, 0, 1), (64, 55, 0, 1), (67, 70, 0, 1)]), sings: 2, margin: 10)
+        #expect(picture.bars.map(\.name) == ["C", "E", "G"] && picture.line == 65)
+    }
+
+    @Test func everyGameIsInOneGroup() {
+        let games = PracticeGame.Group.allCases.flatMap(\.games)
+        #expect(games.count == PracticeGame.allCases.count && Set(games) == Set(PracticeGame.allCases))
     }
 
     @Test func halfPedalNeedsAPedalWithPositions() {

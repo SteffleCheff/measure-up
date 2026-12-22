@@ -213,21 +213,32 @@ enum SightReading {
 
     // MARK: Look first
 
+    struct Look: Hashable {
+        let title: String
+        let text: String
+    }
+
     /// What a good reader looks at before playing: the key, the time, the first notes and the hardest bar.
-    static func lookAt(_ score: Score) -> [String] {
+    static func lookAt(_ score: Score) -> [Look] {
         let key = score.keySignature(ofBar: 1)
-        let signs = zip(["C", "D", "E", "F", "G", "A", "B"], ScoreNotation.signature(of: key)).filter { $0.1 != 0 }
+        let signs = zip(["C", "D", "E", "F", "G", "A", "B"], ScoreNotation.signature(of: key)).filter { $0.1 != 0 }.map(\.0)
         let sign = ScoreNotation.signatureCount(of: key) > 0 ? "sharp" : "flat"
-        let name = "\(Note.name(pitchClass: key.tonic, flats: key.usesFlats)) \(key.mode == .major ? "major" : "minor")"
-        var keyText = signs.isEmpty ? "\(name): no sharps or flats." : signs.count == 1 ? "\(name): every \(signs[0].0) is \(sign)." : "\(name): \(signs.map(\.0).joined(separator: ", ")) are \(sign)."
+        var keyText = "\(Note.name(pitchClass: key.tonic, flats: key.usesFlats)) \(key.mode == .major ? "major" : "minor"). "
+            + (signs.isEmpty ? "No sharps or flats." : signs.count == 1 ? "Every \(signs[0]) is \(sign)." : "\(signs.joined(separator: ", ")) are \(sign).")
         if key.mode == .minor { keyText += " Look out for \(Note.name(pitchClass: key.tonic + 11, flats: false))." }
 
         let first = { (hand: ScoreEvent.Hand) in score.events.first { $0.hand == hand }.map { event in
             event.midi.sorted().map { spelled($0, in: key) }.joined(separator: " ")
         } }
-        let starts = [first(.right).map { "the right hand on \($0)" }, first(.left).map { "the left hand on \($0)" }].compactMap { $0 }
-        let place = movingBar(in: score).map { "The hand moves in bar \($0)." } ?? "Bar \(hardestBar(in: score)) is the hardest. Look at it twice."
-        return [keyText, "Count to \(score.timeSignature[0]).", "Start with \(starts.joined(separator: ", ")).", place]
+        let start = switch (first(.right), first(.left)) {
+        case (let right?, let left?): right == left ? "Both hands on \(right)." : "Right hand on \(right), left hand on \(left)."
+        case (let right?, nil): "Right hand on \(right)."
+        case (nil, let left?): "Left hand on \(left)."
+        case (nil, nil): ""
+        }
+        return [Look(title: "Key", text: keyText), Look(title: "Beat", text: "Count to \(score.timeSignature[0])."), Look(title: "Start", text: start),
+                movingBar(in: score).map { Look(title: "Moves", text: "The hand moves in bar \($0).") }
+                    ?? Look(title: "Hardest", text: "Bar \(hardestBar(in: score)). Look at it twice.")]
     }
 
     private static func spelled(_ note: Int, in key: Key) -> String {

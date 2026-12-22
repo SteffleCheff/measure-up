@@ -81,6 +81,26 @@ enum Touch {
         }
     }
 
+    /// How loud the notes of an answer were, to see what the ear should hear.
+    struct Picture: Equatable {
+        struct Bar: Equatable {
+            let name: String
+            let velocity: Int
+        }
+
+        let bars: [Bar]
+        /// The note that should be the loudest, where one should.
+        var sings: Int?
+        /// The velocity it has to reach over the others.
+        var line: Int?
+
+        init(_ notes: [Played], sings: Int? = nil, margin: Int? = nil) {
+            bars = notes.map { Bar(name: Note.name(pitchClass: $0.note), velocity: $0.velocity) }
+            self.sings = sings
+            if let margin, let sings { line = notes.indices.filter { $0 != sings }.map { notes[$0].velocity }.max().map { $0 + margin } }
+        }
+    }
+
     static let voiceNames = ["lowest", "middle", "highest"]
 
     private static var majorChord: Chord { Chord(root: [0, 5, 7].randomElement()!, quality: .major) }

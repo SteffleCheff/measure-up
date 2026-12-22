@@ -57,6 +57,12 @@ final class GameSession {
     private(set) var lookLeft = 0
     /// Play by Ear and Transpose: how many notes of the tune are behind.
     private(set) var tunePosition = 0
+    /// Steady Beat: how early (below 0) or late each beat of this try came, in seconds, by its number.
+    private(set) var beatOffsets: [Int: TimeInterval] = [:]
+    /// Improvise: the notes of the learner in each bar, true where it fitted and was in time.
+    private(set) var bandMarks: [Int: [Bool]] = [:]
+    /// Touch: how loud the notes of the last answer were.
+    private(set) var touchPicture: Touch.Picture?
     /// Rhythm Tap and the other games in time: the try being played or just judged. nil while the rhythm waits for the player.
     private(set) var rhythmFollower: BeatFollower?
     /// Plays the rhythm for Listen, the other hand of a lead sheet and the band.
@@ -77,8 +83,6 @@ final class GameSession {
     @ObservationIgnored private var chordsHeld: [Date] = []
     @ObservationIgnored private var halfPedal = Touch.HalfPedal()
     @ObservationIgnored private var chordHand = ChordHand()
-    /// Steady Beat: how early or late each beat of the last silent bar came.
-    @ObservationIgnored private var silentOffsets: [TimeInterval] = []
     /// Play by Ear: how far from the written notes the learner plays, in whole octaves.
     @ObservationIgnored private var octaveShift: Int?
     /// Improvise: when the first bar starts.
@@ -298,6 +302,9 @@ final class GameSession {
             ("bar \(bar)", Set(progression.chord(atBar: bar, in: key).practiceNotes), nil)
         case .staff(let staff) where level == 6:
             ("\(staff.clef) \(staff.midi)", Set(staff.notes), Staff.landmarkHint(for: staff.midi))
+        case .run(let run) where run.appPlaysOtherHand:
+            // The chords of a song are learned on lit keys before both hands play it.
+            (run.title, Set(leadSheetChord(at: 0)?.midi ?? []), nil)
         case .findKey(let key):
             ("\(key)", Set((48...84).filter { Note.pitchClass($0) == key }), KeyFinder.hint(for: key))
         default: nil
@@ -447,6 +454,8 @@ final class GameSession {
     // MARK: Touch
 
     private func touchNoteOn(_ played: Touch.Played, touch: Touch.Question, pressed: Set<Int>) {
+        // The picture of the last answer stays until the next one starts.
+        if touchPlayed.isEmpty { touchPicture = nil }
         switch level {
         case 0:
             guard let touchMedian else {
@@ -469,6 +478,7 @@ final class GameSession {
             }
             touchPlayed.append(played)
             guard touchPlayed.count == touch.notes.count else { return }
+            if level != 1 { touchPicture = Touch.Picture(touchPlayed) }
             if level == 9 {
                 if Touch.isShaped(touchPlayed) { answered(correct: true, message: "It grows and relaxes!") } else {
                     touchWrong("Grow a little with each note to the top, then get softer")
@@ -494,15 +504,17 @@ final class GameSession {
             touchPlayed.append(played)
             let chord = touchPlayed.filter { $0.off == nil }
             guard touch.chords[0].matches(pressed), chord.count == 3, pressed.count == 3 else { return }
+            touchPicture = Touch.Picture(chord.sorted { $0.note < $1.note }, sings: touch.voice, margin: PathTuning.touchVoiceMargin)
             let name = Touch.voiceNames[touch.voice]
             if Touch.bringsOut(voice: touch.voice, of: chord) { answered(correct: true, message: "The \(name) note sings!") } else {
                 touchWrong("Lean into the \(name) note and let the others only touch their keys")
             }
         default:
             guard played.note >= 60 else { return }
-            let accompaniment = touchPlayed.filter { $0.note < 60 && pressed.contains($0.note) }.map(\.velocity)
+            let chord = touchPlayed.filter { $0.note < 60 && pressed.contains($0.note) }, accompaniment = chord.map(\.velocity)
             touchPlayed.append(played)
             guard accompaniment.count >= 2 else { return }
+            touchPicture = Touch.Picture(chord.sorted { $0.note < $1.note } + [played], sings: chord.count)
             if Touch.isBalanced(melody: played.velocity, accompaniment: accompaniment) {
                 answered(correct: true, message: "The melody sings!")
             } else {
@@ -628,6 +640,8 @@ final class GameSession {
         return Dictionary(uniqueKeysWithValues: rhythmFollower.moments.indices.compactMap { index in
             guard let mark = rhythmFollower.marks[index] else { return nil }
             let start = rhythmFollower.moments[index].start
+            let readsKeys = run.keys == .asWritten || run.keys == .tuneAndChords
+            if readsKeys, mark != .missed, rhythmFollower.wrongNotesByMoment[index] > 0 { return (start, .late) }
             // Where the notes are the task, right is green, also a little early or late.
             return (start, run.keys != .any && run.isRight(mark, bar: run.score.bar(atBeat: start)) ? .onTime : mark)
         })
@@ -639,7 +653,7 @@ final class GameSession {
         case .any:
             // Any key counts, only the timing is judged.
             rhythmFollower.noteOn(RhythmTap.pitch, at: time)
-            noteSilentOffset(at: time, in: run, follower: rhythmFollower)
+            noteOffset(at: time, in: run, follower: rhythmFollower)
         case .anyInEachHand:
             let hand = run.hands == .both ? TimedRun.hand(of: note) : run.hands == .left ? .left : .right
             if let written = run.score.events.first(where: { $0.hand == hand })?.midi.first { rhythmFollower.noteOn(written, at: time) }
@@ -662,11 +676,36 @@ final class GameSession {
         }
     }
 
-    private func noteSilentOffset(at time: Date, in run: TimedRun, follower: BeatFollower) {
-        guard let last = run.silentBars.max() else { return }
-        let offsets = follower.moments.indices.filter { run.score.bar(atBeat: follower.moments[$0].start) == last }
-            .compactMap { follower.dueDate(of: $0).map { time.timeIntervalSince($0) } }
-        if let nearest = offsets.min(by: { abs($0) < abs($1) }), abs(nearest) <= BeatFollower.closeBand { silentOffsets.append(nearest) }
+    /// Remembers how far a tap was from its beat. The first tap of a beat counts.
+    private func noteOffset(at time: Date, in run: TimedRun, follower: BeatFollower) {
+        guard !run.silentBars.isEmpty else { return }
+        let offsets = follower.moments.indices.compactMap { index in follower.dueDate(of: index).map { (index: index, offset: time.timeIntervalSince($0)) } }
+        guard let nearest = offsets.min(by: { abs($0.offset) < abs($1.offset) }), abs(nearest.offset) <= BeatFollower.closeBand,
+              beatOffsets[nearest.index] == nil else { return }
+        beatOffsets[nearest.index] = nearest.offset
+    }
+
+    private func offsets(inBar bar: Int, of run: TimedRun) -> [TimeInterval] {
+        run.score.events.indices.filter { run.score.bar(atBeat: run.score.events[$0].start) == bar }.compactMap { beatOffsets[$0] }
+    }
+
+    /// Steady Beat: what the last beats without a click show, said while there is still time to listen inside.
+    var drift: String? {
+        guard isClickSilent, beatOffsets.count >= 3 else { return nil }
+        let last = beatOffsets.sorted { $0.key > $1.key }.prefix(3).map(\.value), mean = last.reduce(0, +) / 3
+        return abs(mean) <= Pulse.steadyBand ? nil : mean < 0 ? "You are getting faster" : "You are getting slower"
+    }
+
+    /// Lead Sheet: the chord of the left hand at a beat.
+    private func leadSheetChord(at beat: Double) -> ScoreEvent? {
+        guard case .run(let run) = question, run.keys == .tuneAndChords else { return nil }
+        return run.score.events.last { $0.hand == .left && $0.start <= beat + 0.001 }
+    }
+
+    /// Lead Sheet: the chord to play now, or the first one before the music starts.
+    var leadSheetChord: Chord? {
+        guard case .run(let run) = question, run.keys == .tuneAndChords else { return nil }
+        return run.score.chords?.last { $0.start <= (runBeat ?? 0) + 0.001 }.flatMap { Chord(name: $0.name) }
     }
 
     /// Plays the rhythm after a count-in bar, with the clicks.
@@ -722,7 +761,7 @@ final class GameSession {
         let follower = follower(for: run, startingAt: time)
         rhythmFollower = follower
         chordHand = ChordHand()
-        silentOffsets = []
+        beatOffsets = [:]
         lookLeft = 0
         bar = 0
         countIn = Int((follower.beatsPerBar / clickLength(of: run)).rounded())
@@ -781,6 +820,7 @@ final class GameSession {
             let beatInBar = beat < 0 ? 0 : Int(((beat - run.score.startBeat(ofBar: bar)) / length).rounded(.down))
             if beatInBar != self.beat { self.beat = beatInBar }
         }
+        if isIntroduction, let chord = leadSheetChord(at: runBeat ?? 0), hintNotes != Set(chord.midi) { hintNotes = Set(chord.midi) }
         if rhythmFollower.isFinished { judge(rhythmFollower, of: run) }
     }
 
@@ -809,14 +849,14 @@ final class GameSession {
             return isRight && (countsKeys || follower.wrongNotesByMoment[index] == 0)
         }
         var earned = 0
-        if misses == 0 {
+        if misses == 0, !isIntroduction {
             for index in follower.moments.indices { if right.contains(index) { earned += score.hit() } else { score.miss() } }
             if countsKeys { for _ in 0..<summary.wrongNotes { score.miss() } }
             mistakes.add(rhythm: slips, extra: countsKeys ? "extra tap" : "wrong note")
         }
         let total = follower.moments.count
         if summary.passed || !run.staysUntilPassed {
-            let result = run.silentBars.isEmpty ? "\(right.count) of \(total) \(run.forgivingBars.isEmpty ? "on time" : "right")" : Pulse.verdict(offsets: silentOffsets)
+            let result = run.silentBars.isEmpty ? "\(right.count) of \(total) \(run.forgivingBars.isEmpty ? "on time" : "right")" : Pulse.verdict(offsets: offsets(inBar: run.silentBars.max() ?? 0, of: run))
             feedback(.correct(points: earned), message: result)
             questionNumber += 1
         } else {
@@ -859,6 +899,7 @@ final class GameSession {
 
     func startBand(at time: Date) {
         bandStart = time
+        bandMarks = [:]
         countIn = 4
     }
 
@@ -883,7 +924,9 @@ final class GameSession {
         // A note just before the bar line belongs to the next bar. Below middle C plays the band, which a microphone hears too.
         let bar = Int(((position * 2).rounded() / 2 / 4).rounded(.down)) + 1
         guard note >= Note.middleC, (1...band.chords.count).contains(bar), Improvisation.isLearnersTurn(bar: bar) else { return }
-        guard let slip = band.slip(note: note, beat: position) else {
+        let slip = band.slip(note: note, beat: position)
+        bandMarks[bar, default: []].append(slip == nil)
+        guard let slip else {
             wrongNotes = []
             return feedback(.correct(points: score.hit()), message: "")
         }
