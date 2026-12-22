@@ -16,6 +16,8 @@ struct PianoKeyboardView: View {
     var fingers: [Int: Int] = [:]
     /// Shown red, above pressed and target notes, e.g. a wrong answer.
     var wrongNotes: Set<Int> = []
+    /// Keys below this note are tinted for the left hand, the others for the right.
+    var splitsHandsAt: Int?
     var showLabels = false
     var isInteractive = true
 
@@ -110,6 +112,11 @@ struct PianoKeyboardView: View {
         let shape = UnevenRoundedRectangle(bottomLeadingRadius: isBlack ? 3 : 5, bottomTrailingRadius: isBlack ? 3 : 5)
         return shape
             .fill(fill)
+            .overlay {
+                if let split = splitsHandsAt, state == .idle, !isBlack {
+                    shape.fill((note < split ? Color.leftHand : .accent).opacity(0.35))
+                }
+            }
             .overlay {
                 // A faint edge and front lip keep the ebony keys apart from the dark bed.
                 if isBlack {

@@ -23,13 +23,16 @@ struct GameView: View {
             } else {
                 if !isShort { points }
                 Spacer(minLength: 0)
+                // Written music takes the room it needs before the empty space around it does.
                 QuestionView(session: session, isShort: isShort)
+                    .layoutPriority(session.game.hasSheetMusic ? 1 : 0)
                 Spacer(minLength: 0)
                 feedback
                 if needsKeyboard {
                     // A little room of keyBed around the keys, so they do not touch the screen edge.
                     // Key Finder asks for the names, so the keys do not show them.
-                    PianoKeyboardView(range: keyboardRange, targetNotes: session.hintNotes, wrongNotes: flashingNotes, showLabels: session.game != .keyFinder)
+                    PianoKeyboardView(range: keyboardRange, targetNotes: session.hintNotes, leftHandNotes: session.game == .leadSheet ? session.hintNotes : [],
+                                      wrongNotes: flashingNotes, splitsHandsAt: session.game == .twoHandRhythm ? Note.middleC : nil, showLabels: session.game != .keyFinder)
                         .frame(height: isShort ? 100 : sizeClass == .regular ? 260 : 170)
                         .padding(8)
                         .background(Color.keyBed, in: RoundedRectangle(cornerRadius: .cornerRadius))
@@ -62,6 +65,8 @@ struct GameView: View {
 
     private var needsKeyboard: Bool {
         if case .ear(let ear) = session.question { return !ear.melody.isEmpty }
+        // Nothing to play while the learner looks at a new piece.
+        if session.game == .sightReading, session.lookLeft > 0 { return false }
         // On a phone on its side the music needs the room, and the learner plays on the piano.
         return !(isShort && session.game.hasSheetMusic && midi.isConnected)
     }
@@ -133,9 +138,9 @@ struct GameView: View {
     }
 
     private var feedback: some View {
-        Text(session.message)
+        Text(session.drift ?? session.message)
             .font(.title3)
-            .foregroundStyle(session.feedback == .wrong ? Color.wrongNote : .onTime)
+            .foregroundStyle(session.drift != nil ? Color.offBeat : session.feedback == .wrong ? .wrongNote : .onTime)
             .multilineTextAlignment(.center)
             .frame(minHeight: 30)
             .accessibilityIdentifier("feedback")
@@ -284,10 +289,15 @@ struct QuestionView: View {
         case .run(let run):
             RunQuestionView(session: session, run: run, isShort: isShort, isExample: isExample)
         case .findKey(let key):
-            VStack(spacing: 8) {
+            VStack(spacing: isShort ? 4 : 12) {
                 Eyebrow(text: session.isIntroduction ? "New. Play one of the lit keys" : "Find this key, high or low")
-                bigText(Note.name(pitchClass: key))
+                Text(Note.name(pitchClass: key))
+                    .font(.system(size: isShort ? bigSize * 0.6 : bigSize * 1.6, weight: .medium, design: .serif))
+                    .foregroundStyle(Color.textPrimary)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
                     .accessibilityIdentifier("prompt")
+                if !isShort { BlackKeyGroups() }
             }
         case .tune(let tune):
             TuneQuestionView(session: session, tune: tune, isShort: isShort)
@@ -302,6 +312,7 @@ struct QuestionView: View {
                     .italic(touch.prompt.count <= 6)
                     .accessibilityIdentifier("prompt")
                 Text(touch.detail).font(.callout).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+                if let picture = session.touchPicture { LoudnessView(picture: picture, isShort: isShort).padding(.top, isShort ? 4 : 12) }
             }
         case nil:
             EmptyView()
@@ -349,12 +360,10 @@ private struct RhythmQuestionView: View {
             .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
             .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
             HStack(spacing: 16) {
-                legend("On time", .onTime)
-                legend("Early or late", .offBeat)
-                legend("Missed", .missedNote)
+                MarkLegend(title: "On time", color: .onTime)
+                MarkLegend(title: "Early or late", color: .offBeat)
+                MarkLegend(title: "Missed", color: .missedNote)
             }
-            .font(.footnote)
-            .foregroundStyle(Color.textSecondary)
             HStack(spacing: 12) {
                 Button { session.listenToRhythm() } label: {
                     Label("Listen", systemImage: "speaker.wave.2.fill").frame(maxWidth: .infinity)
@@ -369,13 +378,6 @@ private struct RhythmQuestionView: View {
             }
             .disabled(!session.canStartRhythm)
             .frame(maxWidth: 420)
-        }
-    }
-
-    private func legend(_ title: String, _ color: Color) -> some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 9, height: 9)
-            Text(title)
         }
     }
 }
