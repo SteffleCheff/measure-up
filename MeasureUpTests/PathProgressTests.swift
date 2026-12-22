@@ -252,6 +252,22 @@ struct PathProgressTests {
         #expect(!PathProgress.isFinished(Self.duet, bests: rightOnly, plays: [run(1, 0.9), run(0, 0.9)]), "both hands")
     }
 
+    @Test func onlyARunOfTheWholeSongCountsTowardsFinishing() {
+        let fullTempo = Self.bests(Self.duet, hands: .both, tempo: 1)
+        let run = { (day: Int, bars: ClosedRange<Int>, hands: Hands, tempo: Double?) in
+            PlayRecord(date: Self.daysAgo(day), item: "song:duet", result: 1, bars: bars, hands: hands, tempo: tempo)
+        }
+        let daysLeft = { (second: PlayRecord) in
+            PathProgress.finish(Self.duet, bests: fullTempo, plays: [run(1, 1...8, .both, 1), second]).daysLeft
+        }
+        #expect(daysLeft(run(0, 1...8, .both, 1)) == 0)
+        #expect(daysLeft(run(0, 3...3, .both, 1)) == 1, "one bar")
+        #expect(daysLeft(run(0, 1...8, .right, 1)) == 1, "one hand")
+        #expect(daysLeft(run(0, 1...8, .both, 0.9)) == 1, "too slow")
+        #expect(daysLeft(run(0, 1...8, .both, nil)) == 1, "at my pace")
+        #expect(daysLeft(PlayRecord(date: Self.daysAgo(0), item: "song:duet", result: 1)) == 0, "a run saved before the app kept its bars still counts")
+    }
+
     @Test func songsOfASkillGoFromEasyToHard() {
         let songs = PathProgress.analyse(SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self)).songs)
         let skill = Skill.all.first { $0.id == "three-four" }!
