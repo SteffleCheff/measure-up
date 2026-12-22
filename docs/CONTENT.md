@@ -17,6 +17,10 @@ It must report no errors. Fix warnings unless there is a reason.
 - Every song is public domain (composer dead > 70 years, traditional, or
   your own). Never copy a modern arrangement or a copyrighted melody. Name the
   source in `source`.
+- A digital edition must be free of rights (CC0), or CC BY or CC BY-SA. For the
+  last two, name the license in `license` and give credit in
+  `MeasureUp/Resources/Content/SONG-LICENSES.md`. Never use an edition that
+  forbids changes or selling.
 - Songs are famous piano pieces, with the composer's own notes and as long as
   they are. Do not make a hard piece easier: it belongs to a later stage.
 - When the notes of a song change so much that its bars are not the same any
