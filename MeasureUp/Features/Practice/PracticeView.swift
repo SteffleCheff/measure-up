@@ -7,9 +7,15 @@ struct PracticeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: horizontalSizeClass == .regular ? 3 : 2), spacing: 16) {
-                    ForEach(PracticeGame.allCases) { game in
-                        GameTile(game: game)
+                VStack(alignment: .leading, spacing: 24) {
+                    ForEach(PracticeGame.Group.allCases) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Eyebrow(text: group.rawValue)
+                                .accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: horizontalSizeClass == .regular ? 4 : 2), spacing: 10) {
+                                ForEach(group.games) { GameTile(game: $0) }
+                            }
+                        }
                     }
                 }
                 .padding(20)
@@ -32,131 +38,28 @@ struct PracticeView: View {
 private struct GameTile: View {
     let game: PracticeGame
     @Environment(ProgressStore.self) private var progress
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         let best = game.levels.indices.map { progress.bestGameScore(game: game, level: $0, key: nil) }.max() ?? 0
         NavigationLink(value: game) {
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    GamePreview(game: game)
-                        .frame(maxWidth: .infinity, minHeight: horizontalSizeClass == .regular ? 110 : 52, maxHeight: horizontalSizeClass == .regular ? 110 : 52)
-                    // One line keeps the tiles short, so most games fit on one iPhone screen.
-                    Text(game.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    // A game not played yet shows nothing here; the space stays, so the tiles keep one height.
-                    Text("Best \(best)")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Color.accent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.accentSoft, in: Capsule())
-                        .opacity(best > 0 ? 1 : 0)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(game.title).font(.system(.headline, design: .serif)).foregroundStyle(Color.textPrimary)
+                Text(game.tagline).font(.footnote).foregroundStyle(Color.textSecondary)
+                if best > 0 {
+                    Text("Best \(best)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accent)
                 }
             }
+            .multilineTextAlignment(.leading)
+            .padding(14)
+            // Tiles of one row end together, whatever is in them.
+            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
             .contentShape(RoundedRectangle(cornerRadius: .cornerRadius))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(best > 0 ? "\(game.title), best \(best)" : "\(game.title), not played")
         .accessibilityIdentifier("game-\(game.rawValue)")
-    }
-}
-
-/// What a game asks, drawn small: the learner sees the task instead of an icon.
-private struct GamePreview: View {
-    let game: PracticeGame
-
-    var body: some View {
-        Group {
-            switch game {
-            case .chordSprint:
-                PianoKeyboardView(range: 60...71, targetNotes: [60, 64, 67], isInteractive: false)
-            case .chordFamilies:
-                serif("I  IV  V  vi")
-            case .earTraining:
-                HStack(spacing: 8) {
-                    ForEach(["Major", "Minor"], id: \.self) { choice in
-                        Text(choice).font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .overlay(Capsule().strokeBorder(Color.textPrimary.opacity(0.3)))
-                    }
-                }
-            case .noteReading:
-                Canvas { context, size in
-                    let gap = size.height / 6
-                    for line in 1...5 {
-                        context.fill(Path(CGRect(x: 0, y: gap * CGFloat(line), width: size.width, height: 1)), with: .color(.textPrimary.opacity(0.5)))
-                    }
-                    // A note head on the middle line.
-                    context.fill(Path(ellipseIn: CGRect(x: size.width * 0.45, y: gap * 2.5, width: gap * 1.4, height: gap)), with: .color(.accent))
-                }
-            case .progression:
-                VStack(alignment: .leading, spacing: 8) {
-                    serif("C   G   Am   F")
-                    HStack(spacing: 8) {
-                        ForEach(0..<4) { Circle().fill($0 == 0 ? Color.accent : .divider).frame(width: 9, height: 9) }
-                    }
-                }
-            case .rhythmTap:
-                serif("\u{2669}  \u{2669}  \u{266B}  \u{2669}")
-            case .touch:
-                serif("p  <  f").italic()
-            case .sightReading:
-                HStack(spacing: 10) {
-                    Image(systemName: "eye").foregroundStyle(Color.accent)
-                    serif("\u{2669}  \u{266B}  \u{2669}")
-                }
-                .font(.title2)
-            case .keyFinder:
-                PianoKeyboardView(range: 60...71, targetNotes: [65], isInteractive: false)
-            case .pulse:
-                HStack(spacing: 8) {
-                    ForEach(0..<8) { beat in
-                        // The click stops half way.
-                        Circle().fill(beat < 4 ? Color.accent : .clear).overlay(Circle().strokeBorder(Color.accent, lineWidth: 1.5))
-                            .frame(width: 12, height: 12)
-                    }
-                }
-            case .playByEar:
-                HStack(alignment: .center, spacing: 7) {
-                    ForEach(Array([0, 0, 4, 4, 5, 5, 4].enumerated()), id: \.offset) { index, step in
-                        Circle().fill(index < 4 ? Color.accent : .clear).overlay(Circle().strokeBorder(Color.accent, lineWidth: 1.5))
-                            .frame(width: 12, height: 12)
-                            .offset(y: index < 4 ? CGFloat(10 - step * 4) : 0)
-                    }
-                }
-            case .leadSheet:
-                serif("C   F   G7")
-            case .twoHandRhythm:
-                VStack(alignment: .leading, spacing: 8) {
-                    dots([0, 1, 2], of: 3, .accent)
-                    dots([0, 1], of: 2, .leftHand)
-                }
-            case .transpose:
-                serif("C \u{2192} G")
-            case .improvise:
-                serif("C7   F7   ?")
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .clipped()
-        .accessibilityHidden(true)
-    }
-
-    /// `beats` dots spread over a bar of `count` equal parts.
-    private func dots(_ beats: [Int], of count: Int, _ color: Color) -> some View {
-        ZStack(alignment: .leading) {
-            Capsule().fill(Color.divider).frame(width: 110, height: 2)
-            ForEach(beats, id: \.self) { beat in
-                Circle().fill(color).frame(width: 12, height: 12).offset(x: 110 / CGFloat(count) * CGFloat(beat))
-            }
-        }
-    }
-
-    private func serif(_ text: String) -> some View {
-        Text(text).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
-            .lineLimit(1).minimumScaleFactor(0.6)
     }
 }
 

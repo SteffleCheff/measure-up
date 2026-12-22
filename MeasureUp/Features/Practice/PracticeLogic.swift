@@ -46,6 +46,43 @@ enum PracticeGame: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// What the games train, in the order of the Games screen.
+    enum Group: String, CaseIterable, Identifiable {
+        case read = "Read", hear = "Hear", time = "Keep time", chords = "Chords", music = "Make music"
+
+        var id: String { rawValue }
+        var games: [PracticeGame] {
+            switch self {
+            case .read: [.noteReading, .sightReading, .keyFinder]
+            case .hear: [.earTraining, .playByEar]
+            case .time: [.rhythmTap, .pulse, .twoHandRhythm]
+            case .chords: [.chordSprint, .chordFamilies, .progression, .leadSheet]
+            case .music: [.touch, .transpose, .improvise]
+            }
+        }
+    }
+
+    /// The game in a few words, for its tile.
+    var tagline: String {
+        switch self {
+        case .chordSprint: "Name to keys"
+        case .chordFamilies: "I IV V in any key"
+        case .earTraining: "Intervals and chords"
+        case .noteReading: "Find the note"
+        case .progression: "Change on the beat"
+        case .rhythmTap: "Read and tap"
+        case .touch: "Soft, loud, pedal"
+        case .sightReading: "A new piece each time"
+        case .keyFinder: "Letters to keys"
+        case .pulse: "When the click stops"
+        case .playByEar: "Famous tunes"
+        case .leadSheet: "Tune and chord names"
+        case .twoHandRhythm: "3 against 2"
+        case .transpose: "Same tune, new key"
+        case .improvise: "Answer the band"
+        }
+    }
+
     /// What the game trains, for a learner who opens it the first time.
     var why: String {
         switch self {
