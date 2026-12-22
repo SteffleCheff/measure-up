@@ -26,12 +26,13 @@ struct TodayRunView<Item: View>: View {
         switch run.phase {
         case .playing(let item):
             screen(item, close)
-                .id(run.index)
                 .onAppear {
                     guard markedIndex != run.index else { return }
                     markedIndex = run.index
                     before = mark
                 }
+                // Outside onAppear, so a lesson right after a lesson appears anew too.
+                .id(run.index)
         case .next:
             StagePage(title: run.item.title, main: "Go on", action: run.play, other: "Stop for today", otherAction: onLeave) {
                 Text("Next: \(run.item.kind), \(run.index + 1) of \(run.items.count) today")
