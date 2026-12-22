@@ -58,6 +58,8 @@ struct HomeView: View {
     @State private var currentLevel = PathLevel.foundations
     @State private var pickedLevel: PathLevel?
     @State private var levelPieces: [PathLevel: LevelPiece] = [:]
+    /// The height of the level buttons and the hint at the foot of the path.
+    @State private var pathControlsHeight: CGFloat = .infinity
     @Namespace private var zoomSpace
 
     var body: some View {
@@ -127,6 +129,8 @@ struct HomeView: View {
                           level: pickedLevel ?? currentLevel, levelPiece: levelPieces[pickedLevel ?? currentLevel],
                           zoomSpace: zoomSpace, open: { open($0, from: $1) }, openSkill: { opened = .skill($0, from: "skill-\($0.id)") })
             }
+            // Down to the level buttons, which are lower than the closed songbook card the footer keeps room for.
+            .frame(height: geometry.size.height + max(0, footerHeight - pathControlsHeight))
             .contentShape(Rectangle())
             // On the path a drag scrolls.
             .gesture(swipe(width: geometry.size.width, lastPage: pages.count - 1), isEnabled: zoom < 1)
@@ -288,13 +292,16 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 // Only behind the buttons and the hint: the path shows, and scrolls, in the rest of the footer's room.
                 .background(Color.homePaper)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pathControlsHeight = $0 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .modifier(ZoomFade(zoom: zoom, isPath: true))
                 .allowsHitTesting(zoom >= 0.5)
                 .accessibilityHidden(zoom < 0.5)
         }
-        .frame(height: closedCardHeight + (isListening ? 40 : 0))
+        .frame(height: footerHeight)
     }
+
+    private var footerHeight: CGFloat { closedCardHeight + (midi.isConnected || microphone.isListening ? 40 : 0) }
 
     /// The songbook card over home, from the bottom edge of the screen up to under the status bar.
     private var songbookCard: some View {

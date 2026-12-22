@@ -521,11 +521,13 @@ final class AppUITests: XCTestCase {
             // Between the header and the level buttons: in landscape a swipe over the whole screen starts on the header.
             let top = element(app, "home-today").frame.maxY + 10, bottom = element(app, "path-level-0").frame.minY - 40
             let origin = app.coordinate(withNormalizedOffset: .zero)
-            for _ in 0..<8 where !last.isHittable {
+            // The buttons' background starts 12 points above them.
+            let buttonsTop = element(app, "path-level-0").frame.minY - 12
+            for _ in 0..<8 where last.frame.maxY > buttonsTop {
                 origin.withOffset(CGVector(dx: app.frame.midX, dy: bottom))
                     .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top)))
             }
-            XCTAssertTrue(last.isHittable, "the path scrolls to the last strand, \(name)")
+            XCTAssertLessThanOrEqual(last.frame.maxY, buttonsTop, "the path scrolls to the last strand, \(name)")
             screenshot(app, "path-\(name)-end")
 
             element(app, "home-today").tap()
