@@ -173,7 +173,7 @@ private struct SystemCanvas: View {
                 let endX = barX(bar + 1)
                 context.stroke(line(from: CGPoint(x: endX, y: y(Self.topLine, .right)), to: CGPoint(x: endX, y: bottom)), with: ink, lineWidth: bar == score.barCount ? 3 : 1)
                 context.draw(Text(verbatim: "\(bar)").font(.system(size: s * 1.1, weight: .medium)).foregroundStyle(Color.textSecondary),
-                             at: CGPoint(x: barX(bar), y: y(Self.topLine + 5, .right)), anchor: .bottomLeading)
+                             at: CGPoint(x: barX(bar), y: y(Self.topLine + 4, .right)), anchor: .bottomLeading)
 
                 if let wrong = staff.wrongNote, let cursor = staff.cursor, score.bar(atBeat: cursor) == bar {
                     let hand: ScoreEvent.Hand = staff.hands == .left || (staff.hands == .both && wrong < 60) ? .left : .right
