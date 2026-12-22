@@ -5,7 +5,7 @@ import Testing
 
 /// Builds small one-page PDFs like notation programs export them. The fonts are not embedded: reading needs only
 /// their names, encodings and widths. /M is a SMuFL music font, /T a text font with every glyph 0.6 em wide,
-/// /O the Opus font of Finale songbooks, /OT its text font.
+/// /TI the same in italics, /O the Opus font of Finale songbooks, /OT its text font.
 enum TestPDF {
     /// The SMuFL code points that /M draws: code 1 is the first, and so on.
     static let music = ["\u{E0A4}", "\u{E0A3}", "\u{E0A2}", "\u{E050}", "\u{E062}", "\u{E262}", "\u{E260}", "\u{E084}",
@@ -23,7 +23,7 @@ enum TestPDF {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 842] /Resources << /Font << /M 4 0 R /T 6 0 R /O 9 0 R /OT 10 0 R >> >> /Contents 7 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 842] /Resources << /Font << /M 4 0 R /T 6 0 R /O 9 0 R /OT 10 0 R /TI 11 0 R >> >> /Contents 7 0 R >>",
             "<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Bravura /Encoding /Identity-H /DescendantFonts [5 0 R] /ToUnicode 8 0 R >>",
             "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Bravura /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 0 >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [\(Array(repeating: "600", count: 95).joined(separator: " "))] >>",
@@ -31,6 +31,7 @@ enum TestPDF {
             "<< /Length \(cmap.utf8.count) >>\nstream\n\(cmap)\nendstream",
             "<< /Type /Font /Subtype /Type1 /BaseFont /OpusStd /Encoding /WinAnsiEncoding >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /OpusTextStd /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [\(Array(repeating: "600", count: 95).joined(separator: " "))] >>",
         ]
         var pdf = "%PDF-1.4\n", offsets: [Int] = []
         for (index, object) in objects.enumerated() {
@@ -47,8 +48,8 @@ enum TestPDF {
         String(format: "BT /M %g Tf 1 0 0 1 %g %g Tm <%04X> Tj ET\n", size, x, y, music.firstIndex(of: symbol)! + 1)
     }
 
-    static func text(_ string: String, _ x: Double, _ y: Double, size: Double = 10) -> String {
-        "BT /T \(size) Tf 1 0 0 1 \(x) \(y) Tm (\(string)) Tj ET\n"
+    static func text(_ string: String, _ x: Double, _ y: Double, size: Double = 10, italic: Bool = false) -> String {
+        "BT /T\(italic ? "I" : "") \(size) Tf 1 0 0 1 \(x) \(y) Tm (\(string)) Tj ET\n"
     }
 
     static func line(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> String { "\(x1) \(y1) m \(x2) \(y2) l S\n" }
@@ -56,6 +57,11 @@ enum TestPDF {
     /// Five lines 5 points apart, starting at `bottom`.
     static func staff(bottom: Double, from x1: Double = 50, to x2: Double = 550) -> String {
         (0..<5).map { line(x1, bottom + Double($0) * 5, x2, bottom + Double($0) * 5) }.joined()
+    }
+
+    /// The beams over stems that end at `y`, one under the other.
+    static func beams(_ count: Int, from x1: Double, to x2: Double, y: Double) -> String {
+        (0..<count).map { "\(x1) \(y - 2.5 - Double($0) * 4) \(x2 - x1) 2.5 re f\n" }.joined()
     }
 
     /// A black or half notehead with its stem going up from the right edge of the head.

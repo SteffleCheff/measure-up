@@ -214,8 +214,6 @@ enum EarTraining {
     }
 }
 
-enum Clef: Hashable { case treble, bass }
-
 struct StaffQuestion: Hashable {
     let clef: Clef
     let midi: Int
