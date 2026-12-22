@@ -57,6 +57,12 @@ struct SettingsView: View {
                     Text("Without a connected piano or the microphone, the keyboard stays on screen so you can play. It also stays with falling notes.")
                 }
                 .listRowBackground(Color.surface)
+
+                Section {
+                    NavigationLink { SongCreditsView() } label: { Label("Song credits", systemImage: "text.book.closed") }
+                        .accessibilityIdentifier("settings-songCredits")
+                }
+                .listRowBackground(Color.surface)
             }
             .scrollContentBackground(.hidden)
             // Switches that are on in brass: in ink they turn white on white in dark mode.

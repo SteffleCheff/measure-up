@@ -7,6 +7,8 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     var composer: String
     let arranger: String?
     let source: String
+    /// Set when the edition the notes come from asks for credit, like "CC BY-SA 4.0". Shown in Settings under Song credits.
+    var license: String? = nil
     /// A key name like "C", "G", "Bb" or "Am". See `Key(name:)`. The key at the start, see `key(ofBar:)`.
     let key: String
     /// [beats per bar, beat unit], e.g. [4, 4] or [3, 4]. The time signature at the start, see `timeSignature(ofBar:)`.

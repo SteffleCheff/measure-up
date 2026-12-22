@@ -43,4 +43,10 @@ struct LearningMapTests {
         song.importedAt = .now
         #expect(SongDemands(score: song).stageSource == .learner)
     }
+
+    @Test func songsUnderALicenseNameItInTheirCredit() {
+        let licensed = SongLibrary.loadBundled().songs.filter { $0.license != nil }
+        #expect(!licensed.isEmpty)
+        for song in licensed { #expect(song.source.contains(song.license!), "\(song.id)") }
+    }
 }
