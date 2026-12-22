@@ -71,11 +71,16 @@ struct LessonStep {
 enum LessonProgress {
     enum State: Equatable {
         case new
+        /// Played to its end with some steps still open.
+        case started
         /// Learned today: the proof waits until another day.
         case learned
         /// Learned on an earlier day and not shown yet.
         case due
         case proved
+
+        /// The lesson itself still has to be done.
+        var isToLearn: Bool { self == .new || self == .started }
     }
 
     /// A proof counts with this share of its notes right the first time.
@@ -86,15 +91,18 @@ enum LessonProgress {
         return Dictionary(uniqueKeysWithValues: Lesson.all.map { lesson in
             let proof = TodayItem.proof(lesson.id).key, learned = TodayItem.lesson(lesson.id).key
             if plays.contains(where: { $0.item == proof && $0.result >= passShare }) { return (lesson.id, .proved) }
-            guard let first = plays.filter({ $0.item == learned }).map(\.date).min() else { return (lesson.id, .new) }
+            let lessonPlays = plays.filter { $0.item == learned }
+            guard let first = lessonPlays.filter({ $0.result >= 1 }).map(\.date).min() else {
+                return (lesson.id, lessonPlays.isEmpty ? .new : .started)
+            }
             return (lesson.id, first < today ? .due : .learned)
         })
     }
 }
 
 extension ProgressStore {
-    /// Keeps a finished lesson, or with `result` a finished proof.
-    func recordLesson(_ lesson: Lesson, proof result: Double? = nil, provesSkill: Bool = false, at date: Date = .now) {
+    /// Keeps a finished lesson with the share of its steps that are done, or with `result` a finished proof.
+    func recordLesson(_ lesson: Lesson, learned share: Double = 1, proof result: Double? = nil, provesSkill: Bool = false, at date: Date = .now) {
         if let result {
             logPlay(TodayItem.proof(lesson.id).key, result: result, at: date)
             if provesSkill, let exercise = lesson.proves {
@@ -103,7 +111,8 @@ extension ProgressStore {
                 }, at: date)
             }
         } else {
-            logPlay(TodayItem.lesson(lesson.id).key, result: 1, at: date)
+            // The log leaves out a result of 0, but a lesson with every step open was still started.
+            logPlay(TodayItem.lesson(lesson.id).key, result: max(share, 0.01), at: date)
         }
         recordPracticeDay(date)
     }

@@ -19,6 +19,10 @@ final class LessonSession: Identifiable {
     private(set) var isProof: Bool
     private(set) var stepIndex = 0
     private(set) var phase = Phase.working
+    /// The steps done right, or right enough. Going on past a mistake leaves a step out, so the end of the lesson can say so.
+    private(set) var done: Set<Int> = []
+    /// The learner goes back over the steps still open, and only those.
+    private(set) var isClosingGaps = false
     /// The learner did the drill and plays the phrase again.
     private(set) var isAgain = false
     /// At the learner's pace.
@@ -55,6 +59,12 @@ final class LessonSession: Identifiable {
 
     var steps: [LessonStep] { isProof ? lesson.proof : lesson.steps }
     var step: LessonStep { steps[stepIndex] }
+
+    /// The steps of a lesson that still need work.
+    var openSteps: [LessonStep] { isProof ? [] : steps.indices.filter { !done.contains($0) }.map { steps[$0] } }
+
+    /// The share of the lesson's steps that are done, 1 for a lesson learned.
+    var learnedShare: Double { Double(done.count) / Double(max(lesson.steps.count, 1)) }
 
     /// The phrase to play now: the drill's while drilling.
     var score: Score? { phase == .drilling ? drill?.score : step.score }
@@ -234,12 +244,33 @@ final class LessonSession: Identifiable {
 
     func next() {
         guard phase != .finished else { return }
-        guard stepIndex + 1 < steps.count else {
+        if isProof || isStepRight { done.insert(stepIndex) }
+        guard let following = steps.indices.first(where: { $0 > stepIndex && !(isClosingGaps && done.contains($0)) }) else {
             if isProof { result = shares.reduce(0, +) / Double(max(shares.count, 1)) }
             phase = .finished
             return
         }
-        stepIndex += 1
+        stepIndex = following
+        isAgain = false
+        phase = .working
+        prepare()
+    }
+
+    /// One slip in a long phrase is fine, as in a proof. Most of a short phrase wrong is not.
+    private var isStepRight: Bool {
+        switch phase {
+        case .stepDone: true
+        case .advice: attempt.share >= LessonProgress.passShare
+        case .working: if case .read = step.task { true } else { false }
+        case .drilling, .finished: false
+        }
+    }
+
+    /// After the end of a lesson: once more through the steps still open.
+    func startOpenSteps() {
+        guard phase == .finished, !isProof, let first = steps.indices.first(where: { !done.contains($0) }) else { return }
+        isClosingGaps = true
+        stepIndex = first
         isAgain = false
         phase = .working
         prepare()
@@ -253,6 +284,8 @@ final class LessonSession: Identifiable {
     private func start(isProof: Bool) {
         self.isProof = isProof
         stepIndex = 0
+        done = []
+        isClosingGaps = false
         isAgain = false
         shares = []
         result = nil

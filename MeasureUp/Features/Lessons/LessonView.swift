@@ -4,12 +4,17 @@ import SwiftUI
 /// phrase the coach says what was right or names one spot and offers a drill of just that spot.
 struct LessonView: View {
     @State var session: LessonSession
+    /// Inside the lesson of the day: what happens in place of closing the screen.
+    var onClose: (() -> Void)?
+    /// Takes over at the end, without the result screen and without saving.
+    var onFinish: ((LessonSession) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(NoteInput.self) private var input
     @Environment(PianoSound.self) private var sound
     @Environment(ProgressStore.self) private var progress
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @State private var player = ScorePlayer()
     @State private var flashed: Int?
     @State private var checked: Set<String> = []
@@ -21,7 +26,7 @@ struct LessonView: View {
         VStack(spacing: isShort ? 8 : 16) {
             header
             if session.phase == .finished {
-                LessonResult(session: session, isShort: isShort, onDone: { dismiss() })
+                LessonResult(session: session, isShort: isShort, doneTitle: onClose == nil ? "Done" : "Go on", onDone: close)
             } else {
                 ScrollView {
                     content
@@ -42,6 +47,9 @@ struct LessonView: View {
             guard session.phase == .working || session.phase == .drilling else { return }
             // Playing ends the demonstration.
             if player.isPlaying { player.stop() }
+            // The hands stay on the keys: any key starts the count-in. Not the microphone, which also hears a note that
+            // still rings, and not in a proof, where the learner may look for the first key.
+            if case .inTime = session.pace, !session.isBeatRunning, !session.isProof, note.source != .microphone { return startBeat() }
             session.noteOn(note.note, held: note.held, at: note.time)
         }
         .onRelease { release in
@@ -62,14 +70,21 @@ struct LessonView: View {
             try? await Task.sleep(for: .milliseconds(600))
             if !Task.isCancelled { flashed = nil }
         }
-        .task(id: Demo(isProof: session.isProof, step: session.stepIndex)) {
+        .task(id: session.phase == .stepDone) {
+            // Right: on to the next step by itself, after time to read. VoiceOver needs longer, so there the learner taps.
+            guard session.phase == .stepDone, !isVoiceOverOn else { return }
+            try? await Task.sleep(for: .seconds(session.isAgain ? 4 : 1.8))
+            if !Task.isCancelled, session.phase == .stepDone { session.next() }
+        }
+        .task(id: Demo(isProof: session.isProof, isClosingGaps: session.isClosingGaps, step: session.stepIndex)) {
             guard session.step.playsFirst, session.phase == .working else { return }
             // Time to read the title before the music starts.
             try? await Task.sleep(for: .seconds(1.2))
             if !Task.isCancelled, session.phase == .working, session.currentIndex ?? 0 == 0, !session.isBeatRunning { listen() }
         }
         .onChange(of: session.phase) { _, phase in
-            if phase == .finished { save() }
+            guard phase == .finished else { return }
+            if let onFinish { onFinish(session) } else { save() }
         }
         .onDisappear {
             player.stop()
@@ -78,14 +93,14 @@ struct LessonView: View {
     }
 
     private struct Demo: Hashable {
-        let isProof: Bool, step: Int
+        let isProof: Bool, isClosingGaps: Bool, step: Int
     }
 
     // MARK: Header
 
     private var header: some View {
         HStack(spacing: 16) {
-            Button { dismiss() } label: {
+            Button(action: close) {
                 Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
                     .background(Circle().fill(Color.surface))
                     .overlay(Circle().strokeBorder(Color.divider))
@@ -94,13 +109,13 @@ struct LessonView: View {
             .accessibilityLabel("Close")
             .accessibilityIdentifier("closeLesson")
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(session.isProof ? "Show it again" : "Lesson \(session.lesson.number)"): \(session.lesson.title)")
+                Text("\(session.isProof ? (onFinish == nil ? "Show it again" : "Show it") : "Lesson \(session.lesson.number)"): \(session.lesson.title)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     ForEach(session.steps.indices, id: \.self) { index in
-                        let isDone = index < session.stepIndex || session.phase == .finished
+                        let isDone = session.done.contains(index)
                         Capsule()
                             .fill(isDone ? Color.accent : index == session.stepIndex ? Color.accent.opacity(0.5) : Color.divider)
                             .frame(height: 6)
@@ -212,7 +227,7 @@ struct LessonView: View {
                         .buttonStyle(.secondary)
                         .accessibilityIdentifier("lesson-again")
                 }
-                wide("Next", id: "lesson-next") { session.next() }
+                if isVoiceOverOn { wide("Next", id: "lesson-next") { session.next() } }
             case .working, .drilling:
                 working
             case .finished:
@@ -224,7 +239,7 @@ struct LessonView: View {
     }
 
     @ViewBuilder private var working: some View {
-        if session.stepIndex == 0, !session.isProof, session.phase == .working, !session.isAgain, !session.isBeatRunning {
+        if session.stepIndex == 0, !session.isProof, !session.isClosingGaps, session.phase == .working, !session.isAgain, !session.isBeatRunning {
             Button("I know this") {
                 player.stop()
                 session.startProof()
@@ -256,7 +271,7 @@ struct LessonView: View {
                 }
                 wide("Stop", id: "lesson-start") { stopBeat() }
             } else {
-                wide("Start", id: "lesson-start") { startBeat() }
+                wide(session.isProof ? "Start" : "Start, or press any key", id: "lesson-start") { startBeat() }
             }
         } else {
             Spacer(minLength: 0)
@@ -327,8 +342,12 @@ struct LessonView: View {
         session.stopBeat()
     }
 
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
+
     private func save() {
-        progress.recordLesson(session.lesson, proof: session.result, provesSkill: session.provesSkill)
+        progress.recordLesson(session.lesson, learned: session.learnedShare, proof: session.result, provesSkill: session.provesSkill)
     }
 }
 
@@ -336,16 +355,23 @@ struct LessonView: View {
 private struct LessonResult: View {
     let session: LessonSession
     let isShort: Bool
+    let doneTitle: String
     let onDone: () -> Void
 
-    private var isPassed: Bool { (session.result ?? 1) >= LessonProgress.passShare }
+    private var isPassed: Bool {
+        session.isProof ? (session.result ?? 0) >= LessonProgress.passShare : session.openSteps.isEmpty
+    }
 
     private var title: String {
-        guard session.isProof else { return "You learned it" }
+        guard session.isProof else { return isPassed ? "You learned it" : "Nearly there" }
         return isPassed ? "You kept it" : "Not quite yet"
     }
 
     private var message: String {
+        if !session.isProof, !isPassed {
+            let titles = session.openSteps.map { "\"\($0.title)\"" }.joined(separator: ", ")
+            return "Still to practise: \(titles). The lesson stays open until \(session.openSteps.count > 1 ? "they work" : "it works")."
+        }
         guard session.isProof else { return "\(session.lesson.goal). Another day I ask you to show it without help, because that is when it has stayed." }
         if isPassed { return "\(session.lesson.goal): you can do that now, without help." }
         return "\(session.weakSpot ?? "Some keys took more than one try.") Go through the lesson once more, it is quicker the second time."
@@ -368,14 +394,16 @@ private struct LessonResult: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if !isPassed {
-                Button { session.startLesson() } label: { Text("Do the lesson again").frame(maxWidth: .infinity) }
-                    .buttonStyle(.primary)
-                    .accessibilityIdentifier("lesson-restart")
+                Button { session.isProof ? session.startLesson() : session.startOpenSteps() } label: {
+                    Text(session.isProof ? "Do the lesson again" : "Practise only that").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("lesson-restart")
                 Button("Later", action: onDone)
                     .buttonStyle(.secondary)
                     .accessibilityIdentifier("lesson-done")
             } else {
-                Button { onDone() } label: { Text("Done").frame(maxWidth: .infinity) }
+                Button { onDone() } label: { Text(doneTitle).frame(maxWidth: .infinity) }
                     .buttonStyle(.primary)
                     .accessibilityIdentifier("lesson-done")
             }
