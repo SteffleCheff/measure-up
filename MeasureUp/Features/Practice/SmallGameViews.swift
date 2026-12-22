@@ -9,16 +9,16 @@ struct TuneQuestionView: View {
 
     var body: some View {
         VStack(spacing: isShort ? 8 : 20) {
-            Text(tune.title).font(.cardTitle).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center)
+            Text(tune.title).font(.system(isShort ? .title3 : .title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary).multilineTextAlignment(.center)
                 .accessibilityIdentifier("prompt")
             contour
                 .frame(maxWidth: 520)
-                .frame(height: isShort ? 90 : 150)
+                .frame(height: isShort ? 90 : 180)
                 .accessibilityElement()
                 .accessibilityLabel("\(session.tunePosition) of \(tune.notes.count) notes found")
                 .accessibilityIdentifier("tune")
             Button { session.playQuestion() } label: {
-                Label("Play again", systemImage: "speaker.wave.2.fill")
+                Label("Hear the start", systemImage: "speaker.wave.2.fill")
             }
             .buttonStyle(.secondary)
             .accessibilityIdentifier("replay")
@@ -28,7 +28,7 @@ struct TuneQuestionView: View {
     private var contour: some View {
         GeometryReader { geometry in
             let events = tune.events, notes = tune.notes, length = events.last?.end ?? 1
-            let low = notes.min() ?? 60, span = max((notes.max() ?? 72) - low, 1), size: CGFloat = 16
+            let low = notes.min() ?? 60, span = max((notes.max() ?? 72) - low, 1), size = min(isShort ? 16 : 24, geometry.size.width / CGFloat(events.count + 1))
             ForEach(Array(events.enumerated()), id: \.offset) { index, event in
                 let isFound = index < session.tunePosition
                 let height = isFound ? CGFloat(notes[index] - low) / CGFloat(span) : 0.5
@@ -36,6 +36,7 @@ struct TuneQuestionView: View {
                 Circle().fill(isFound ? color : .clear)
                     .overlay(Circle().strokeBorder(isFound ? color : index == session.tunePosition ? Color.textPrimary : .textSecondary, lineWidth: 2))
                     .frame(width: size, height: size)
+                    .scaleEffect(index == session.tunePosition ? 1.15 : 1)
                     .position(x: size / 2 + (geometry.size.width - size) * event.start / length, y: size / 2 + (geometry.size.height - size) * (1 - height))
                     .animation(.easeOut(duration: 0.25), value: isFound)
             }
@@ -64,17 +65,20 @@ struct TransposeQuestionView: View {
             Text("Play it in \(question.key.name)")
                 .font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
                 .accessibilityIdentifier("prompt")
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(question.numbers.indices, id: \.self) { index in
-                    let isFound = index < session.tunePosition
-                    VStack(spacing: 2) {
-                        Text("\(question.numbers[index])").font(.cardTitle.monospacedDigit())
-                            .foregroundStyle(index == session.tunePosition ? Color.accent : .textPrimary)
-                        // The space stays, so the row does not jump.
-                        Text(Note.name(pitchClass: question.notes[index], flats: question.key.usesFlats)).font(.footnote)
+                    let isFound = index < session.tunePosition, shape = RoundedRectangle(cornerRadius: 10)
+                    VStack(spacing: 0) {
+                        Text("\(question.numbers[index])").font(.footnote.monospacedDigit()).foregroundStyle(Color.textSecondary)
+                        // The space stays, so the boxes keep their size.
+                        Text(Note.name(pitchClass: question.notes[index], flats: question.key.usesFlats)).font(.cardTitle)
                             .foregroundStyle(Color.onTime).opacity(isFound ? 1 : 0)
+                            .accessibilityHidden(!isFound)
                     }
-                    .frame(maxWidth: 40)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: 48, minHeight: isShort ? 44 : 62)
+                    .overlay(shape.strokeBorder(isFound ? Color.onTime : index == session.tunePosition ? .textPrimary : .divider, lineWidth: 1.5))
                 }
             }
             .accessibilityElement(children: .combine)
@@ -95,30 +99,43 @@ struct ImproviseQuestionView: View {
     var isExample = false
 
     private var prompt: String {
-        if session.isBandPlaying { return session.countIn > 0 ? "Get ready… \(session.countIn)" : session.isLearnersTurn ? "Your turn" : "Listen" }
-        return "Answer in the bars with a brass line, on the lit keys"
+        guard session.isBandPlaying else { return Improvisation.levels[band.level] }
+        return session.countIn > 0 ? "Get ready… \(session.countIn)" : session.isLearnersTurn ? "Your turn" : "Listen"
     }
 
     var body: some View {
         VStack(spacing: isShort ? 8 : 16) {
             Text(prompt)
-                .font(.system(isShort ? .title3 : .title, design: .serif).weight(.semibold))
+                .font(.system(isShort ? .title3 : .largeTitle, design: .serif).weight(.semibold))
                 .foregroundStyle(session.isLearnersTurn ? Color.accent : .textPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("prompt")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: isShort ? 8 : 4), spacing: 8) {
                 ForEach(1...band.chords.count, id: \.self) { bar in
-                    let isLearners = Improvisation.isLearnersTurn(bar: bar)
-                    Text(band.chord(atBar: bar).name).font(.cardTitle)
-                        .foregroundStyle(isLearners ? Color.textPrimary : .textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: isShort ? 36 : 52)
-                        .background(bar == session.bar ? Color.accentSoft : .surface, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(isLearners ? Color.accent : .divider))
+                    let isLearners = Improvisation.isLearnersTurn(bar: bar), isNow = bar == session.bar, shape = RoundedRectangle(cornerRadius: 10)
+                    VStack(spacing: 3) {
+                        Text(band.chord(atBar: bar).name).font(.cardTitle)
+                            .foregroundStyle(isNow ? Color.onAccent : isLearners ? .textPrimary : .textSecondary)
+                        // The answer so far: a dot for each note, green where it fitted. The last ones, if there are many.
+                        HStack(spacing: 3) {
+                            ForEach(Array((session.bandMarks[bar] ?? []).suffix(8).enumerated()), id: \.offset) { _, fits in
+                                Circle().fill(isNow ? Color.onAccent.opacity(fits ? 1 : 0.4) : fits ? .onTime : .offBeat).frame(width: 6, height: 6)
+                            }
+                        }
+                        .frame(height: 6)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: isShort ? 40 : 60)
+                    .background(isNow ? Color.accent : isLearners ? .surface : .clear, in: shape)
+                    .overlay(shape.strokeBorder(isLearners ? Color.accent : .divider))
                 }
             }
             .frame(maxWidth: 520)
             .accessibilityElement()
             .accessibilityLabel(session.bar > 0 ? "Bar \(session.bar) of \(band.chords.count), \(session.bandChord?.name ?? "")" : "\(band.chords.count) bars")
+            if !isShort || isExample {
+                Text("The band plays the dark bars. You answer in the bars with a brass edge. Every lit key fits.")
+                    .font(.subheadline).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+            }
             if !isExample {
                 Button { session.playBand() } label: {
                     Label("Start the band", systemImage: "play.fill")
@@ -128,5 +145,71 @@ struct ImproviseQuestionView: View {
                 .accessibilityIdentifier("startBand")
             }
         }
+    }
+}
+
+/// The black keys in twos and threes, the landmarks of the keyboard.
+struct BlackKeyGroups: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 60) {
+            group(2, "two")
+            group(3, "three")
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func group(_ count: Int, _ name: String) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                ForEach(0..<count, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 4).fill(Color.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.textSecondary))
+                        .frame(width: 24, height: 52)
+                }
+            }
+            Text(name).font(.footnote).foregroundStyle(Color.textSecondary)
+        }
+    }
+}
+
+/// How loud each note of the last answer was, and the line one of them has to pass.
+struct LoudnessView: View {
+    let picture: Touch.Picture
+    var isShort = false
+
+    var body: some View {
+        let height: CGFloat = isShort ? 60 : 130
+        VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: 12) {
+                ForEach(Array(picture.bars.enumerated()), id: \.offset) { index, bar in
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(picture.sings == nil || picture.sings == index ? Color.accent : Color.textPrimary.opacity(0.5))
+                        .frame(height: height * CGFloat(bar.velocity) / 127)
+                        .frame(maxWidth: 44)
+                }
+            }
+            .frame(height: height, alignment: .bottom)
+            .overlay(alignment: .bottom) {
+                if let line = picture.line {
+                    Rectangle().fill(Color.onTime).frame(height: 2)
+                        .offset(y: -height * CGFloat(min(line, 127)) / 127)
+                }
+            }
+            HStack(spacing: 12) {
+                ForEach(Array(picture.bars.enumerated()), id: \.offset) { _, bar in
+                    Text(bar.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.textPrimary).frame(maxWidth: 44)
+                }
+            }
+            if picture.line != nil, !isShort {
+                Text("Your last answer. The brass note has to pass the green line.").font(.footnote).foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(14)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+        .accessibilityElement()
+        .accessibilityLabel("Loudness: " + picture.bars.map { "\($0.name) \($0.velocity)" }.joined(separator: ", "))
+        .accessibilityIdentifier("loudness")
     }
 }

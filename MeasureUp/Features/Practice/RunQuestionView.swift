@@ -9,54 +9,72 @@ struct RunQuestionView: View {
 
     private var isPlaying: Bool { session.rhythmFollower?.isFinished == false }
 
-    private var prompt: String {
+    private var title: String {
         if isPlaying {
             if session.countIn > 0 { return "Get ready… \(session.countIn)" }
-            return session.isClickSilent ? "No click now. Keep the beat" : session.game == .pulse ? "Play with the click" : "Keep going, whatever happens"
+            switch session.game {
+            case .pulse: return session.isClickSilent ? "No click now" : "Play with the click"
+            case .twoHandRhythm: return run.title
+            default: return session.isIntroduction ? "Play the lit chords" : "Keep going, whatever happens"
+            }
         }
         if session.rhythmPlayer.isPlaying { return "Listen" }
-        if session.lookLeft > 0 { return "Look first. It starts in \(session.lookLeft)" }
         return run.title.isEmpty ? run.score.title : run.title
     }
 
     var body: some View {
-        VStack(spacing: isShort ? 8 : 16) {
-            Eyebrow(text: prompt)
-                .monospacedDigit()
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("rhythmPrompt")
-            switch session.game {
-            case .pulse: PulseBars(session: session, run: run)
-            case .twoHandRhythm: TwoHandLanes(session: session, run: run)
-            default: music
+        VStack(spacing: isShort ? 8 : 18) {
+            if session.game == .sightReading, session.lookLeft > 0, !isExample {
+                LookFirst(session: session, run: run, isShort: isShort)
+            } else {
+                Text(title)
+                    .font(.system(isShort ? .headline : .title2, design: .serif).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("rhythmPrompt")
+                question
+                if !isExample { buttons }
             }
-            if !isExample { buttons }
         }
         .frame(maxWidth: .infinity)
     }
 
-    private var music: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GrandStaffView(score: run.score, hands: run.hands, cursor: session.runBeat ?? session.rhythmPlayer.current?.start, marks: session.rhythmMarks,
-                           showsChords: !run.score.chords.isEmpty, showsBass: run.keys != .tuneAndChords && run.score.events.contains { $0.hand == .left },
-                           spacing: isShort ? 7 : 9)
-                .frame(maxHeight: isExample ? 170 : .infinity)
-                .frame(minHeight: isExample ? 170 : nil)
-            // What a good reader looks at before the first note.
-            if session.lookLeft > 0, session.game == .sightReading, !isShort {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(SightReading.lookAt(run.score), id: \.self) { line in
-                        Label(line, systemImage: "eye").labelStyle(.titleAndIcon)
-                    }
+    @ViewBuilder
+    private var question: some View {
+        switch session.game {
+        case .pulse:
+            PulseBars(session: session, run: run, isShort: isShort)
+            if !isShort { hint("Any key. A dot left of its line came early.") }
+        case .twoHandRhythm:
+            TwoHandLanes(session: session, run: run)
+            if !isShort { hint(run.hands == .both ? "Say the words as you play. Blue keys for the left hand, brass keys for the right." : "Any key of this hand.") }
+        default:
+            RunMusic(session: session, run: run, isShort: isShort, isExample: isExample)
+            if let chord = session.leadSheetChord, !isExample { chordNow(chord) }
+            if session.game == .sightReading, !isShort, !isExample {
+                HStack(spacing: 16) {
+                    MarkLegend(title: "Right", color: .onTime)
+                    MarkLegend(title: "Another key", color: .offBeat)
+                    MarkLegend(title: "Missed", color: .missedNote)
                 }
-                .font(.callout)
-                .foregroundStyle(Color.textSecondary)
-                .accessibilityIdentifier("lookFirst")
             }
         }
-        .padding(12)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-        .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+    }
+
+    /// The chord to play now. Its notes are named only while the chords are new.
+    private func chordNow(_ chord: Chord) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(chord.name).font(.system(isShort ? .title2 : .largeTitle, design: .serif).weight(.semibold)).foregroundStyle(Color.accent)
+            Text(session.isIntroduction ? "\(chord.noteNames.joined(separator: " ")), in any order" : "in any order, left hand")
+                .font(.callout).foregroundStyle(Color.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("chordNow")
     }
 
     private var buttons: some View {
@@ -70,7 +88,7 @@ struct RunQuestionView: View {
                 .accessibilityIdentifier("listenRhythm")
             }
             Button { session.playRhythm() } label: {
-                Label(session.canStartRhythm && session.rhythmFollower != nil ? "Try again" : "Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Label(playLabel, systemImage: "play.fill").frame(maxWidth: .infinity)
             }
             .buttonStyle(.primary)
             .accessibilityIdentifier("playRhythm")
@@ -78,39 +96,157 @@ struct RunQuestionView: View {
         .disabled(!session.canStartRhythm)
         .frame(maxWidth: 420)
     }
+
+    private var playLabel: String {
+        if session.canStartRhythm, session.rhythmFollower != nil { return "Try again" }
+        return session.lookLeft > 0 ? "Play, or wait \(session.lookLeft)" : "Play"
+    }
 }
 
-/// Four beats for each bar. In the bars without a click they are rings, so the learner sees the silence coming.
+/// Time to look at a new piece: the music, and what a good reader looks at before the first note.
+private struct LookFirst: View {
+    let session: GameSession
+    let run: TimedRun
+    let isShort: Bool
+    @State private var width: CGFloat = 0
+
+    /// On an iPad on its side and on a phone on its side, the music and the notes on it stand next to each other.
+    private var isWide: Bool { width > (isShort ? 500 : 900) }
+
+    var body: some View {
+        let layout = isWide ? AnyLayout(HStackLayout(alignment: .center, spacing: 28)) : AnyLayout(VStackLayout(spacing: 16))
+        layout {
+            if !isWide { title }
+            RunMusic(session: session, run: run, isShort: isShort)
+            VStack(alignment: .leading, spacing: isShort ? 6 : 18) {
+                if isWide { title }
+                if !isShort { looks }
+                Button { session.playRhythm() } label: { Text("I am ready").frame(maxWidth: .infinity) }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("playRhythm")
+            }
+            .frame(maxWidth: isWide ? (isShort ? 200 : 330) : .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Look first").font(.system(isShort ? .title3 : .title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
+                .accessibilityIdentifier("rhythmPrompt")
+            Spacer(minLength: 8)
+            Text("It starts in \(session.lookLeft)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.textSecondary)
+        }
+    }
+
+    private var looks: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 9) {
+            ForEach(SightReading.lookAt(run.score), id: \.self) { look in
+                GridRow {
+                    Text(look.title).font(.system(.callout, design: .serif).weight(.semibold)).foregroundStyle(Color.accent)
+                    Text(look.text).font(.callout).foregroundStyle(Color.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("lookFirst")
+    }
+}
+
+/// The written music of a piece or a lead sheet, on a card.
+private struct RunMusic: View {
+    let session: GameSession
+    let run: TimedRun
+    var isShort = false
+    var isExample = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var width: CGFloat = 0
+    /// As high as the piece, or less when it has to scroll.
+    @State private var height: CGFloat = 170
+
+    private var staff: GrandStaffView {
+        GrandStaffView(score: run.score, hands: run.hands, cursor: session.runBeat ?? session.rhythmPlayer.current?.start, marks: session.rhythmMarks,
+                       showsChords: run.keys == .tuneAndChords, showsBass: run.keys != .tuneAndChords && run.score.events.contains { $0.hand == .left },
+                       spacing: isShort || isExample ? 7 : sizeClass == .regular ? 12 : 8)
+    }
+
+    var body: some View {
+        staff
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onChange(of: [width.description, run.score.id], initial: true) { if width > 0 { height = max(staff.fullHeight(width: width), 120) } }
+            .frame(minHeight: isExample ? 170 : nil, maxHeight: isExample ? 170 : height)
+            .padding(12)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+    }
+}
+
+/// A line for each click and a dot for each beat the learner played, left of the line when it came early. The bars without a
+/// click are only outlined, so the learner sees the silence coming.
 private struct PulseBars: View {
     let session: GameSession
     let run: TimedRun
+    let isShort: Bool
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: isShort ? 4 : 2), spacing: isShort ? 8 : 12) {
             ForEach(Array(run.bars), id: \.self) { bar in
-                let isSilent = run.silentBars.contains(bar)
-                HStack(spacing: 6) {
-                    ForEach(0..<4, id: \.self) { beat in
-                        let color = session.rhythmMarks[Double((bar - 1) * 4 + beat)]?.color ?? (isSilent ? Color.textSecondary : .accent)
-                        Circle().fill(isSilent ? Color.clear : color)
-                            .overlay(Circle().strokeBorder(color, lineWidth: 2))
-                            .aspectRatio(1, contentMode: .fit)
-                            .frame(maxWidth: 16)
+                let isSilent = run.silentBars.contains(bar), shape = RoundedRectangle(cornerRadius: 12)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(isSilent ? "No click" : "Click").font(.caption).foregroundStyle(Color.textSecondary)
+                    HStack(spacing: 0) {
+                        ForEach(0..<4, id: \.self) { beat in
+                            PulseBeat(offset: session.beatOffsets[(bar - 1) * 4 + beat], isMissed: session.rhythmMarks[Double((bar - 1) * 4 + beat)] == .missed, isSilent: isSilent)
+                        }
+                    }
+                    .frame(height: isShort ? 26 : 40)
+                    .padding(.horizontal, 6)
+                    .background(isSilent ? Color.clear : .surface, in: shape)
+                    .background(bar == session.bar ? Color.accentSoft : .clear, in: shape)
+                    .overlay {
+                        shape.strokeBorder(bar == session.bar ? Color.accent : isSilent ? .textSecondary : .divider,
+                                           style: StrokeStyle(lineWidth: 1, dash: isSilent ? [4, 5] : []))
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(bar == session.bar ? Color.accentSoft : .surface, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.divider))
             }
         }
-        .frame(maxWidth: 520)
+        .frame(maxWidth: isShort ? 760 : 520)
         .accessibilityElement()
         .accessibilityLabel("\(run.score.barCount) bars, \(run.silentBars.count) without a click")
         .accessibilityIdentifier("pulseBars")
     }
 }
 
-/// One line for each hand, with a dot where it plays, and the order of the hands as words to say.
+private struct PulseBeat: View {
+    /// How early or late the beat came, in seconds. nil until it is played.
+    let offset: TimeInterval?
+    let isMissed: Bool
+    let isSilent: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            let middle = geometry.size.width / 2
+            ZStack {
+                Rectangle().fill(Color.textPrimary.opacity(isSilent ? 0.25 : 0.7)).frame(width: isSilent ? 1 : 2)
+                    .padding(.vertical, 5)
+                if let offset {
+                    Circle().fill(abs(offset) <= BeatFollower.onTimeBand ? Color.onTime : .offBeat)
+                        .frame(width: 14, height: 14)
+                        // As far to the side as the ear can hear it, and never into the next beat.
+                        .offset(x: middle * offset / BeatFollower.closeBand)
+                } else if isMissed {
+                    Circle().strokeBorder(Color.missedNote, lineWidth: 2).frame(width: 14, height: 14)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// One bar: a line for each hand with a dot where it plays, and the word to say at each dot.
 private struct TwoHandLanes: View {
     let session: GameSession
     let run: TimedRun
@@ -120,49 +256,73 @@ private struct TwoHandLanes: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 20) {
-                lane(.right, color: .accent)
-                lane(.left, color: .leftHand)
-            }
-            .padding(20)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
-            if run.hands == .both {
-                Text("Say: \(TwoHandRhythm.saying(level: session.level, isSwapped: isSwapped))")
-                    .font(.system(.title3, design: .serif))
-                    .foregroundStyle(Color.textPrimary)
-                    .multilineTextAlignment(.center)
+        // Every bar is the same, so the picture stays and only the marks start again.
+        let bar = max(session.bar, 1), start = run.score.startBeat(ofBar: bar), length = run.score.beatsPerBar(ofBar: bar)
+        VStack(spacing: 14) {
+            lane(.right, from: start, length: length, color: .accent)
+            lane(.left, from: start, length: length, color: .leftHand)
+        }
+        .overlay {
+            if let beat = session.runBeat {
+                GeometryReader { geometry in
+                    Capsule().fill(Color.textPrimary).frame(width: 2.5)
+                        .offset(x: x((beat - start) / length, in: geometry.size.width) - 1)
+                }
+                .padding(.vertical, 20)
             }
         }
+        .padding(18)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
         .frame(maxWidth: 520)
+        .accessibilityElement()
+        .accessibilityLabel(run.hands == .both ? "\(run.title). Say: \(TwoHandRhythm.saying(level: session.level, isSwapped: isSwapped))" : run.title)
         .accessibilityIdentifier("twoHandLanes")
     }
 
-    private func lane(_ hand: ScoreEvent.Hand, color: Color) -> some View {
+    private func x(_ share: Double, in width: CGFloat) -> CGFloat { 22 + (width - 44) * share }
+
+    private func lane(_ hand: ScoreEvent.Hand, from start: Double, length: Double, color: Color) -> some View {
         let isPlayed = run.hands == .both || (run.hands == .right) == (hand == .right)
-        let events = run.score.events.filter { $0.hand == hand }
-        let length = run.score.startBeat(ofBar: run.score.barCount + 1)
-        return HStack(spacing: 12) {
-            Text(hand == .right ? "Right" : "Left").font(.footnote).foregroundStyle(Color.textSecondary).frame(width: 40, alignment: .leading)
-            GeometryReader { geometry in
-                let width = geometry.size.width - 18
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.divider).frame(height: 2)
-                    ForEach(events, id: \.start) { event in
-                        Circle().fill(session.rhythmMarks[event.start]?.color ?? color)
-                            .frame(width: 18, height: 18)
-                            .offset(x: width * event.start / length)
-                    }
-                    if let beat = session.runBeat {
-                        Capsule().fill(Color.textPrimary).frame(width: 2, height: 30).offset(x: 8 + width * beat / length)
+        let events = run.score.events.filter { $0.hand == hand && $0.start >= start - 0.001 && $0.start < start + length - 0.001 }
+        return GeometryReader { geometry in
+            let lineY: CGFloat = hand == .right ? 46 : 20
+            ZStack {
+                Capsule().fill(color.opacity(0.4)).frame(height: 2)
+                    .position(x: geometry.size.width / 2, y: lineY)
+                ForEach(events, id: \.start) { event in
+                    let isFirst = event.start == start, place = x((event.start - start) / length, in: geometry.size.width)
+                    Circle().fill(session.rhythmMarks[event.start]?.color ?? color)
+                        .frame(width: isFirst ? 32 : 26, height: isFirst ? 32 : 26)
+                        .position(x: place, y: lineY)
+                    // The hands meet on the first beat: one word for both, over the right hand.
+                    if !(isFirst && run.hands == .both && hand == .left) {
+                        Text(isFirst && run.hands == .both ? "both" : hand == .right ? "right" : "left")
+                            .font(.system(.body, design: .serif).weight(.semibold))
+                            .foregroundStyle(Color.textPrimary)
+                            .fixedSize()
+                            .position(x: place, y: hand == .right ? 14 : 52)
                     }
                 }
-                .frame(maxHeight: .infinity)
             }
-            .frame(height: 30)
         }
-        .opacity(isPlayed ? 1 : 0.25)
+        .frame(height: 66)
+        .opacity(isPlayed ? 1 : 0.2)
+    }
+}
+
+/// What a colour on the notes means.
+struct MarkLegend: View {
+    let title: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 9, height: 9)
+            Text(title)
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.textSecondary)
     }
 }
 

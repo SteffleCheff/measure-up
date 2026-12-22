@@ -35,11 +35,14 @@ enum Pulse {
         return TimedRun(score: score, silentBars: plan.silent, forgivingBars: plan.silent, staysUntilPassed: false)
     }
 
+    /// The mean of a few beats may be this far off, in seconds, and still count as steady.
+    static let steadyBand: TimeInterval = 0.06
+
     /// What happened in the silence, from how early (below 0) or late each beat of the last silent bar came, in seconds.
     static func verdict(offsets: [TimeInterval]) -> String {
         guard !offsets.isEmpty else { return "Keep playing when the click stops" }
         let mean = offsets.reduce(0, +) / Double(offsets.count)
-        return abs(mean) <= 0.06 ? "Steady, also in the silence!" : mean < 0 ? "In the silence you got faster" : "In the silence you got slower"
+        return abs(mean) <= steadyBand ? "Steady, also in the silence!" : mean < 0 ? "In the silence you got faster" : "In the silence you got slower"
     }
 }
 
@@ -134,7 +137,7 @@ enum TwoHandRhythm {
     /// The order of the hands in a bar, to say while playing.
     static func saying(level: Int, isSwapped: Bool) -> String {
         let (more, less) = isSwapped ? ("left", "right") : ("right", "left")
-        return level == 0 ? "together, \(more), \(less), \(more)" : "together, \(more), \(less), \(more), \(less), \(more)"
+        return level == 0 ? "both, \(more), \(less), \(more)" : "both, \(more), \(less), \(more), \(less), \(more)"
     }
 }
 

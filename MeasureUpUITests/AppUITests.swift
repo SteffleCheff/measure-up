@@ -329,9 +329,10 @@ final class AppUITests: XCTestCase {
     @MainActor
     func testOpenEachNewGame() {
         let app = launch()
-        let shown = ["sightReading": "lookFirst", "pulse": "pulseBars", "playByEar": "tune", "leadSheet": "rhythmPrompt",
-                     "twoHandRhythm": "twoHandLanes", "transpose": "prompt", "improvise": "startBand"]
-        for (game, id) in shown.sorted(by: { $0.key < $1.key }) {
+        // In the order of the list, which only has to scroll down.
+        let shown = [("sightReading", "lookFirst"), ("playByEar", "tune"), ("pulse", "pulseBars"), ("twoHandRhythm", "twoHandLanes"),
+                     ("leadSheet", "chordNow"), ("transpose", "prompt"), ("improvise", "startBand")]
+        for (game, id) in shown {
             startGame(app, game, level: 0)
             XCTAssertTrue(element(app, id).waitForExistence(timeout: 5), game)
             screenshot(app, "new-\(game)")
