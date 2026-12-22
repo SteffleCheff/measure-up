@@ -504,11 +504,38 @@ final class AppUITests: XCTestCase {
         screenshot(app, "skill-songs")
     }
 
-    /// Most tests start in the songbook. `screen: nil` starts on home.
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false) -> XCUIApplication {
+    /// On a short screen, and with large text, the strands of the path keep their distance and the path scrolls to the last one.
+    @MainActor
+    func testThePathScrollsWhereItDoesNotFit() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (name, orientation, textSize) in [("landscape", UIDeviceOrientation.landscapeLeft, "L"), ("large-text", .portrait, "XXXL")] {
+            XCUIDevice.shared.orientation = orientation
+            let app = launch(screen: nil, textSize: textSize)
+            XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+            element(app, "home-path").tap()
+            let first = element(app, "skill-five-finger-right"), second = element(app, "skill-treble"), last = element(app, "skill-soft-loud")
+            let open = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: first)
+            XCTAssertEqual(XCTWaiter().wait(for: [open], timeout: 5), .completed, name)
+            screenshot(app, "path-\(name)")
+            XCTAssertGreaterThan(second.frame.midY - first.frame.midY, 65, "the strands keep their distance, \(name)")
+
+            for _ in 0..<4 where !last.isHittable { app.swipeUp() }
+            XCTAssertTrue(last.isHittable, "the path scrolls to the last strand, \(name)")
+            screenshot(app, "path-\(name)-end")
+
+            element(app, "home-today").tap()
+            let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-path"))
+            XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, name)
+            screenshot(app, "home-after-path-\(name)")
+        }
+    }
+
+    /// Most tests start in the songbook. `screen: nil` starts on home. `textSize` is the end of a content size category, such as "XXXL".
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
+            + (textSize.map { ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\($0)"] } ?? [])
         app.launch()
         return app
     }

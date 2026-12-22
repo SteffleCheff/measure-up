@@ -117,18 +117,24 @@ struct HomeView: View {
 
     private func score(pages: [DayPage], page: Int, plan: [TodayItem], next: TodayItem?, states: [String: PathProgress.State]) -> some View {
         GeometryReader { geometry in
-            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, states: states, planCount: plan.count,
-                      nextDetail: next.map { $0.detail(lastSongID: lastSongID, hands: songHands($0)) } ?? "",
-                      startHint: midi.isConnected || microphone.isListening ? "Tap the note, or play a song's first notes." : "Tap the note to start.",
-                      pickedSkill: plan.lazy.compactMap { if case .test(let id) = $0 { id } else { nil } }.first,
-                      openingSource: openingSource,
-                      level: pickedLevel ?? currentLevel, levelPiece: levelPieces[pickedLevel ?? currentLevel],
-                      zoomSpace: zoomSpace, open: { open($0, from: $1) }, openSkill: { opened = .skill($0, from: "skill-\($0.id)") })
-                .contentShape(Rectangle())
-                .gesture(swipe(width: geometry.size.width, lastPage: pages.count - 1))
+            PathScroll(zoom: zoom) {
+                HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, states: states, planCount: plan.count,
+                          nextDetail: next.map { $0.detail(lastSongID: lastSongID, hands: songHands($0)) } ?? "",
+                          startHint: midi.isConnected || microphone.isListening ? "Tap the note, or play a song's first notes." : "Tap the note to start.",
+                          pickedSkill: plan.lazy.compactMap { if case .test(let id) = $0 { id } else { nil } }.first,
+                          openingSource: openingSource,
+                          level: pickedLevel ?? currentLevel, levelPiece: levelPieces[pickedLevel ?? currentLevel],
+                          zoomSpace: zoomSpace, open: { open($0, from: $1) }, openSkill: { opened = .skill($0, from: "skill-\($0.id)") })
+            }
+            .contentShape(Rectangle())
+            // On the path a drag scrolls.
+            .gesture(swipe(width: geometry.size.width, lastPage: pages.count - 1), isEnabled: zoom < 1)
         }
-        .safeAreaInset(edge: .top, spacing: 0) { header(page: pages[page], isToday: page == 0, states: states) }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // The path scrolls under the header and the footer. The days never do, so they need no background.
+            header(page: pages[page], isToday: page == 0, states: states).background(Color.homePaper.opacity(zoom))
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer.background(Color.homePaper.opacity(zoom)) }
         // Over the header and the footer too: fingers that start apart to pinch back to today often start there.
         .contentShape(Rectangle())
         .simultaneousGesture(pinch)
@@ -688,6 +694,8 @@ private struct HomeLayout {
     var detailHeight: CGFloat = 0
     /// Room at the left of each day for the names of the staff's lines.
     var lineNamesWidth: CGFloat = 0
+    /// The least distance between two strands of the path: a skill's name under one and the title of the next.
+    var minPathGap: CGFloat = 0
 
     /// The notes and the path stay in a column this wide on iPad; the staff lines run across the whole screen.
     var content: (minX: CGFloat, width: CGFloat) {
@@ -702,14 +710,20 @@ private struct HomeLayout {
     var labelsTop: CGFloat { dayBottom + dayGap * 1.2 }
     var detailTop: CGFloat { labelsTop + labelsHeight + 12 }
     private var belowStaff: CGFloat { dayGap * 1.2 + labelsHeight + 12 + detailHeight }
-    /// The strands keep a readable distance and do not stretch over a tall iPad screen. Room under the last for the level piece.
-    private var pathGap: CGFloat { min((size.height - 100) / CGFloat(Strand.allCases.count - 1), 120) }
+    /// The path's strands on a screen with room for them. Room under the last for the level piece.
+    private var fittingPathGap: CGFloat { (size.height - 100) / CGFloat(Strand.allCases.count - 1) }
+    /// The strands keep a readable distance and do not stretch over a tall iPad screen.
+    private var pathGap: CGFloat { max(min(fittingPathGap, 120), minPathGap) }
     private var pathTop: CGFloat { max(40, (size.height - 40 - CGFloat(Strand.allCases.count - 1) * pathGap) * 0.4) }
+    /// The height of the score. It is more than the screen's when the strands do not fit, and then the path scrolls.
+    var contentHeight: CGFloat { fittingPathGap >= minPathGap ? size.height : lineYOnPath(Strand.allCases.count - 1) + 100 }
     /// Under the last strand: the level piece.
     var levelPieceY: CGFloat { lineY(Strand.allCases.count - 1) + 40 }
     var pathMargin: CGFloat { 24 }
 
-    func lineY(_ line: Int) -> CGFloat { mix(dayLineY(line), pathTop + CGFloat(line) * pathGap) }
+    func lineY(_ line: Int) -> CGFloat { mix(dayLineY(line), lineYOnPath(line)) }
+
+    private func lineYOnPath(_ line: Int) -> CGFloat { pathTop + CGFloat(line) * pathGap }
 
     func dayLineY(_ line: Int) -> CGFloat { dayTop + CGFloat(line) * dayGap }
 
@@ -749,6 +763,27 @@ private struct HomeLayout {
     func mix(_ day: CGPoint, _ path: CGPoint) -> CGPoint { CGPoint(x: mix(day.x, path.x), y: mix(day.y, path.y)) }
 }
 
+/// Scrolls the path where the screen is too short for it: an iPhone in landscape, or large text. The days never scroll.
+/// Zooming back to them slides the score to its top along with the zoom, and the path opens again where it was left.
+private struct PathScroll<Content: View>: View {
+    let zoom: CGFloat
+    @ViewBuilder let content: Content
+    @State private var scrolled: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.offset(y: scrolled * (1 - zoom))
+        }
+        .scrollDisabled(zoom < 1)
+        .scrollBounceBehavior(.basedOnSize)
+        // The score reaches the edges of the screen while days are swiped. The header and the footer cover what scrolls under them.
+        .scrollClipDisabled()
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+            scrolled = offset
+        }
+    }
+}
+
 /// The score drawn for one zoom and scroll position. Both are animatable, so a snap after a pinch or a swipe moves
 /// every line and note together, frame by frame.
 private struct HomeScore: View, Animatable {
@@ -774,6 +809,7 @@ private struct HomeScore: View, Animatable {
     @ScaledMetric(relativeTo: .subheadline) private var detailHeight: CGFloat = 92
     @ScaledMetric(relativeTo: .body) private var largeDetailHeight: CGFloat = 108
     @ScaledMetric(relativeTo: .caption2) private var lineNamesWidth: CGFloat = 64
+    @ScaledMetric(relativeTo: .headline) private var minPathGap: CGFloat = 72
     /// On iPad the staff is bigger, and so is its text.
     private var isLarge: Bool { sizeClass == .regular }
     let open: (TodayItem, String) -> Void
@@ -786,7 +822,8 @@ private struct HomeScore: View, Animatable {
 
     var body: some View {
         let layout = HomeLayout(size: size, zoom: zoom, daysBack: daysBack, level: level, labelsHeight: isLarge ? largeLabelsHeight : labelsHeight,
-                                detailHeight: isLarge ? largeDetailHeight : detailHeight, lineNamesWidth: lineNamesWidth * (isLarge ? 1.4 : 1))
+                                detailHeight: isLarge ? largeDetailHeight : detailHeight, lineNamesWidth: lineNamesWidth * (isLarge ? 1.4 : 1),
+                                minPathGap: minPathGap)
         let visible = pages.indices.filter { abs(daysBack - CGFloat($0)) < 1.5 }
         let dayOpacity = max(0, 1 - zoom * 2)
         let today = notes(of: 0, layout: layout)
@@ -827,7 +864,7 @@ private struct HomeScore: View, Animatable {
             }
             if zoom > 0 { path(layout) }
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: layout.contentHeight, alignment: .topLeading)
     }
 
     /// The notes of a day that fit in its bar: today's plan, then the latest of what else was played.
@@ -1040,7 +1077,7 @@ private struct HomeScore: View, Animatable {
                 .accessibilityIdentifier("skill-\(skill.id)")
             }
         }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .frame(width: size.width, height: layout.contentHeight, alignment: .topLeading)
         .allowsHitTesting(zoom > 0.5)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-path")
