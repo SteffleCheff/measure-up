@@ -14,6 +14,7 @@ struct HomeView: View {
     @AppStorage("today.planWithLessons") private var planRecord = ""
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     /// 0 shows the days, 1 the old map of the whole path. Nothing on screen leads to the map any more: remove it once the
     /// book of chapters stays. `-screen mid-zoom` stops halfway, for screenshots.
     @State private var zoom: CGFloat = ["mid-zoom": 0.5][AppEnvironment.startScreen ?? ""] ?? 0
@@ -75,6 +76,7 @@ struct HomeView: View {
         .overlay { songbookCard.environment(\.songbookTop, songbookTop) }
         .fullScreenCover(item: $opened, onDismiss: inkNewResults) { opened in
             cover(opened).navigationTransition(.zoom(sourceID: opened.source, in: zoomSpace))
+                .environment(\.paperScheme, colorScheme)
         }
         .sheet(isPresented: $showsSettings) { SettingsView() }
         .onNoteOn { note in

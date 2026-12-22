@@ -31,7 +31,7 @@ struct PathView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.appBackground.ignoresSafeArea())
+        .paper(isUnderStage: opened != nil || placement != nil)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: PathRoute.self) { route in
             switch route {
@@ -208,7 +208,7 @@ struct ChapterView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        .background(Color.appBackground.ignoresSafeArea())
+        .paper(isUnderStage: opened != nil)
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $opened) { LessonView(session: $0) }
         .accessibilityElement(children: .contain)

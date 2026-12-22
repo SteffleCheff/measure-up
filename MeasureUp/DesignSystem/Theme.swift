@@ -66,6 +66,34 @@ extension View {
             // Tells the songbook card it holds a stage, so it runs the stage on under the status bar.
             .preference(key: SongbookStageKey.self, value: true)
     }
+
+    /// Paper for a screen on home's cover that opens a stage. SwiftUI leaves such a screen dark when the stage closes, unless
+    /// it names its own light or dark.
+    func paper(isUnderStage: Bool) -> some View { modifier(Paper(isUnderStage: isUnderStage)) }
+}
+
+private struct Paper: ViewModifier {
+    let isUnderStage: Bool
+    @Environment(\.paperScheme) private var scheme
+    @State private var isNamed = false
+
+    func body(content: Content) -> some View {
+        content.background(Color.appBackground.ignoresSafeArea()).preferredColorScheme(isNamed ? scheme : nil)
+            // Runs again when a song pushed on top goes back here.
+            .task(id: isUnderStage) {
+                isNamed = true
+                guard !isUnderStage else { return }
+                // Only until the stage is gone: a name would also hold for a song pushed on top, which is a stage too.
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { isNamed = false }
+            }
+            .onDisappear { isNamed = false }
+    }
+}
+
+extension EnvironmentValues {
+    /// Light or dark as on home, which never sits on a stage.
+    @Entry var paperScheme: ColorScheme?
 }
 
 enum Theme {

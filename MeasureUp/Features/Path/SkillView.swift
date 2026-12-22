@@ -143,7 +143,7 @@ struct SkillView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(Color.appBackground.ignoresSafeArea())
+        .paper(isUnderStage: game != nil)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
                 Button { startTest(songs: songs, unseen: unseen) } label: {
