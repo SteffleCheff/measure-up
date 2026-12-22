@@ -504,11 +504,52 @@ final class AppUITests: XCTestCase {
         screenshot(app, "skill-songs")
     }
 
-    /// Most tests start in the songbook. `screen: nil` starts on home.
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false) -> XCUIApplication {
+    /// On a short screen, and with large text, the strands of the path keep their distance and the path scrolls to the last one.
+    @MainActor
+    func testThePathScrollsWhereItDoesNotFit() {
+        for (name, orientation, textSize) in [("landscape", UIDeviceOrientation.landscapeLeft, "L"), ("large-text", .portrait, "XXXL")] {
+            let app = launch(screen: nil, textSize: textSize, orientation: orientation)
+            XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+            let nextBefore = element(app, "home-next").frame
+            element(app, "home-path").tap()
+            let first = element(app, "skill-five-finger-right"), second = element(app, "skill-treble"), last = element(app, "skill-soft-loud")
+            let open = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: first)
+            XCTAssertEqual(XCTWaiter().wait(for: [open], timeout: 5), .completed, name)
+            screenshot(app, "path-\(name)")
+            XCTAssertGreaterThan(second.frame.midY - first.frame.midY, 65, "the strands keep their distance, \(name)")
+
+            // Between the header and the level buttons: in landscape a swipe over the whole screen starts on the header.
+            let top = element(app, "home-today").frame.maxY + 10, bottom = element(app, "path-level-0").frame.minY - 40
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            // The buttons' background starts 12 points above them.
+            let buttonsTop = element(app, "path-level-0").frame.minY - 12
+            for _ in 0..<8 where last.frame.maxY > buttonsTop {
+                origin.withOffset(CGVector(dx: app.frame.midX, dy: bottom))
+                    .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: top)))
+            }
+            XCTAssertLessThanOrEqual(last.frame.maxY, buttonsTop, "the path scrolls to the last strand, \(name)")
+            screenshot(app, "path-\(name)-end")
+
+            element(app, "home-today").tap()
+            let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-path"))
+            XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, name)
+            // The spring of the zoom takes a moment to come to rest.
+            let next = element(app, "home-next")
+            for _ in 0..<20 where abs(next.frame.minY - nextBefore.minY) >= 1 { usleep(250_000) }
+            XCTAssertEqual(next.frame.minY, nextBefore.minY, accuracy: 1, "a scrolled path leaves home where it was, \(name)")
+            screenshot(app, "home-after-path-\(name)")
+        }
+    }
+
+    /// Most tests start in the songbook. `screen: nil` starts on home. `textSize` is the end of a content size category, such as "XXXL".
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, textSize: String? = nil,
+                        orientation: UIDeviceOrientation = .portrait) -> XCUIApplication {
+        // Every test sets it, so a test that fails in landscape does not leave the next one there.
+        XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
+            + (textSize.map { ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\($0)"] } ?? [])
         app.launch()
         return app
     }
@@ -553,7 +594,7 @@ final class AppUITests: XCTestCase {
     }
 
     private func screenshot(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
