@@ -90,6 +90,9 @@ struct RunReportCard<Buttons: View>: View {
         Group {
             if report.reachesGoal {
                 Label(report.goalText, systemImage: "star.fill").foregroundStyle(Color.accent)
+                    // VoiceOver would read the star as "Favorite".
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(report.goalText)
             } else {
                 Text(report.goalText).foregroundStyle(Color.textSecondary)
             }
