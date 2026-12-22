@@ -29,6 +29,13 @@ struct ProgressStoreTests {
         #expect(store.plays.map(\.result) == [0.1])
     }
 
+    /// The onboarding is only for a learner who has none of it.
+    @Test func anyPractiseCountsAsPractised() {
+        #expect(!store.hasPractised)
+        store.recordSongRun(songID: "ode-to-joy", cleanBars: [1], hands: .right, tempo: nil)
+        #expect(store.hasPractised)
+    }
+
     @Test func aRunsResultCountsOnlyBarsWithNotesForItsHands() {
         // Four bars for the right hand, the left hand plays only in the last one.
         let score = Score(id: "s", title: "S", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,

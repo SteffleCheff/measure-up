@@ -10,7 +10,7 @@ struct GameView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @State private var result: GameResult?
+    @State private var report: RoundReport?
     @State private var flashingNotes: Set<Int> = []
 
     /// iPhone in landscape: little height, so everything gets tighter and the keyboard shorter.
@@ -19,8 +19,8 @@ struct GameView: View {
     var body: some View {
         VStack(spacing: isShort ? 8 : 16) {
             header
-            if let result {
-                ResultView(result: result, isShort: isShort, onDone: close)
+            if let report {
+                ReportView(report: report, isShort: isShort, onPlayAgain: playAgain, onDone: close)
             } else {
                 if !isShort { points }
                 Spacer(minLength: 0)
@@ -77,10 +77,10 @@ struct GameView: View {
         if let onClose { onClose() } else { dismiss() }
     }
 
-    /// The top bar is only for a running round. The result screen has its own Done button.
+    /// The top bar is only for a running round. The report has its own Done button.
     @ViewBuilder
     private var header: some View {
-        if result == nil {
+        if report == nil {
             HStack(spacing: 16) {
                 Button {
                     session.stop()
@@ -137,11 +137,10 @@ struct GameView: View {
     }
 
     private func finish() {
-        guard result == nil else { return }
+        guard report == nil else { return }
         let key = session.game.usesKey ? session.key.name : nil
         let best = progress.bestGameScore(game: session.game, level: session.level, key: key)
-        let isRecord = session.score.points > best
-        result = GameResult(score: session.score, best: max(best, session.score.points), isRecord: isRecord)
+        report = RoundReport(game: session.game, score: session.score, mistakes: session.mistakes, previousBest: best)
         progress.recordGameScore(session.score, game: session.game, level: session.level, key: key)
         // Only a round played to its end counts as done on home.
         if session.isFinished {
@@ -150,12 +149,14 @@ struct GameView: View {
         progress.recordSkillPasses(PathProgress.skillsPassed(byRound: session.score, game: session.game, level: session.level))
         progress.recordPracticeDay()
     }
-}
 
-struct GameResult {
-    let score: GameScore
-    let best: Int
-    let isRecord: Bool
+    /// A new round of the same game, level and key.
+    private func playAgain() {
+        session = GameSession(game: session.game, level: session.level, key: session.key)
+        session.sound = sound
+        report = nil
+        session.start()
+    }
 }
 
 /// A brass bar for the round. The round clock moves it once a second, so it eases between steps.
@@ -344,43 +345,101 @@ private struct RhythmQuestionView: View {
     }
 }
 
-private struct ResultView: View {
-    let result: GameResult
+/// The end of a round: the share that was right first time, large, on a bar with the goal marked, and what went wrong
+/// most. The star is only for a round that reached the goal.
+private struct ReportView: View {
+    let report: RoundReport
     var isShort = false
+    let onPlayAgain: () -> Void
     let onDone: () -> Void
+    @ScaledMetric(relativeTo: .largeTitle) private var percentSize: CGFloat = 88
 
     var body: some View {
-        VStack(spacing: isShort ? 12 : 24) {
-            Spacer(minLength: 0)
-            VStack(spacing: 8) {
-                if result.isRecord {
-                    Label("New best score", systemImage: "star.fill")
-                        .font(.headline).foregroundStyle(Color.accent)
-                } else {
-                    Text("Round done, your best is \(result.best)").font(.headline).foregroundStyle(Color.textSecondary)
+        VStack(spacing: isShort ? 8 : 16) {
+            // Scrolls only when large text needs it.
+            GeometryReader { geometry in
+                ScrollView {
+                    summary
+                        .frame(maxWidth: 520)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
-                Text("\(result.score.points)")
-                    .font(.system(size: isShort ? 56 : 88, weight: .semibold, design: .serif).monospacedDigit())
-                    .foregroundStyle(Color.textPrimary)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("finalScore")
-                Text("\(result.score.correct) right, \(result.score.accuracy.formatted(.percent.precision(.fractionLength(0)))) first time, best combo \(result.score.bestCombo)")
-                    .font(.system(.title3, design: .serif))
-                    .foregroundStyle(Color.textPrimary)
-                    .multilineTextAlignment(.center)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            HStack(spacing: 12) {
+                Button { onPlayAgain() } label: {
+                    Text("Play again").font(.headline).padding(.vertical, 2).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.secondary)
+                .accessibilityIdentifier("playAgain")
+                Button { onDone() } label: {
+                    Text("Done").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("doneGame")
             }
             .frame(maxWidth: 520)
-            Spacer(minLength: 0)
-            Button { onDone() } label: {
-                Text("Done").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.primary)
-            .frame(maxWidth: 520)
-            .accessibilityIdentifier("doneGame")
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("gameResult")
+    }
+
+    private var summary: some View {
+        VStack(spacing: isShort ? 10 : 24) {
+            VStack(spacing: 0) {
+                Text("\(report.percent)%")
+                    .font(.system(size: isShort ? percentSize * 0.6 : percentSize, weight: .semibold, design: .serif).monospacedDigit())
+                    .foregroundStyle(Color.textPrimary)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("finalPercent")
+                Text(report.measure).font(.system(.title3, design: .serif)).foregroundStyle(Color.textSecondary)
+            }
+            VStack(spacing: 10) {
+                GoalBar(value: Double(report.percent) / 100, goal: RoundReport.goal, reachesGoal: report.reachesGoal)
+                Group {
+                    if report.reachesGoal {
+                        Label(report.goalText, systemImage: "star.fill").foregroundStyle(Color.accent)
+                    } else {
+                        Text(report.goalText).foregroundStyle(Color.textSecondary)
+                    }
+                }
+                .font(.headline)
+                .accessibilityIdentifier("goalResult")
+            }
+            Text(report.mistakesText)
+                .font(.system(.title3, design: .serif))
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityIdentifier("roundMistakes")
+            Text(report.pointsText)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(Color.textSecondary)
+                .accessibilityIdentifier("finalScore")
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// How far the round came, with a line where the goal is.
+private struct GoalBar: View {
+    let value: Double
+    let goal: Double
+    let reachesGoal: Bool
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.divider).frame(height: 10)
+                Capsule().fill(reachesGoal ? Color.accent : Color.playedNote)
+                    .frame(width: geometry.size.width * min(max(value, 0), 1), height: 10)
+                Rectangle().fill(Color.textPrimary)
+                    .frame(width: 2, height: 22)
+                    .offset(x: geometry.size.width * goal - 1)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 22)
+        .accessibilityHidden(true)
     }
 }
