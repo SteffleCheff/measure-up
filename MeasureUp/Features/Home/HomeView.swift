@@ -15,6 +15,7 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// 0 shows the days, 1 the whole path, and anything between while pinching. `-screen mid-zoom` stops halfway, for screenshots.
     @State private var zoom: CGFloat = ["path": 1, "mid-zoom": 0.5][AppEnvironment.startScreen ?? ""] ?? 0
     @State private var zoomAtStart: CGFloat?
@@ -131,10 +132,10 @@ struct HomeView: View {
             .gesture(swipe(width: geometry.size.width, lastPage: pages.count - 1), isEnabled: zoom < 1)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            // The path scrolls under the header and the footer. The days never do, so they need no background.
+            // The path scrolls under the header and the level buttons. The days never do, so they need no background.
             header(page: pages[page], isToday: page == 0, states: states).background(Color.homePaper.opacity(zoom))
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer.background(Color.homePaper.opacity(zoom)) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         // Over the header and the footer too: fingers that start apart to pinch back to today often start there.
         .contentShape(Rectangle())
         .simultaneousGesture(pinch)
@@ -273,7 +274,9 @@ struct HomeView: View {
                 .accessibilityLabel(heard.isEmpty ? "Listening for the first notes of a song" : "Heard ^[\(heard.count) note](inflect: true)")
                 .accessibilityIdentifier("home-listening")
             }
-            VStack(alignment: .leading, spacing: 10) {
+            // Side by side on an iPhone in landscape, where every line taken here is one less for the path.
+            let layout = verticalSizeClass == .compact ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            layout {
                 levelPicker
                 Text("Tap a note to see its test. Pinch to go back to today.")
                     .font(.subheadline)
@@ -282,7 +285,10 @@ struct HomeView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .frame(maxWidth: .infinity)
+                // Only behind the buttons and the hint: the path shows, and scrolls, in the rest of the footer's room.
+                .background(Color.homePaper)
+                .frame(maxHeight: .infinity, alignment: .bottom)
                 .modifier(ZoomFade(zoom: zoom, isPath: true))
                 .allowsHitTesting(zoom >= 0.5)
                 .accessibilityHidden(zoom < 0.5)
@@ -779,7 +785,7 @@ private struct PathScroll<Content: View>: View {
         }
         .scrollDisabled(zoom < 1)
         .scrollBounceBehavior(.basedOnSize)
-        // The score reaches the edges of the screen while days are swiped. The header and the footer cover what scrolls under them.
+        // The score reaches the edges of the screen while days are swiped. The header and the level buttons cover what scrolls under them.
         .scrollClipDisabled()
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
             scrolled = offset

@@ -510,6 +510,7 @@ final class AppUITests: XCTestCase {
         for (name, orientation, textSize) in [("landscape", UIDeviceOrientation.landscapeLeft, "L"), ("large-text", .portrait, "XXXL")] {
             let app = launch(screen: nil, textSize: textSize, orientation: orientation)
             XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+            let nextBefore = element(app, "home-next").frame
             element(app, "home-path").tap()
             let first = element(app, "skill-five-finger-right"), second = element(app, "skill-treble"), last = element(app, "skill-soft-loud")
             let open = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: first)
@@ -530,6 +531,11 @@ final class AppUITests: XCTestCase {
             element(app, "home-today").tap()
             let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-path"))
             XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, name)
+            // The spring of the zoom takes a moment to come to rest.
+            let isBack = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                abs(self.element(app, "home-next").frame.minY - nextBefore.minY) < 1
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter().wait(for: [isBack], timeout: 5), .completed, "a scrolled path leaves home where it was, \(name)")
             screenshot(app, "home-after-path-\(name)")
         }
     }
@@ -587,7 +593,7 @@ final class AppUITests: XCTestCase {
     }
 
     private func screenshot(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
