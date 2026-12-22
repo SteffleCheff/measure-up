@@ -71,4 +71,4 @@ The songs are JSON files. Read [docs/CONTENT.md](docs/CONTENT.md) before you add
 The code is under the [MIT License](LICENSE). Third-party parts keep their own licenses:
 
 - `MeasureUp/Resources/BasicPitch`: the Basic Pitch model by Spotify, Apache License 2.0 (see the LICENSE and NOTICE files next to it).
-- The bundled songs are public-domain music. Each song file names its source in `source` (often a [Mutopia Project](https://www.mutopiaproject.org) edition). The arrangements are part of this project.
+- The bundled songs are public-domain music. Each song file names its source in `source`, mostly an edition of the [Mutopia Project](https://www.mutopiaproject.org) that is free of rights (CC0). The songs in [SONG-LICENSES.md](MeasureUp/Resources/Content/SONG-LICENSES.md) keep the CC BY-SA 4.0 or CC BY 4.0 license of their edition.

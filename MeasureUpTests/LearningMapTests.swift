@@ -35,11 +35,18 @@ struct LearningMapTests {
 
     @Test func theStageOfASongFileWins() {
         var song = SongLibrary.loadBundled().songs[0]
+        song.stage = nil
         #expect(SongDemands(score: song).stageSource == .estimate)
         song.stage = 5
         #expect(SongDemands(score: song).stage == 5)
         #expect(SongDemands(score: song).stageSource == .published)
         song.importedAt = .now
         #expect(SongDemands(score: song).stageSource == .learner)
+    }
+
+    @Test func songsUnderALicenseNameItInTheirCredit() {
+        let licensed = SongLibrary.loadBundled().songs.filter { $0.license != nil }
+        #expect(!licensed.isEmpty)
+        for song in licensed { #expect(song.source.contains(song.license!), "\(song.id)") }
     }
 }

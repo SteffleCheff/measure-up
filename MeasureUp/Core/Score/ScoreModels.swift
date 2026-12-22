@@ -7,6 +7,8 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     var composer: String
     let arranger: String?
     let source: String
+    /// Set when the edition the notes come from asks for credit, like "CC BY-SA 4.0". Shown in Settings under Song credits.
+    var license: String? = nil
     /// A key name like "C", "G", "Bb" or "Am". See `Key(name:)`. The key at the start, see `key(ofBar:)`.
     let key: String
     /// [beats per bar, beat unit], e.g. [4, 4] or [3, 4]. The time signature at the start, see `timeSignature(ofBar:)`.
@@ -33,6 +35,9 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     var clefs: [ScoreClef]? = nil
     /// Signs like loudness, slurs, dots, pedal and ornaments. They tell what a song teaches; playing ignores them.
     var marks: [ScoreMark]? = nil
+
+    /// By id only: a sonata movement has thousands of notes, and `PathProgress` looks up every song each time home appears.
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
     /// In quarter-note beats, so 6/8 is 3. Of the first bar, see `beatsPerBar(ofBar:)`.
     var beatsPerBar: Double { Self.beats(in: timeSignature) }

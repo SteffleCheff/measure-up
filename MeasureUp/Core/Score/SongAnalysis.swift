@@ -56,9 +56,12 @@ nonisolated struct SongAnalysis: Equatable, Sendable {
         hasDots = notes.contains { [0.75, 1.5, 3].contains($0.beats) }
         // In compound time the beat is a dotted quarter.
         let beat = meter == .compound ? 1.5 : 1
+        let tieStarts = Set(score.events.filter(\.isTied).map(\.start))
         let syncopated = notes.filter { note in
             let offBeat = note.start.truncatingRemainder(dividingBy: beat)
-            return offBeat > 0 && offBeat + score.soundingBeats(of: note) > beat
+            // Looking for the tied notes searches the whole song, so only where one follows.
+            let beats = tieStarts.contains(note.end) ? score.soundingBeats(of: note) : note.beats
+            return offBeat > 0 && offBeat + beats > beat
         }
         isSyncopated = !notes.isEmpty && Double(syncopated.count) / Double(notes.count) >= PathTuning.syncopatedShare
         let seconds = score.tempoMap().seconds(from: 0, to: score.startBeat(ofBar: score.barCount + 1))

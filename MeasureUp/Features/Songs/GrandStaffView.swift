@@ -278,7 +278,8 @@ private struct SystemCanvas: View {
         }
         for (index, (event, notes)) in zip(voice.events, voice.written).enumerated() {
             draw(event, notes: notes, at: xs[index], y: y, color: color(of: event), beam: beams[index], voiceStemUp: voice.stemUp, in: context)
-            if event.isTied, let from = score.events.first(where: { $0.end == event.start && $0.hand == event.hand && Set($0.midi).isSuperset(of: event.midi) }) {
+            // The keys of a chord may have gone down one after the other: then its ties start at the last of them.
+            if event.isTied, let from = score.events.last(where: { $0.end == event.start && $0.hand == event.hand && !Set($0.midi).isDisjoint(with: event.midi) }) {
                 let fromX = bars.contains(score.bar(atBeat: from.start)) ? columnX(from.start) : barsLeft
                 drawTies(notes: notes, from: fromX, to: xs[index], y: y, above: voice.stemUp, color: color(of: event), in: context)
             }
