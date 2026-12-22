@@ -151,6 +151,25 @@ final class ProgressStore {
         reloadSkills()
     }
 
+    /// Saves a thing of the learning map as learned, next to the skills of the old path, so a later change of the map's
+    /// practice never takes it away.
+    func recordLearned(_ things: [Thing.ID], at date: Date = .now) {
+        guard !things.isEmpty else { return }
+        let rows = (try? context.fetch(FetchDescriptor<SkillRecord>())) ?? []
+        for key in things.map(MapProgress.recordKey) {
+            if let row = rows.first(where: { $0.skill == key }) {
+                row.lastPassed = max(row.lastPassed, date)
+            } else {
+                context.insert(SkillRecord(skill: key, passed: date))
+            }
+        }
+        try? context.save()
+        reloadSkills()
+    }
+
+    /// Logs a step done on the page of a thing.
+    func logStep(_ step: LearningStep, of thing: Thing.ID, at date: Date = .now) { logPlay(step.key(for: thing), result: 1, at: date) }
+
     private func reloadSkills() {
         skillsLastPassed = Dictionary(((try? context.fetch(FetchDescriptor<SkillRecord>())) ?? []).map { ($0.skill, $0.lastPassed) }) { max($0, $1) }
     }

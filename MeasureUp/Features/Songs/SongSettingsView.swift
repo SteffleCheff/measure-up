@@ -93,7 +93,7 @@ struct SongSettingsView: View {
                         .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
                         .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
                     settingsCard
-                    if !TechniqueExercise.allCases.contains(where: { $0.score.id == score.id }) { finishLine }
+                    if Practice.exercises[score.id] == nil { finishLine }
                 }
                 .padding(20)
                 .frame(maxWidth: 640)

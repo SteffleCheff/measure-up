@@ -121,3 +121,18 @@ learn. Stages 7 and 8 only have goals, because no exam board publishes a list.
 
 What a song asks for is never written by hand. `SongDemands(score:)` works out
 the things and the bars that need them.
+
+## Learning steps: `learning-steps.json`
+
+One entry for each thing of the map, in the same order: how it is learned.
+
+```json
+{"id": "thumb-under", "how": "Two or three sentences.", "practice": ["song:exercise-scale-G"],
+ "demo": {"key": "G", "timeSignature": [3, 4], "tempo": 80, "right": "A4e:1 B4e:2 C#5e:3 D5e:1 E5e:2 F#5e:3 G5h.:4"}}
+```
+
+- `practice`: the keys of the games and exercises that train it: `game:<game>:<level>` or `song:<exercise id>`.
+  The learner must pass all of them. A key that the app does not know is a game still to be made, and is left out.
+- `demo`: a phrase to see and try. Each word is a note, a chord joined by `+`, or a rest `-`; then its length
+  (`w` `h` `q` `e` `s`, `t` for a third of a beat, nothing for a quarter), a dot, and a finger after a colon.
+  Both hands (`right`, `left`) fill the same whole bars, and no note goes over a bar line.

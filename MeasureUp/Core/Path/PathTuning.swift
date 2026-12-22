@@ -71,4 +71,15 @@ nonisolated enum PathTuning {
 
     /// A passed skill comes back as "check again" when its test was last passed longer ago than this.
     static let retestDays = 21
+
+    // MARK: The learning map
+
+    /// A practised thing is learned when it is shown again this many days later.
+    static let showAgainDays = 3
+    /// The days until a learned thing is due again: after it was learned, and after each time it was shown again.
+    static let reviewDays = [7, 21, 60, 120]
+    /// A song run uses a thing when it covers this many of the bars that need it, or all of them if there are fewer.
+    static let demandBars = 4
+    /// A song with at most this many things missing is near.
+    static let nearThings = 3
 }
