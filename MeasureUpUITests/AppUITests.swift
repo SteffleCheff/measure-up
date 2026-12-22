@@ -32,6 +32,8 @@ final class AppUITests: XCTestCase {
             element(app, "key-\(midi)").tap()
         }
         XCTAssertTrue(element(app, "song-done").waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "song-cleanBars").label, "0 of 1 bar clean", "the wrong key counts")
+        XCTAssertEqual(element(app, "song-goal").label, "The goal is 80%")
         screenshot(app, "song-done")
 
         app.buttons["song-changeSettings"].tap()
@@ -41,6 +43,40 @@ final class AppUITests: XCTestCase {
         closeSettings(app)
         XCTAssertFalse(element(app, "song-done").exists, "new settings start the passage again")
         XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bar 1, left hand"))
+    }
+
+    /// Ode to Joy, bars 1 to 4: two wrong keys in bar 2 make it the bar to practise, and after that the passage comes back.
+    @MainActor
+    func testPractiseTheWeakestBarOfARun() {
+        let app = launch()
+        openSong(app, "ode-to-joy")
+        openSettings(app)
+        let last = element(app, "bars-last"), first = element(app, "bars-first")
+        let step = (last.frame.midX - first.frame.midX) / 15
+        let handle = last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        handle.press(forDuration: 0.05, thenDragTo: handle.withOffset(CGVector(dx: -12 * step, dy: 0)))
+        XCTAssertEqual(last.value as? String, "4")
+        app.buttons["Right"].tap()
+        closeSettings(app)
+
+        play(app, [64, 64, 65, 67, 67, 66, 66, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62])
+        XCTAssertTrue(element(app, "song-done").waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "song-cleanBars").label, "3 of 4 bars clean")
+        XCTAssertEqual(element(app, "song-mistakes").label, "Bar 2 went wrong most.")
+        screenshot(app, "song-weak-bar")
+
+        app.buttons["song-practiseBars"].tap()
+        XCTAssertFalse(element(app, "song-done").exists)
+        XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bars 2 to 3, right hand"))
+        play(app, [67, 65, 64, 62, 60, 60, 62, 64])
+        XCTAssertTrue(element(app, "song-done").waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "song-cleanBars").label, "2 of 2 bars clean")
+        XCTAssertEqual(element(app, "song-goal").label, "Well played")
+        screenshot(app, "song-goal-reached")
+
+        app.buttons["song-backToPassage"].tap()
+        XCTAssertFalse(element(app, "song-done").exists)
+        XCTAssertTrue(element(app, "song-settings").label.hasPrefix("Bars 1 to 4, right hand"))
     }
 
     /// The left hand of Au clair de la lune starts in bar 9.
@@ -81,7 +117,9 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "song-countIn").waitForExistence(timeout: 3))
         screenshot(app, "in-time-countIn")
         XCTAssertTrue(element(app, "song-beatSummary").waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["0 of 4 on time or close"].exists)
+        XCTAssertEqual(element(app, "song-cleanBars").label, "0 of 1 bar clean")
+        XCTAssertEqual(element(app, "song-mistakes").label, "No notes were heard.")
+        XCTAssertTrue(app.staticTexts["4 missed"].exists)
         screenshot(app, "in-time-summary")
         app.buttons["song-slower"].tap()
         XCTAssertTrue(element(app, "song-countIn").waitForExistence(timeout: 3))
@@ -129,6 +167,17 @@ final class AppUITests: XCTestCase {
         XCTAssertNotEqual(prompt.label, chordName, "the next question comes after the right answer")
 
         // Only a first-try answer scores, and only a round with a score counts as played.
+        for note in majorTriad(prompt.label) { element(app, "key-\(note)").tap() }
+        element(app, "closeGame").tap()
+        XCTAssertTrue(element(app, "doneGame").waitForExistence(timeout: 5))
+        // One wrong first answer and one right: an honest half, and no star for a round this short.
+        XCTAssertEqual(element(app, "finalPercent").label, "50%")
+        XCTAssertTrue(element(app, "goalResult").label.hasPrefix("Too short to count"), element(app, "goalResult").label)
+        XCTAssertEqual(element(app, "roundMistakes").label, "You missed \(chordName).")
+        screenshot(app, "game-report")
+        element(app, "playAgain").tap()
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5), "Play again starts a new round")
+        XCTAssertEqual(element(app, "score").label, "0")
         for note in majorTriad(prompt.label) { element(app, "key-\(note)").tap() }
         element(app, "closeGame").tap()
         XCTAssertTrue(element(app, "doneGame").waitForExistence(timeout: 5))
@@ -638,10 +687,44 @@ final class AppUITests: XCTestCase {
         }
     }
 
+    /// The first launch asks what the learner plays on, hears a key and ends on home. A silent piano gets help and another choice.
+    @MainActor
+    func testOnboarding() {
+        let app = launch(screen: nil, withOnboarding: true)
+        XCTAssertTrue(element(app, "instrument-usb").waitForExistence(timeout: 5))
+        XCTAssertFalse(element(app, "screen-home").exists)
+        screenshot(app, "onboarding-instrument")
+        element(app, "instrument-usb").tap()
+        XCTAssertTrue(element(app, "soundCheck-help").waitForExistence(timeout: 15), "no key played, so it offers help")
+        screenshot(app, "onboarding-help")
+        app.buttons["soundCheck-change"].tap()
+
+        XCTAssertTrue(element(app, "instrument-screen").waitForExistence(timeout: 5))
+        element(app, "instrument-screen").tap()
+        XCTAssertTrue(element(app, "key-64").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["soundCheck-continue"].exists)
+        element(app, "key-64").tap()
+        XCTAssertTrue(app.buttons["soundCheck-continue"].waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "onboarding-title").label, "I hear you")
+        XCTAssertTrue(element(app, "soundCheck-status").label.hasPrefix("That was E."))
+        screenshot(app, "onboarding-heard")
+        app.buttons["soundCheck-continue"].tap()
+        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSkipTheOnboarding() {
+        let app = launch(screen: nil, withOnboarding: true)
+        XCTAssertTrue(app.buttons["onboarding-skip"].waitForExistence(timeout: 5))
+        app.buttons["onboarding-skip"].tap()
+        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
+    }
+
     /// Most tests start in the songbook. `screen: nil` starts on home.
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withLessonsDone: Bool = false) -> XCUIApplication {
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withLessonsDone: Bool = false, withOnboarding: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
+            + (withOnboarding ? ["-withOnboarding"] : [])
             + (withLessonsDone ? ["-withLessonsDone"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
         app.launch()
@@ -681,6 +764,10 @@ final class AppUITests: XCTestCase {
         let last = element(app, "bars-last")
         last.press(forDuration: 0.05, thenDragTo: element(app, "bars-first"))
         XCTAssertEqual(last.value as? String, "1")
+    }
+
+    private func play(_ app: XCUIApplication, _ notes: [Int]) {
+        for midi in notes { element(app, "key-\(midi)").tap() }
     }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {

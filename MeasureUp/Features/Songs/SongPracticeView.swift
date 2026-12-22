@@ -61,6 +61,10 @@ struct SongPracticeView: View {
     @State private var tempo: Double
     @State private var beatNow = Date.now
     @State private var isLandscape = false
+    /// How the last finished run went. With repeat on it stays while the next run plays.
+    @State private var report: RunReport?
+    /// While the learner practises the weak bars of a run: the practice they came from, to go back to.
+    @State private var wholePassage: PracticeSettings?
 
     /// The song with the choices kept for it, which the learner can change.
     init(score: Score) {
@@ -83,24 +87,17 @@ struct SongPracticeView: View {
     /// Without a piano or the microphone the screen keys are the only way to play, so they stay whatever the setting.
     private var showsKeyboard: Bool { prefersKeyboard || !(midi.isConnected || microphone.isListening) || showsFallingNotes }
     private var showsFallingNotes: Bool { settings.view == .fallingNotes }
-    private var isDone: Bool { !settings.inTime && follower.isFinished && !settings.repeats }
 
     var body: some View {
         VStack(spacing: 0) {
             if showsFallingNotes { fallingNotes } else { sheet }
             transport
-            // Landscape has no height to spare for the summary, so it covers the keys there.
-            if let summary = visibleSummary, !(isOneRow && showsKeyboard) { beatSummary(summary) }
+            // Landscape has no height to spare for the report, so it covers the keys there.
+            if let visibleReport, !(isOneRow && showsKeyboard) { reportCard(visibleReport) }
             if showsKeyboard {
                 keyboard.overlay(alignment: .bottom) {
-                    if let summary = visibleSummary, isOneRow { beatSummary(summary) }
+                    if let visibleReport, isOneRow { reportCard(visibleReport) }
                 }
-            }
-        }
-        .overlay {
-            if isDone {
-                Color.appBackground.opacity(0.6).ignoresSafeArea().accessibilityHidden(true).transition(.opacity)
-                doneCard
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
@@ -142,11 +139,17 @@ struct SongPracticeView: View {
         .onChange(of: follower.isFinished) { _, isFinished in
             guard isFinished, !settings.inTime else { return }
             recordRun(cleanBars: follower.cleanBars(in: score), tempo: nil)
+            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score)))
         }
         .onChange(of: beatFollower?.isFinished == true) { _, isFinished in
             guard isFinished, let beatFollower else { return }
             recordRun(cleanBars: beatFollower.cleanBars(in: score), tempo: tempo)
+            show(RunReport(bars: settings.bars, mistakes: beatFollower.mistakes(in: score), timing: beatFollower.summary))
         }
+    }
+
+    private func show(_ report: RunReport) {
+        withAnimation(.easeOut(duration: 0.2)) { self.report = report }
     }
 
     /// Saves the run and the skills of the path it passes.
@@ -155,11 +158,13 @@ struct SongPracticeView: View {
         let wasUnseen = progress.songBests(for: score.id).isEmpty
         progress.recordSongRun(songID: score.id, cleanBars: cleanBars, hands: settings.hands, tempo: tempo)
         progress.logRun(of: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo)
+        progress.recordPracticeDay()
+        // A few weak bars, practised on their own, are not a test.
+        guard wholePassage == nil else { return }
         progress.recordSkillPasses(PathProgress.skillsPassed(
             bySong: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo,
             bests: progress.songBests(for: score.id), wasUnseen: wasUnseen, passed: Set(progress.skillsLastPassed.keys),
             otherBests: { progress.songBests(for: $0.id) }))
-        progress.recordPracticeDay()
     }
 
     // MARK: Layout
@@ -229,6 +234,14 @@ struct SongPracticeView: View {
                     .lineLimit(1)
                     .accessibilityIdentifier("song-microphone")
             }
+            if settings.repeats, let report {
+                Text("Last time: \(report.title). \(report.sentence)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(isCompactHeight ? 1 : 2)
+                    .accessibilityIdentifier("song-lastRun")
+            }
             HStack(spacing: 10) {
                 // In time on an iPhone the count-in needs the width, so Listen shows as its icon.
                 if !settings.showsKeys {
@@ -273,7 +286,8 @@ struct SongPracticeView: View {
     /// The sheet music on a page of its own.
     private var sheet: some View {
         GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
-                       wrongNote: showsKeyboard ? nil : flashedNote, marks: marks, showsChords: showsChords, showsFingers: showsFingers && settings.showsKeys,
+                       wrongNote: showsKeyboard ? nil : flashedNote, marks: marks,
+                       circledBars: Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && settings.showsKeys,
                        spacing: staffSpacing)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
             .padding(.vertical, isCompactHeight ? 4 : 10)
@@ -331,31 +345,6 @@ struct SongPracticeView: View {
             .padding(.bottom, 8)
     }
 
-    private var doneCard: some View {
-        Card {
-            VStack(spacing: 14) {
-                if !isCompactHeight { ProgressRing(value: 1, size: 44) }
-                Text("Well played").font(.cardTitle).foregroundStyle(Color.textPrimary)
-                HStack(spacing: 12) {
-                    Button("Change settings") { isAdjustable ? openSettings() : dismiss() }
-                        .buttonStyle(.secondary)
-                        .accessibilityIdentifier("song-changeSettings")
-                    Button("Play again", systemImage: "arrow.counterclockwise") { restart() }
-                        .buttonStyle(.primary)
-                        .accessibilityIdentifier("song-playAgain")
-                }
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-        }
-        .frame(maxWidth: 440)
-        .padding(20)
-        .transition(.opacity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("song-done")
-    }
-
     private func countInLabel(_ count: Int) -> some View {
         let side: CGFloat = isCompactHeight ? 104 : 150
         return Text("\(count)")
@@ -367,82 +356,47 @@ struct SongPracticeView: View {
             .accessibilityIdentifier("song-countIn")
     }
 
-    /// Under the sheet music, so the marks on the notes stay in view. In landscape it is one row, to leave the music room.
-    private func beatSummary(_ summary: BeatFollower.Summary) -> some View {
-        let close = summary.onTime + summary.early + summary.late
-        let title = Text("\(close) of \(close + summary.missed) on time or close").font(.cardTitle).foregroundStyle(Color.textPrimary)
-        let message = Text(summary.passed ? "Well done, you kept the beat." : "Not yet. Take a breath and go again.")
-            .foregroundStyle(Color.textSecondary)
-        let wrong = summary.wrongNotes > 0 ? Text("^[\(summary.wrongNotes) wrong note](inflect: true)").foregroundStyle(Color.wrongNote) : nil
-        let colorLegend = HStack(spacing: 16) {
-            legend("On time", .onTime)
-            legend("Early or late", .offBeat)
-            legend("Missed", .missedNote)
-        }
-        .font(.footnote)
-        .foregroundStyle(Color.textSecondary)
-        let rows = Group {
-            if isCompactHeight {
-                // The keys are only 68 points high, so the card is two lines and the colour legend is left out.
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        title
-                        HStack(spacing: 12) {
-                            message
-                            if let wrong { wrong }
-                        }
-                        .font(.subheadline)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    beatSummaryButtons(summary).fixedSize()
-                }
-            } else if isOneRow {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        title
-                        HStack(spacing: 12) {
-                            message
-                            if let wrong { wrong }
-                        }
-                        .font(.subheadline)
-                        colorLegend
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    beatSummaryButtons(summary).fixedSize()
-                }
-            } else {
-                VStack(spacing: 10) {
-                    title
-                    message
-                    if let wrong { wrong }
-                    colorLegend.padding(.top, 2)
-                    beatSummaryButtons(summary).padding(.top, 4)
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-            }
-        }
-        return Group {
-            if isCompactHeight {
-                rows.padding(.horizontal, 12).padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-                    .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
-            } else {
-                Card { rows }
-            }
-        }
-        .frame(maxWidth: isCompactHeight ? .infinity : isOneRow ? 720 : 460)
-        .padding(.horizontal, isCompactHeight ? 8 : 16)
-        .padding(.bottom, isCompactHeight ? 4 : 12)
-        .transition(.opacity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("song-beatSummary")
+    private func reportCard(_ report: RunReport) -> some View {
+        RunReportCard(report: report, shape: isCompactHeight ? .short : isOneRow ? .row : .column) { reportButtons(report) }
+            .accessibilityIdentifier(settings.inTime ? "song-beatSummary" : "song-done")
     }
 
-    private func beatSummaryButtons(_ summary: BeatFollower.Summary) -> some View {
-        HStack(spacing: 12) {
-            if !summary.passed && tempo > Self.slowestTempo {
+    /// The next step as the main button, and one other. Practising a few bars leads back to the passage they came from.
+    private func reportButtons(_ report: RunReport) -> some View {
+        // Under each other where "Practise bars 12 to 13" leaves no width for the other one.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { reportActions(report) }
+            VStack(spacing: 8) { reportActions(report) }
+        }
+    }
+
+    @ViewBuilder private func reportActions(_ report: RunReport) -> some View {
+        if let wholePassage {
+            let back = Button("Back to \(Self.barsName(wholePassage.bars))") { practise(wholePassage) }
+                .accessibilityIdentifier("song-backToPassage")
+            if report.reachesGoal {
+                playAgainButton.buttonStyle(.secondary)
+                back.buttonStyle(.primary)
+            } else {
+                back.buttonStyle(.secondary)
+                playAgainButton.buttonStyle(.primary)
+            }
+        } else if let bars = report.practiceBars, isAdjustable {
+            let practiceButton = Button("Practise \(Self.barsName(bars))") { practiseWeakBars(bars) }
+                .accessibilityIdentifier("song-practiseBars")
+            if report.reachesGoal {
+                practiceButton.buttonStyle(.secondary)
+                playAgainButton.buttonStyle(.primary)
+            } else {
+                playAgainButton.buttonStyle(.secondary)
+                practiceButton.buttonStyle(.primary)
+            }
+        } else {
+            if !settings.inTime {
+                Button("Change settings") { isAdjustable ? openSettings() : dismiss() }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier("song-changeSettings")
+            } else if !report.reachesGoal && tempo > Self.slowestTempo {
                 Button("Slower", systemImage: "tortoise") {
                     tempo = Self.slower(than: tempo)
                     startBeat()
@@ -450,25 +404,24 @@ struct SongPracticeView: View {
                 .buttonStyle(.secondary)
                 .accessibilityIdentifier("song-slower")
             }
-            Button(summary.passed ? "Play again" : "Try again", systemImage: "arrow.counterclockwise") { startBeat() }
-                .buttonStyle(.primary)
-                .accessibilityIdentifier("song-tryAgain")
+            playAgainButton.buttonStyle(.primary)
         }
     }
 
-    private func legend(_ title: String, _ color: Color) -> some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 9, height: 9)
-            Text(title)
-        }
+    private var playAgainButton: some View {
+        Button("Play again", systemImage: "arrow.counterclockwise") { settings.inTime ? startBeat() : restart() }
+            .accessibilityIdentifier("song-playAgain")
+    }
+
+    /// "bar 7" or "bars 7 to 8".
+    private static func barsName(_ bars: ClosedRange<Int>) -> String {
+        bars.count == 1 ? "bar \(bars.lowerBound)" : "bars \(bars.lowerBound) to \(bars.upperBound)"
     }
 
     // MARK: State
 
-    private var visibleSummary: BeatFollower.Summary? {
-        guard let beatFollower, beatFollower.isFinished else { return nil }
-        return beatFollower.summary
-    }
+    /// The report with its buttons. With repeat on, the music goes on and `transport` says it in a line.
+    private var visibleReport: RunReport? { settings.repeats ? nil : report }
 
     /// The hand the app can play for the learner when they practise only one.
     private var otherHand: Hands? {
@@ -544,12 +497,34 @@ struct SongPracticeView: View {
     private func applySettings() {
         guard isAdjustable, draft != settings else { return }
         draft.save(for: score)
-        settings = draft
-        tempo = draft.tempo
+        practise(draft)
+    }
+
+    /// Starts over with other settings, without keeping them for the song.
+    private func practise(_ settings: PracticeSettings) {
+        player.stop()
         accompaniment.stop()
-        beatFollower = nil
-        flashedNote = nil
-        follower = ScoreFollower(score: score, bars: draft.bars, hands: draft.hands)
+        withAnimation(.easeOut(duration: 0.2)) {
+            self.settings = settings
+            tempo = settings.tempo
+            beatFollower = nil
+            flashedNote = nil
+            report = nil
+            wholePassage = nil
+            follower = ScoreFollower(score: score, bars: settings.bars, hands: settings.hands)
+        }
+    }
+
+    /// Only the bars that went wrong, a step slower in time. The choices kept for the song stay as they are.
+    private func practiseWeakBars(_ bars: ClosedRange<Int>) {
+        var whole = settings
+        whole.tempo = tempo
+        var part = whole
+        part.bars = bars
+        if part.inTime { part.tempo = Self.slower(than: tempo) }
+        practise(part)
+        wholePassage = whole
+        if part.inTime { startBeat() }
     }
 
     static let slowestTempo = 0.4
@@ -570,6 +545,7 @@ struct SongPracticeView: View {
         withAnimation(.easeOut(duration: 0.2)) {
             follower.restart()
             flashedNote = nil
+            if !settings.repeats { report = nil }
         }
     }
 
@@ -596,6 +572,8 @@ struct SongPracticeView: View {
     private func stopBeat() {
         accompaniment.stop()
         if isBeatRunning { sound.stopAll() }
+        // At my pace there is no run to stop, and the report stays.
+        if beatFollower != nil, !settings.repeats { report = nil }
         beatFollower = nil
     }
 
@@ -612,7 +590,7 @@ struct SongPracticeView: View {
         }
         beatNow = .now
         if settings.inTime, !Task.isCancelled { microphone.expectedNotes = [] }
-        // Long enough to read the summary before the next run.
+        // Long enough to look at the marks before the next run.
         guard settings.repeats, beatFollower?.isFinished == true else { return }
         try? await Task.sleep(for: .seconds(3))
         if !Task.isCancelled { startBeat() }

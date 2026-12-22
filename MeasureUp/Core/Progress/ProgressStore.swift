@@ -18,6 +18,11 @@ final class ProgressStore {
     /// Every finished round and run, oldest first.
     private(set) var plays: [PlayRecord] = []
 
+    /// Whether anything was ever practised, passed or saved.
+    var hasPractised: Bool {
+        !(plays.isEmpty && practiceDays.isEmpty && skillsLastPassed.isEmpty && gameBests.isEmpty && songBarBests.isEmpty)
+    }
+
     @ObservationIgnored private let context: ModelContext
 
     init(context: ModelContext) {
