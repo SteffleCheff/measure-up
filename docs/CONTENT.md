@@ -15,8 +15,13 @@ It must report no errors. Fix warnings unless there is a reason.
 
 - Simple English, short sentences. Many learners are not native speakers.
 - Every song is public domain (composer dead > 70 years, traditional, or
-  your own). Arrangements are your own and simple. Never copy a modern
-  arrangement or a copyrighted melody. Name the source in `source`.
+  your own). Never copy a modern arrangement or a copyrighted melody. Name the
+  source in `source`.
+- Songs are famous piano pieces, with the composer's own notes and as long as
+  they are. Do not make a hard piece easier: it belongs to a later stage.
+- When the notes of a song change so much that its bars are not the same any
+  more, give it a new id. Otherwise clean bars of the old notes would count for
+  the new ones.
 - No Christmas or birthday songs.
 
 ## Score: `Scores/<id>.json`
@@ -93,10 +98,13 @@ It must report no errors. Fix warnings unless there is a reason.
   score to sort songs in the skill path. Set it only for a song the formula
   places clearly wrong.
 - `stage`: optional, 1 to 8. The stage of the learning map the song belongs to, taken from a
-  published list of an exam board. Name the list in `source`. Without it the app estimates the stage.
+  published list of an exam board. Name the list in `source`. When no list has the piece, place
+  it by comparison and say so there. Without it the app estimates the stage.
+  RCM levels: Preparatory A is stage 1, Preparatory B and Level 1 are 2, 2 and 3 are 3, 4 to 6
+  are 4, 7 and 8 are 5, 9 and 10 are 6, ARCT is 7.
 - `finger`: optional, 1–5. Add fingers where they help, not on every note.
 - `chords`: optional chord names shown above the staff, from `start` until
-  the next one. Use them on every song with a harmony. Names: root + optional
+  the next one. For simple songs; sheet music of a piano piece has none. Names: root + optional
   `m`, `7`, `maj7`, `m7`, `dim`, `sus2`, `sus4`, `add9`, and `/bass`.
   Roots use `#` or `b`. The left-hand notes at a chord's start must belong to it.
 
