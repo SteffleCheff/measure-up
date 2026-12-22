@@ -205,7 +205,8 @@ private struct SystemCanvas: View {
             }
 
             for bar in bars where staff.circledBars.contains(bar) {
-                let top = y(Self.topLine + 4, .right) - s * CGFloat(extraAbove)
+                // Over the finger numbers, and with its corner under the number of the bar.
+                let top = y(Self.topLine + 4, .right) - s * (0.7 + CGFloat(extraAbove))
                 let right = min(barX(bar + 1) + s * 0.4, size.width - s * 0.2)
                 let rect = CGRect(x: barX(bar) - s * 0.4, y: top, width: right - barX(bar) + s * 0.4, height: size.height - s * 0.5 - top)
                 context.stroke(pencilLoop(in: rect), with: .color(.wrongNote), style: StrokeStyle(lineWidth: max(s * 0.26, 2), lineCap: .round, lineJoin: .round))
@@ -388,14 +389,14 @@ private struct SystemCanvas: View {
 
     /// A loop drawn by hand: it leans inwards on its way round, so its end passes inside its start.
     private func pencilLoop(in rect: CGRect) -> Path {
-        // Between an ellipse and a rectangle, so it goes around the notes in the corners of the bar.
-        let bend = { (value: Double) in (value < 0 ? -1 : 1) * abs(value).squareRoot() }
+        // Nearly a rectangle, so it goes around the notes and finger numbers in the corners of the bar.
+        let bend = { (value: Double) in (value < 0 ? -1 : 1) * pow(abs(value), 1.0 / 3) }
         return Path { path in
             for step in 0...90 {
                 let turn = Double(step) / 84
                 let angle = (turn * 360 - 115) * .pi / 180
                 let point = CGPoint(x: rect.midX + rect.width / 2 * (1 - 0.05 * turn) * bend(cos(angle)),
-                                    y: rect.midY + rect.height / 2 * (1 - 0.03 * turn) * bend(sin(angle)))
+                                    y: rect.midY + rect.height / 2 * (1 - 0.015 * turn) * bend(sin(angle)))
                 if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
             }
         }
