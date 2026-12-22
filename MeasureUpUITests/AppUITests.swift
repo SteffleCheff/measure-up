@@ -404,17 +404,21 @@ final class AppUITests: XCTestCase {
         app.buttons["lesson-done"].tap()
         XCTAssertTrue(waitForLabel(title, "Every finger has a number"), title.label)
         app.buttons["closeLesson"].tap()
-        XCTAssertTrue(app.buttons["Lessons, 1 of 8 learned"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+        element(app, "home-path").tap()
+        XCTAssertTrue(app.buttons["Chapter 1, First notes, 1 of 8 lessons learned"].waitForExistence(timeout: 5))
     }
 
     /// A wrong key: the coach names the spot, the drill plays only that spot, then the whole phrase comes again.
     @MainActor
     func testPractiseTheSpotTheCoachNames() {
         let app = launch(screen: nil)
-        XCTAssertTrue(element(app, "home-lessons").waitForExistence(timeout: 5))
-        element(app, "home-lessons").tap()
-        XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
-        screenshot(app, "lessons")
+        XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+        element(app, "home-path").tap()
+        XCTAssertTrue(element(app, "chapter-1").waitForExistence(timeout: 5))
+        element(app, "chapter-1").tap()
+        XCTAssertTrue(element(app, "screen-chapter").waitForExistence(timeout: 5))
+        screenshot(app, "chapter")
         element(app, "lesson-right-five").tap()
         XCTAssertTrue(element(app, "screen-lesson").waitForExistence(timeout: 5))
         for key in [60, 65, 62, 64] { element(app, "key-\(key)").tap() }
@@ -428,17 +432,17 @@ final class AppUITests: XCTestCase {
         for key in [60, 62, 64] { element(app, "key-\(key)").tap() }
         XCTAssertTrue(waitForLabel(element(app, "lesson-title"), "On to the weak fingers"), element(app, "lesson-title").label)
         app.buttons["closeLesson"].tap()
-        XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "screen-chapter").waitForExistence(timeout: 5))
     }
 
     /// A learner who already plays shows it. The first round that does not work is where the lessons start.
     @MainActor
     func testFindWhereToStart() {
         let app = launch(screen: nil)
-        XCTAssertTrue(element(app, "home-lessons").waitForExistence(timeout: 5))
-        element(app, "home-lessons").tap()
-        XCTAssertTrue(app.buttons["lessons-placement"].waitForExistence(timeout: 5))
-        app.buttons["lessons-placement"].tap()
+        XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+        element(app, "home-path").tap()
+        XCTAssertTrue(app.buttons["path-placement"].waitForExistence(timeout: 5))
+        app.buttons["path-placement"].tap()
         XCTAssertTrue(element(app, "screen-placement").waitForExistence(timeout: 5))
         screenshot(app, "placement")
         app.buttons["page-main"].tap()
@@ -451,7 +455,7 @@ final class AppUITests: XCTestCase {
         app.buttons["page-other"].tap()
         XCTAssertTrue(waitForLabel(element(app, "page-title"), "Your lessons start here"))
         app.buttons["page-main"].tap()
-        XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
     }
 
     /// Waits up to 8 seconds.
@@ -559,31 +563,30 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
     }
 
-    /// Spreading the fingers opens the path and pinching them goes back to today, also when they start on the title and
-    /// the level buttons, as a pinch over the whole screen does.
+    /// Spreading the fingers opens the path, and closing it leads back to today.
     @MainActor
-    func testPinchToThePathAndBack() {
+    func testSpreadToThePathAndBack() {
         let app = launch(screen: nil)
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
-        let home = element(app, "screen-home")
-        home.pinch(withScale: 2, velocity: 2)
+        element(app, "screen-home").pinch(withScale: 2, velocity: 2)
         XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
-        home.pinch(withScale: 0.5, velocity: -2)
+        app.buttons["closeCover"].tap()
         let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-next"))
         XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, "back on today")
     }
 
-    /// The path shows the first skill of each strand as next, one level at a time. A skill opens its goal and the songs
-    /// that train it, and Start test opens the game at the skill's level.
+    /// The path is a book of chapters. A lesson that a game checks says how it works and when it is learned, and Start
+    /// opens the game at its level. One that needs a song lists the songs for it.
     @MainActor
-    func testOpenASkillOfThePath() {
+    func testOpenALessonOfALaterChapter() {
         let app = launch(screen: nil)
         XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
         element(app, "home-path").tap()
         XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, "skill-five-finger-right").label.contains("Next"))
+        XCTAssertTrue(app.buttons["path-start"].exists)
         screenshot(app, "path")
 
+        openChapter(app, 3)
         element(app, "skill-treble").tap()
         XCTAssertTrue(element(app, "screen-skill").waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["90% right first time"].exists)
@@ -591,14 +594,48 @@ final class AppUITests: XCTestCase {
         app.buttons["startTest"].tap()
         XCTAssertTrue(element(app, "screen-game").waitForExistence(timeout: 5))
         app.buttons["closeGame"].tap()
+        XCTAssertTrue(element(app, "screen-game").waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(element(app, "screen-chapter").waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
 
-        app.buttons["closeCover"].tap()
-        // 3/4 time is a skill of the second level.
-        XCTAssertFalse(element(app, "skill-three-four").exists)
-        element(app, "path-level-1").tap()
+        openChapter(app, 4)
+        scroll(app, to: element(app, "skill-three-four"))
         element(app, "skill-three-four").tap()
-        XCTAssertTrue(app.staticTexts["Songs that train it"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Songs to practise it with"].waitForExistence(timeout: 5))
         screenshot(app, "skill-songs")
+    }
+
+    /// Reading lessons show the staff in place of the bars.
+    @MainActor
+    func testReadALessonFromTheStaff() {
+        let app = launch(screen: nil)
+        XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
+        element(app, "home-path").tap()
+        openChapter(app, 2)
+        element(app, "lesson-landmarks").tap()
+        XCTAssertTrue(element(app, "screen-lesson").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "grandStaff").exists)
+        screenshot(app, "lesson-staff")
+        app.buttons["lesson-next"].tap()
+        XCTAssertTrue(waitForLabel(element(app, "lesson-title"), "Middle C"))
+        for _ in 0..<2 { element(app, "key-60").tap() }
+        XCTAssertTrue(waitForLabel(element(app, "lesson-title"), "G, where the clef curls"))
+        screenshot(app, "lesson-staff-play")
+    }
+
+    private func openChapter(_ app: XCUIApplication, _ number: Int) {
+        let row = element(app, "chapter-\(number)")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        scroll(app, to: row)
+        row.tap()
+        XCTAssertTrue(element(app, "screen-chapter").waitForExistence(timeout: 5))
+    }
+
+    private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
+        for _ in 0..<8 where !element.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+        }
     }
 
     /// Most tests start in the songbook. `screen: nil` starts on home.

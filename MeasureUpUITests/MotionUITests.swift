@@ -73,15 +73,15 @@ final class MotionUITests: XCTestCase {
         sleep(3)
         XCTAssertTrue(open.isHittable, "a long pull closes the card")
 
-        // 6. Spread the fingers into the path, pinch back to today.
+        // 6. Spread the fingers to open the path, close it again.
         let home = app.descendants(matching: .any)["screen-home"].firstMatch
         home.pinch(withScale: 2.5, velocity: 0.6)
         sleep(3)
         let path = app.descendants(matching: .any)["screen-path"].firstMatch
         XCTAssertTrue(path.waitForExistence(timeout: 3), "spreading opens the path")
-        path.pinch(withScale: 0.3, velocity: -0.6)
+        app.buttons["closeCover"].tap()
         sleep(3)
-        XCTAssertTrue(app.descendants(matching: .any)["home-next"].firstMatch.isHittable, "pinching brings back today")
+        XCTAssertTrue(app.descendants(matching: .any)["home-next"].firstMatch.isHittable, "closing the path brings back today")
     }
 
     /// A song and a game opened from the open songbook, and back: the header leaves and comes back with the list.
