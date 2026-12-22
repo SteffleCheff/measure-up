@@ -12,6 +12,12 @@ final class BeatFollower {
         var closeFraction: Double { Double(onTime + early + late) / Double(max(onTime + early + late + missed, 1)) }
         /// Passed: at least 80% of the moments on time or close, and at most 3 wrong notes.
         var passed: Bool { closeFraction >= 0.8 && wrongNotes <= 3 }
+        /// Said only when several notes are off and most of them to the same side.
+        var tendency: String? {
+            if early >= 3 && early >= 2 * late { return "You tend to rush." }
+            if late >= 3 && late >= 2 * early { return "You tend to drag." }
+            return nil
+        }
     }
 
     // In seconds, not beats: human timing error stays about the same at any tempo.
@@ -158,6 +164,11 @@ final class BeatFollower {
     /// Bars with no wrong note and no moment missed.
     func cleanBars(in score: Score) -> Set<Int> {
         ScoreMoment.cleanBars(of: moments, in: score) { marks[$0] != nil && marks[$0] != .missed && wrongNotesByMoment[$0] == 0 }
+    }
+
+    /// The mistakes in each bar: wrong notes and missed moments. A wrong key played instead of the right one is one mistake, not two.
+    func mistakes(in score: Score) -> [Int: Int] {
+        ScoreMoment.mistakes(of: moments, in: score) { max(wrongNotesByMoment[$0], marks[$0] == nil || marks[$0] == .missed ? 1 : 0) }
     }
 
     /// Marks moments whose window has passed as missed. Call it on every frame or beat.
