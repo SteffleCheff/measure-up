@@ -68,12 +68,14 @@ struct PathProgressTests {
 
     @Test func onlyTheHandWithTheLeapTestsLeaps() {
         let skill = Skill.all.first { $0.id == "leaps" }!
-        let score = Score(id: "leap", title: "L", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90,
-                          events: (0..<8).flatMap { bar in
-                              [ScoreEvent(start: Double(bar) * 4, beats: 4, midi: [72], hand: .right, finger: nil),
-                               ScoreEvent(start: Double(bar) * 4, beats: 4, midi: [bar % 2 == 0 ? 40 : 55], hand: .left, finger: nil)]
-                          })
-        let run = { (hands: Hands) in
+        let events: [ScoreEvent] = (0..<8).flatMap { (bar: Int) -> [ScoreEvent] in
+            let start = Double(bar) * 4
+            let low = bar.isMultiple(of: 2) ? 40 : 55
+            return [ScoreEvent(start: start, beats: 4, midi: [72], hand: .right, finger: nil),
+                    ScoreEvent(start: start, beats: 4, midi: [low], hand: .left, finger: nil)]
+        }
+        let score = Score(id: "leap", title: "L", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4], tempo: 90, events: events)
+        let run = { (hands: Hands) -> Bool in
             PathProgress.skillsPassed(bySong: score, bars: 1...8, hands: hands, cleanBars: Set(1...8), tempo: 1,
                                       bests: Self.bests(score, hands: hands, tempo: 1), wasUnseen: false, passed: []).map(\.id).contains("leaps")
         }
