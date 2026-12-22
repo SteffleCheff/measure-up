@@ -30,16 +30,18 @@ struct GrandStaffView: View {
     var body: some View {
         GeometryReader { geometry in
             let layout = cache.layout(for: score)
-            let header = SystemCanvas.headerWidth(spacing: spacing, showsTime: true, key: score.keySignature(ofBar: 1))
-            let lines = ScoreNotation.lines(weights: layout.weights, room: Double((geometry.size.width - header) / spacing), breaks: score.changeBars)
+            // A song with bars full of fast notes is drawn a little smaller, so its notes don't run into each other.
+            let header = SystemCanvas.headerWidth(spacing: 1, showsTime: true, key: score.keySignature(ofBar: 1))
+            let spacing = spacing * ScoreNotation.shrink(weights: layout.weights, room: Double(geometry.size.width / spacing - header))
+            let lines = ScoreNotation.lines(weights: layout.weights, room: Double(geometry.size.width / spacing - header), breaks: score.changeBars)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, bars in
-                            let extra = layout.extraSpaces(bars: bars)
-                            SystemCanvas(staff: self, layout: layout, bars: bars, extraAbove: extra.above)
+                            let extra = layout.extraSpaces(bars: bars), between = showsBass ? layout.extraSpaceBetween(bars: bars) : 0
+                            SystemCanvas(staff: self, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
                                 .equatable()
-                                .frame(height: spacing * (SystemCanvas.heightInSpaces - (showsBass ? 0 : 8.5) + (showsChords ? SystemCanvas.chordSpaces : 0) + CGFloat(extra.above + extra.below)))
+                                .frame(height: spacing * (SystemCanvas.heightInSpaces - (showsBass ? 0 : 8.5) + (showsChords ? SystemCanvas.chordSpaces : 0) + CGFloat(extra.above + extra.below + between)))
                                 .id(index)
                         }
                     }
@@ -86,8 +88,12 @@ private struct SystemCanvas: View {
     let staff: GrandStaffView
     let layout: ScoreLayout
     let bars: ClosedRange<Int>
+    /// Distance between two staff lines, see `ScoreNotation.shrink`.
+    let spacing: CGFloat
     /// Room above the treble staff for high notes, in spaces.
     let extraAbove: Double
+    /// Room between the staves for low notes of the upper and high notes of the lower one, in spaces.
+    let extraBetween: Double
 
     /// Brace and clef, one space per key signature sign, and the time signature where it starts or changes.
     static func headerWidth(spacing: CGFloat, showsTime: Bool, key: Key) -> CGFloat {
@@ -101,9 +107,9 @@ private struct SystemCanvas: View {
 
     var body: some View {
         Canvas { context, size in
-            let s = staff.spacing
+            let s = spacing
             let trebleBottom = s * (7.5 + (staff.showsChords ? Self.chordSpaces : 0) + CGFloat(extraAbove))
-            let bassBottom = trebleBottom + s * 8.5
+            let bassBottom = trebleBottom + s * (8.5 + CGFloat(extraBetween))
             let y = { (step: Int, hand: ScoreEvent.Hand) in (hand == .right ? trebleBottom : bassBottom) - CGFloat(step) * s / 2 }
             let left = s * 1.5
             let barsLeft = left + Self.headerWidth(spacing: s, showsTime: showsTime, key: key) - s
@@ -144,11 +150,10 @@ private struct SystemCanvas: View {
             let clefColor = Color.textPrimary.opacity(0.85)
             if staff.showsBass {
                 context.fill(brace(x: left - s * 0.4, top: y(Self.topLine, .right), bottom: bottom, width: s * 1.1), with: .color(.textPrimary.opacity(0.8)))
-                context.draw(Text(verbatim: "𝄢").font(.system(size: s * 3.6)).foregroundStyle(clefColor), at: CGPoint(x: left + s * 2.4, y: y(5, .left)))
             }
-
-            context.draw(Text(verbatim: "𝄞").font(.system(size: s * 6.4)).foregroundStyle(clefColor), at: CGPoint(x: left + s * 2.4, y: y(3, .right)))
-            let signatureSteps = staves.map { ScoreNotation.signatureSteps(of: key, hand: $0) }
+            let lineStart = score.startBeat(ofBar: bars.lowerBound)
+            for hand in staves { drawClef(score.clef(of: hand, atBeat: lineStart), at: left + s * 2.4, y: { y($0, hand) }, color: clefColor, in: context) }
+            let signatureSteps = staves.map { ScoreNotation.signatureSteps(of: key, clef: score.clef(of: $0, atBeat: lineStart)) }
             for (hand, steps) in zip(staves, signatureSteps) {
                 for (index, step) in steps.enumerated() {
                     drawAccidental(ScoreNotation.signatureCount(of: key) > 0 ? .sharp : .flat, at: CGPoint(x: left + s * (4.6 + CGFloat(index)), y: y(step, hand)),
@@ -179,29 +184,19 @@ private struct SystemCanvas: View {
 
                 if let wrong = staff.wrongNote, let cursor = staff.cursor, score.bar(atBeat: cursor) == bar {
                     let hand: ScoreEvent.Hand = staff.hands == .left || (staff.hands == .both && wrong < 60) ? .left : .right
-                    drawWrongNote(wrong, at: x(cursor) + s * 1.6, y: { y($0, hand) }, hand: hand, in: context)
+                    drawWrongNote(wrong, at: x(cursor) + s * 1.6, y: { y($0, hand) }, clef: score.clef(of: hand, atBeat: cursor), in: context)
                 }
                 for hand in staves {
-                    let voice = layout.voice(bar: bar, hand: hand)
-                    var beams: [Int: Beam] = [:]
-                    for group in voice.beams {
-                        let beam = Beam(events: Array(voice.events[group]), notes: Array(voice.written[group]), xs: voice.events[group].map { x($0.start) }, y: { y($0, hand) }, spacing: s)
-                        for (offset, index) in group.enumerated() { beams[index] = beam.with(index: offset) }
-                        beam.draw(in: context, color: { color(of: voice.events[group.lowerBound + $0]) })
-                    }
-                    for (index, (event, notes)) in zip(voice.events, voice.written).enumerated() {
-                        draw(event, notes: notes, at: x(event.start), y: { y($0, hand) }, color: color(of: event), beam: beams[index], in: context)
-                        if event.isTied, let from = score.events.first(where: { $0.hand == hand && $0.midi == event.midi && $0.start + $0.beats == event.start }) {
-                            let fromX = bars.contains(score.bar(atBeat: from.start)) ? x(from.start) : barsLeft
-                            drawTies(notes: notes, from: fromX, to: x(event.start), y: { y($0, hand) }, color: color(of: event), in: context)
-                        }
-                    }
-                    for rest in voice.rests {
-                        let isWholeBar = rest.beats >= score.beatsPerBar(ofBar: bar)
-                        drawRest(beats: isWholeBar ? 4 : rest.beats, at: isWholeBar ? (barX(bar) + endX) / 2 : x(rest.start), y: { y($0, hand) },
-                                 color: isActive(bar: bar, hand: hand) ? .textPrimary.opacity(0.8) : .textPrimary.opacity(0.3), in: context)
+                    for voice in layout.voices(bar: bar, staff: hand) {
+                        draw(voice, on: hand, bar: bar, x: x, y: { y($0, hand) }, barsLeft: barsLeft, barMiddle: (barX(bar) + endX) / 2, in: context)
                     }
                 }
+            }
+            for clef in score.clefs ?? [] where clef.start > lineStart && staves.contains(clef.hand) && bars.contains(score.bar(atBeat: clef.start)) {
+                // A new clef stands small before its first note, or before the bar line.
+                let bar = score.bar(atBeat: clef.start)
+                let clefX = score.startBeat(ofBar: bar) == clef.start ? barX(bar) - s * 1.1 : x(clef.start) - s * 2.4
+                drawClef(clef.clef, at: clefX, size: 0.7, y: { y($0, clef.hand) }, color: clefColor, in: context)
             }
 
             for bar in bars where staff.circledBars.contains(bar) {
@@ -233,12 +228,78 @@ private struct SystemCanvas: View {
         return .textPrimary
     }
 
-    private func draw(_ event: ScoreEvent, notes: [ScoreNotation.WrittenNote], at x: CGFloat, y: (Int) -> CGFloat, color: Color, beam: Beam? = nil, in context: GraphicsContext) {
-        let s = staff.spacing
-        let shape = ScoreNotation.shape(forBeats: event.beats)
+    private func drawClef(_ clef: Clef, at x: CGFloat, size: CGFloat = 1, y: (Int) -> CGFloat, color: Color, in context: GraphicsContext) {
+        let text = clef == .treble ? Text(verbatim: "𝄞").font(.system(size: spacing * 6.4 * size)) : Text(verbatim: "𝄢").font(.system(size: spacing * 3.6 * size))
+        // The treble clef curls around the G line, the dots of the bass clef sit around the F line, also when it is small.
+        let step = clef == .treble ? y(2) - spacing * 0.5 * size : y(6) + spacing * 0.5 * size
+        context.draw(text.foregroundStyle(color), at: CGPoint(x: x, y: step))
+    }
+
+    /// One voice on one staff in one bar: notes with their beams and ties, group numbers and rests.
+    private func draw(_ voice: ScoreLayout.Voice, on hand: ScoreEvent.Hand, bar: Int, x columnX: (Double) -> CGFloat, y: (Int) -> CGFloat,
+                      barsLeft: CGFloat, barMiddle: CGFloat, in context: GraphicsContext) {
+        let s = spacing
+        let xs = zip(voice.events, voice.shifts).map { columnX($0.start) + CGFloat($1) * s }
+        var beams: [Int: Beam] = [:]
+        for group in voice.beams {
+            let beam = Beam(events: Array(voice.events[group]), notes: Array(voice.written[group]), xs: Array(xs[group]), y: y, spacing: s, stemUp: voice.stemUp)
+            for (offset, index) in group.enumerated() { beams[index] = beam.with(index: offset) }
+            beam.draw(in: context, color: { color(of: voice.events[group.lowerBound + $0]) })
+        }
+        for (index, (event, notes)) in zip(voice.events, voice.written).enumerated() {
+            draw(event, notes: notes, at: xs[index], y: y, color: color(of: event), beam: beams[index], voiceStemUp: voice.stemUp, in: context)
+            if event.isTied, let from = score.events.first(where: { $0.end == event.start && $0.hand == event.hand && Set($0.midi).isSuperset(of: event.midi) }) {
+                let fromX = bars.contains(score.bar(atBeat: from.start)) ? columnX(from.start) : barsLeft
+                drawTies(notes: notes, from: fromX, to: xs[index], y: y, above: voice.stemUp, color: color(of: event), in: context)
+            }
+        }
+        for tuplet in voice.tuplets {
+            drawTuplet(tuplet, of: voice, from: columnX(tuplet.start), to: columnX(tuplet.lastStart), y: y, beams: beams, in: context)
+        }
+        for rest in voice.rests {
+            let isWholeBar = rest.beats >= score.beatsPerBar(ofBar: bar)
+            drawRest(beats: isWholeBar ? 4 : rest.written.beats, at: isWholeBar ? barMiddle : columnX(rest.start), y: y,
+                     color: isActive(bar: bar, hand: hand) ? .textPrimary.opacity(0.8) : .textPrimary.opacity(0.3), in: context)
+        }
+    }
+
+    /// The number of a triplet or another group at its beam, with a bracket where no beam joins the notes.
+    private func drawTuplet(_ tuplet: ScoreLayout.Tuplet, of voice: ScoreLayout.Voice, from startX: CGFloat, to endX: CGFloat, y: (Int) -> CGFloat,
+                            beams: [Int: Beam], in context: GraphicsContext) {
+        let s = spacing
+        let color = color(of: voice.events[tuplet.events.lowerBound])
+        let steps = tuplet.events.flatMap { voice.written[$0].map(\.step) }
+        guard let low = steps.min(), let high = steps.max() else { return }
+        let isAbove = beams[tuplet.events.lowerBound]?.stemUp ?? voice.stemUp ?? (low + high < Self.topLine)
+        // Past the ends of the stems.
+        let ends = tuplet.events.map { index in
+            beams[index]?.tip ?? (isAbove ? y(voice.written[index].last?.step ?? high) - s * 3.4 : y(voice.written[index].first?.step ?? low) + s * 3.4)
+        }
+        let place = isAbove ? ends.min()! - s * 0.9 : ends.max()! + s * 0.9
+        let middle = tuplet.isBeamed ? ((ends.first ?? place) + (ends.last ?? place)) / 2 + s * (isAbove ? -0.9 : 0.9) : place
+        let stemX = s * (isAbove ? 0.58 : -0.58)
+        let centre = CGPoint(x: (startX + endX) / 2 + (tuplet.isBeamed ? stemX : 0), y: middle)
+        context.draw(Text(verbatim: "\(tuplet.number)").font(.system(size: s * 1.25, weight: .semibold, design: .serif).italic()).foregroundStyle(color), at: centre)
+        guard !tuplet.isBeamed else { return }
+        let left = startX - s * 0.8, right = endX + s * 0.8, hook = s * (isAbove ? 0.6 : -0.6)
+        let numberWidth = s * (tuplet.number > 9 ? 1 : 0.7)
+        context.stroke(Path {
+            $0.move(to: CGPoint(x: left, y: place + hook))
+            $0.addLine(to: CGPoint(x: left, y: place))
+            $0.addLine(to: CGPoint(x: max(centre.x - numberWidth, left), y: place))
+            $0.move(to: CGPoint(x: min(centre.x + numberWidth, right), y: place))
+            $0.addLine(to: CGPoint(x: right, y: place))
+            $0.addLine(to: CGPoint(x: right, y: place + hook))
+        }, with: .color(color), lineWidth: s * 0.12)
+    }
+
+    /// `voiceStemUp` is set where the staff has two voices.
+    private func draw(_ event: ScoreEvent, notes: [ScoreNotation.WrittenNote], at x: CGFloat, y: (Int) -> CGFloat, color: Color, beam: Beam? = nil, voiceStemUp: Bool? = nil, in context: GraphicsContext) {
+        let s = spacing
+        let shape = ScoreNotation.shape(forBeats: event.written.beats)
         let steps = notes.map(\.step)
         guard let low = steps.first, let high = steps.last else { return }
-        let stemUp = beam?.stemUp ?? ((low + high) < Self.topLine)
+        let stemUp = beam?.stemUp ?? voiceStemUp ?? ((low + high) < Self.topLine)
         let fill = GraphicsContext.Shading.color(color)
         // With the stem down a shifted head sits left of the column, so the signs of the chord move out of its way.
         let hasHeadOnTheLeft = !stemUp && zip(steps, steps.dropFirst()).contains { $1 - $0 == 1 }
@@ -264,8 +325,11 @@ private struct SystemCanvas: View {
                 drawAccidental(accidental, at: CGPoint(x: x - s * (1.6 + (hasHeadOnTheLeft ? 1.5 : 0) + CGFloat(signColumn) * 1.1), y: y(step)), color: color, in: context)
             }
             if shape.isDotted {
-                let dotY = y(step.isMultiple(of: 2) ? step + 1 : step)
-                context.fill(Path(ellipseIn: CGRect(x: x + s * 1.0, y: dotY - s * 0.17, width: s * 0.34, height: s * 0.34)), with: fill)
+                // The dot of a note on a line moves to the space above, or below in the lower voice.
+                let dotY = y(step.isMultiple(of: 2) ? step + (voiceStemUp == false ? -1 : 1) : step)
+                for dot in 0..<(shape.isDoubleDotted ? 2 : 1) {
+                    context.fill(Path(ellipseIn: CGRect(x: x + s * (1 + CGFloat(dot) * 0.55), y: dotY - s * 0.17, width: s * 0.34, height: s * 0.34)), with: fill)
+                }
             }
         }
         let tip = beam?.tip ?? (stemUp ? y(high) - s * 3.4 : y(low) + s * 3.4)
@@ -285,7 +349,7 @@ private struct SystemCanvas: View {
         }
         if staff.showsFingers, let finger = event.finger {
             // One space past the stem tip or the head, and never inside the staff. Beamed stems can be longer than usual.
-            let fingerY = event.hand == .right
+            let fingerY = voiceStemUp ?? (event.writtenStaff == .right)
                 ? min(y(Self.topLine + 2), (stemUp && shape.hasStem ? tip : y(high)) - s)
                 : max(y(-2), (!stemUp && shape.hasStem ? tip : y(low)) + s)
             context.draw(Text(verbatim: "\(finger)").font(.system(size: s * 1.15, weight: .medium)).foregroundStyle(color.opacity(0.8)),
@@ -294,9 +358,9 @@ private struct SystemCanvas: View {
     }
 
     /// A red note head with its sign and ledger lines, beside the cursor so the target note stays visible.
-    private func drawWrongNote(_ midi: Int, at x: CGFloat, y: (Int) -> CGFloat, hand: ScoreEvent.Hand, in context: GraphicsContext) {
-        let s = staff.spacing
-        let step = ScoreNotation.step(of: midi, hand: hand, in: key)
+    private func drawWrongNote(_ midi: Int, at x: CGFloat, y: (Int) -> CGFloat, clef: Clef, in context: GraphicsContext) {
+        let s = spacing
+        let step = ScoreNotation.step(of: midi, clef: clef, in: key)
         for ledger in ScoreNotation.ledgerSteps(for: step) {
             context.stroke(line(from: CGPoint(x: x - s * 1.1, y: y(ledger)), to: CGPoint(x: x + s * 1.1, y: y(ledger))), with: .color(.wrongNote), lineWidth: 1.2)
         }
@@ -311,16 +375,17 @@ private struct SystemCanvas: View {
 
     /// A flat's bowl, not the middle of the glyph, sits on its line.
     private func drawAccidental(_ accidental: ScoreNotation.Accidental, at point: CGPoint, color: Color, in context: GraphicsContext) {
-        let s = staff.spacing
+        let s = spacing
         context.draw(Text(accidental.rawValue).font(.system(size: s * 1.8)).foregroundStyle(color),
                      at: CGPoint(x: point.x, y: point.y - (accidental == .flat ? s * 0.35 : 0)))
     }
 
     /// One curve per note, from the note before to the tied one, below the notes in the lower half of the staff.
-    private func drawTies(notes: [ScoreNotation.WrittenNote], from startX: CGFloat, to endX: CGFloat, y: (Int) -> CGFloat, color: Color, in context: GraphicsContext) {
-        let s = staff.spacing
+    /// `above` is set where the staff has two voices: the ties of the upper one go above.
+    private func drawTies(notes: [ScoreNotation.WrittenNote], from startX: CGFloat, to endX: CGFloat, y: (Int) -> CGFloat, above: Bool?, color: Color, in context: GraphicsContext) {
+        let s = spacing
         for note in notes {
-            let direction: CGFloat = note.step < Self.topLine / 2 ? 1 : -1
+            let direction: CGFloat = !(above ?? (note.step >= Self.topLine / 2)) ? 1 : -1
             let base = y(note.step) + direction * s * 0.7
             context.stroke(Path {
                 $0.move(to: CGPoint(x: startX + s * 0.7, y: base))
@@ -330,7 +395,7 @@ private struct SystemCanvas: View {
     }
 
     private func drawRest(beats: Double, at x: CGFloat, y: (Int) -> CGFloat, color: Color, in context: GraphicsContext) {
-        let s = staff.spacing
+        let s = spacing
         switch beats {
         case 2...:
             // A whole rest hangs from the fourth line, a half rest sits on the middle line.
@@ -346,12 +411,12 @@ private struct SystemCanvas: View {
             if beats >= 1 {
                 context.stroke(quarterRest(at: centre, spacing: s), with: ink, style: style)
             } else {
-                let rest = flaggedRest(dots: beats >= 0.5 ? 1 : 2, at: centre, spacing: s)
+                let rest = flaggedRest(dots: ScoreNotation.shape(forBeats: beats).flags, at: centre, spacing: s)
                 context.stroke(rest.stem, with: ink, style: StrokeStyle(lineWidth: s * 0.22, lineCap: .round))
                 context.stroke(rest.flags, with: ink, style: StrokeStyle(lineWidth: s * 0.3, lineCap: .round))
                 context.fill(rest.dots, with: ink)
             }
-            if beats == 1.5 || beats == 0.75 {
+            if ScoreNotation.shape(forBeats: beats).isDotted {
                 context.fill(Path(ellipseIn: CGRect(x: x + s * 0.9, y: y(5) - s * 0.17, width: s * 0.34, height: s * 0.34)), with: .color(color))
             }
         }
@@ -370,15 +435,15 @@ private struct SystemCanvas: View {
         }
     }
 
-    /// An eighth rest has one dot, a sixteenth rest two, one space apart, all hooked to a slanted stem.
+    /// An eighth rest has one dot, a sixteenth rest two, and so on, one space apart, all hooked to a slanted stem.
     private func flaggedRest(dots: Int, at c: CGPoint, spacing s: CGFloat) -> (stem: Path, flags: Path, dots: Path) {
-        let top = c.y - s * (dots == 1 ? 1 : 1.5), bottom = c.y + s * (dots == 1 ? 1 : 1.5)
+        let half = s * (0.5 + CGFloat(dots) * 0.5), top = c.y - half, bottom = c.y + half
         let stemX = { (y: CGFloat) in c.x + s * 0.45 - (y - top) / (bottom - top) * s * 0.9 }
         var stem = Path(), flags = Path(), dotPath = Path()
         stem.move(to: CGPoint(x: stemX(top), y: top))
         stem.addLine(to: CGPoint(x: stemX(bottom), y: bottom))
         for index in 0..<dots {
-            let dotY = top + s * (dots == 1 ? 0.55 : 0.55 + CGFloat(index))
+            let dotY = top + s * (0.55 + CGFloat(index))
             let dot = CGPoint(x: stemX(dotY) - s * 0.75, y: dotY)
             dotPath.addEllipse(in: CGRect(x: dot.x - s * 0.28, y: dot.y - s * 0.28, width: s * 0.56, height: s * 0.56))
             flags.move(to: dot)
@@ -423,7 +488,7 @@ private struct SystemCanvas: View {
 
 extension SystemCanvas: Equatable {
     static func == (a: Self, b: Self) -> Bool {
-        a.bars == b.bars && a.extraAbove == b.extraAbove && a.shown == b.shown
+        a.bars == b.bars && a.spacing == b.spacing && a.extraAbove == b.extraAbove && a.extraBetween == b.extraBetween && a.shown == b.shown
     }
 
     /// What this line shows of the staff, so a note played on another line does not draw this one again.
@@ -436,7 +501,7 @@ extension SystemCanvas: Equatable {
     }
 }
 
-/// The beam of one group of eighths or sixteenths: one stem direction, and a straight line that all stems reach.
+/// The beam of one group of eighths or shorter notes: one stem direction, and a straight line that all stems reach.
 private struct Beam {
     let stemUp: Bool
     /// Where the stem of the note at `index` ends.
@@ -446,11 +511,14 @@ private struct Beam {
     private var flags: [Int] = []
     private var spacing: CGFloat = 0
 
-    init(events: [ScoreEvent], notes: [[ScoreNotation.WrittenNote]], xs: [CGFloat], y: (Int) -> CGFloat, spacing s: CGFloat) {
+    init(events: [ScoreEvent], notes: [[ScoreNotation.WrittenNote]], xs: [CGFloat], y: (Int) -> CGFloat, spacing s: CGFloat, stemUp voiceStemUp: Bool? = nil) {
         let lows = notes.map { $0.first?.step ?? 0 }, highs = notes.map { $0.last?.step ?? 0 }
-        stemUp = (lows.min() ?? 0) + (highs.max() ?? 0) < ScoreNotation.topLine
+        let stemUp = voiceStemUp ?? ((lows.min() ?? 0) + (highs.max() ?? 0) < ScoreNotation.topLine)
+        self.stemUp = stemUp
         spacing = s
-        flags = events.map { ScoreNotation.shape(forBeats: $0.beats).flags }
+        flags = events.map { ScoreNotation.shape(forBeats: $0.written.beats).flags }
+        // Each beam past the second makes the stems a little longer, so the beams stay clear of the heads.
+        let extra = s * 0.8 * CGFloat(max((flags.max() ?? 0) - 2, 0))
         stemXs = xs.map { $0 + s * 0.58 * (stemUp ? 1 : -1) }
         // The head each stem grows away from, and the slant of the beam, then the beam goes as close to the heads
         // as the stems allow: the outer stems keep their natural length, inner ones a fair one.
@@ -462,7 +530,7 @@ private struct Beam {
         let minStems = notes.indices.map { index in
             // A sign left of its head sits under the beam coming from the stem before, so that stem grows past it.
             let hasSignUnderBeam = index > 0 && (stemUp ? notes[index].last : notes[index].first)?.accidental != nil
-            return s * ((index == 0 || index == notes.count - 1 ? 3.4 : 2.8) + (hasSignUnderBeam ? 1.2 : 0))
+            return s * ((index == 0 || index == notes.count - 1 ? 3.4 : 2.8) + (hasSignUnderBeam ? 1.2 : 0)) + extra
         }
         let offsets = notes.indices.map { stemUp ? heads[$0] - minStems[$0] - line[$0] : heads[$0] + minStems[$0] - line[$0] }
         let offset = (stemUp ? offsets.min() : offsets.max()) ?? 0
@@ -475,7 +543,7 @@ private struct Beam {
         return beam
     }
 
-    /// The main beam over the whole group, a second one between sixteenths, and a short stub for a single sixteenth.
+    /// The main beam over the whole group, one more between sixteenths, 32nds and 64ths, and a short stub for a single one.
     func draw(in context: GraphicsContext, color: (Int) -> Color) {
         let s = spacing, inward: CGFloat = stemUp ? 1 : -1
         let bar = { (from: CGPoint, to: CGPoint, level: CGFloat) in
@@ -492,14 +560,17 @@ private struct Beam {
         for index in 0..<stemXs.count - 1 {
             let shading = GraphicsContext.Shading.color(color(index))
             context.fill(bar(point(index), point(index + 1), 0), with: shading)
-            if flags[index] >= 2 && flags[index + 1] >= 2 { context.fill(bar(point(index), point(index + 1), s * 0.8), with: shading) }
+            for level in 1..<max(min(flags[index], flags[index + 1]), 1) {
+                context.fill(bar(point(index), point(index + 1), s * 0.8 * CGFloat(level)), with: shading)
+            }
         }
         for index in stemXs.indices where flags[index] >= 2 {
-            let hasNeighbour = (index > 0 && flags[index - 1] >= 2) || (index < flags.count - 1 && flags[index + 1] >= 2)
-            guard !hasNeighbour else { continue }
+            let before = index > 0 ? flags[index - 1] : 0, after = index < flags.count - 1 ? flags[index + 1] : 0
             let length = s * 1.1 * (index > 0 ? -1 : 1)
             let end = CGPoint(x: stemXs[index] + length, y: tips[index] + slope * length)
-            context.fill(bar(point(index), end, s * 0.8), with: .color(color(index)))
+            for level in 1..<flags[index] where max(before, after) <= level {
+                context.fill(bar(point(index), end, s * 0.8 * CGFloat(level)), with: .color(color(index)))
+            }
         }
     }
 }
