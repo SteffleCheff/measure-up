@@ -117,7 +117,7 @@ struct QuestionGenerationTests {
     }
 
     @Test func chordFamiliesAskOnlyTheLevelDegrees() {
-        for (level, degrees) in ChordFamilies.degreesByLevel.enumerated() {
+        for (level, degrees) in ChordFamilies.levels.map(\.degrees).enumerated() {
             for _ in 0..<30 {
                 let degree = ChordFamilies.question(level: level, previous: 1)
                 #expect(degrees.contains(degree))
@@ -160,24 +160,30 @@ struct QuestionGenerationTests {
         #expect(Progression.common[0].chord(atBar: 5, in: g).name == "D")
     }
 
-    @Test(arguments: 0...3)
+    @Test(arguments: 0...11)
     func rhythmsFillTheirBarsExactly(level: Int) {
-        for _ in 0..<100 {
-            let values = RhythmTap.values(level: level)
-            #expect(values.map(\.beats).reduce(0, +) == Double(RhythmTap.bars(level: level)) * RhythmTap.beatsPerBar)
-            var beat = 0.0
-            for value in values {
-                let end = beat + value.beats
-                #expect((beat / 4).rounded(.down) == ((end - 0.001) / 4).rounded(.down), "no note or rest crosses a bar line")
-                beat = end
+        for pattern in RhythmTap.patterns(level: level) {
+            for _ in 0..<100 {
+                let values = RhythmTap.values(for: pattern)
+                #expect(BeatGrid.snap(values.map(\.beats).reduce(0, +)) == Double(pattern.bars) * pattern.beatsPerBar)
+                var beat = 0.0
+                for value in values {
+                    let end = BeatGrid.snap(beat + value.beats)
+                    let bars = (beat, end - 0.001)
+                    #expect((bars.0 / pattern.beatsPerBar).rounded(.down) == (bars.1 / pattern.beatsPerBar).rounded(.down), "no note or rest crosses a bar line")
+                    beat = end
+                }
+                #expect(zip(values, values.dropFirst()).allSatisfy { !($0.isRest && $1.isRest) })
+                #expect(values.contains { !$0.isRest })
+                #expect(values.first?.isTied == false)
             }
-            #expect(zip(values, values.dropFirst()).allSatisfy { !($0.isRest && $1.isRest) })
-            #expect(values.contains { !$0.isRest })
         }
     }
 
     @Test func rhythmLevelsAddTheirNoteValues() {
-        let lengths = (0..<RhythmTap.levels.count).map { level in Set((0..<200).flatMap { _ in RhythmTap.values(level: level).filter { !$0.isRest }.map(\.beats) }) }
+        let lengths = RhythmTap.levels.indices.map { level in
+            Set((0..<200).flatMap { _ in RhythmTap.values(for: RhythmTap.patterns(level: level)[0]).filter { !$0.isRest }.map(\.beats) })
+        }
         #expect(lengths[0] == [1, 2])
         #expect(lengths[1] == [0.5, 1, 2])
         #expect(lengths[2] == [0.5, 1, 1.5, 2, 3])
@@ -336,7 +342,7 @@ struct GameSessionTests {
     private func tapRhythm(_ session: GameSession, offsets: (Int) -> Double?) throws -> Score {
         guard case .rhythm(let rhythm) = session.question else { throw RhythmError.noRhythm }
         let time = Date(timeIntervalSince1970: 0)
-        let secondsPerBeat = 60.0 / Double(RhythmTap.tempo)
+        let secondsPerBeat = 60.0 / Double(RhythmTap.patterns(level: 0)[0].tempo)
         session.startRhythm(at: time)
         for (index, event) in rhythm.events.enumerated() {
             guard let offset = offsets(index) else { continue }
@@ -385,7 +391,7 @@ struct GameSessionTests {
         let session = GameSession(game: .rhythmTap, level: 0)
         session.start()
         let time = Date(timeIntervalSince1970: 0)
-        let secondsPerBeat = 60.0 / Double(RhythmTap.tempo)
+        let secondsPerBeat = 60.0 / Double(RhythmTap.patterns(level: 0)[0].tempo)
         var halfNote: ScoreEvent?
         while halfNote == nil {
             guard case .rhythm(let rhythm) = session.question else { throw RhythmError.noRhythm }
@@ -404,7 +410,7 @@ struct GameSessionTests {
         session.start()
         guard case .rhythm(let rhythm) = session.question else { Issue.record("no rhythm"); return }
         let time = Date(timeIntervalSince1970: 0)
-        let secondsPerBeat = 60.0 / Double(RhythmTap.tempo)
+        let secondsPerBeat = 60.0 / Double(RhythmTap.patterns(level: 0)[0].tempo)
         session.startRhythm(at: time)
         // Four taps in the count-in bar match no note.
         for beat in 0..<4 { session.noteOn(60, source: .midi, pressed: [60], at: time + Double(beat) * secondsPerBeat) }
