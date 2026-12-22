@@ -30,7 +30,7 @@ struct LessonView: View {
             } else {
                 ScrollView {
                     content
-                        .frame(maxWidth: 640)
+                        .frame(maxWidth: isBeside ? .infinity : 640)
                         .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -130,8 +130,19 @@ struct LessonView: View {
 
     // MARK: Content
 
+    /// With little height the staff stands beside the text, so both its hands are in view.
+    private var isBeside: Bool {
+        guard isShort else { return false }
+        return switch session.step.task {
+        case .read(_, _, let staff): staff != nil
+        case .find: false
+        case .play: session.score != nil && session.show.isStaff
+        }
+    }
+
     private var content: some View {
-        VStack(alignment: .leading, spacing: isShort ? 8 : 18) {
+        let layout = isBeside ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: isShort ? 8 : 18))
+        return layout {
             VStack(alignment: .leading, spacing: isShort ? 4 : 8) {
                 Text(title)
                     .font(.system(isShort ? .title3 : .title, design: .serif).weight(.semibold))
@@ -143,6 +154,7 @@ struct LessonView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("lesson-text")
             }
+            .frame(maxWidth: isBeside ? 270 : nil, alignment: .leading)
             switch session.step.task {
             case .read(_, let checks, let staff):
                 if let staff { self.staff(staff) }
@@ -177,7 +189,8 @@ struct LessonView: View {
         let moments = session.moments
         let current = currentIndex.flatMap { moments.indices.contains($0) ? moments[$0].start : nil }
         let marks = zip(moments, session.beat?.marks ?? []).compactMap { moment, mark in mark.map { (moment.start, $0) } }
-        let spacing: CGFloat = isShort ? 6 : sizeClass == .regular ? 11 : 8
+        // At 7 two bars fit on one line, also on the narrowest iPhone.
+        let spacing: CGFloat = isShort ? 6 : sizeClass == .regular ? 11 : 7
         // Two lines of music when the phrase is long for a narrow screen. The rest of a longer one scrolls along.
         let lines: CGFloat = score.barCount > (sizeClass == .regular || isShort ? 4 : 2) ? 2 : 1
         return GrandStaffView(score: score, cursor: current, marks: Dictionary(marks) { first, _ in first },
