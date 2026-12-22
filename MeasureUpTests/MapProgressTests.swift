@@ -27,14 +27,11 @@ struct MapProgressTests {
         for steps in LearningSteps.bundled.things { #expect(!steps.how.isEmpty) }
     }
 
-    /// A game the map asks for that is not made yet is listed here. Take it off the list when it is.
+    /// What the map asks for that is not made yet is listed here. Take it off the list when it is.
     @Test func everyPracticeIsKnownOrPlanned() {
-        let planned: Set<String> = ["keyFinder", "pulse", "playByEar", "leadSheet", "sightReading", "improvise", "transpose", "twoHandRhythm"]
+        let planned: Set<String> = ["mode:memory"]
         for key in LearningSteps.bundled.things.flatMap({ $0.practice ?? [] }) where Practice(key: key) == nil {
-            let parts = key.split(separator: ":").map(String.init)
-            let isNewLevel = PracticeGame(rawValue: parts[1]) != nil
-            let isPlannedExercise = ["exercise-twoVoices"].contains(parts[1])
-            #expect(key == "mode:memory" || isNewLevel || planned.contains(parts[1]) || isPlannedExercise, "\(key)")
+            #expect(planned.contains(key) || key.contains("exercise-twoVoices"), "\(key)")
         }
     }
 

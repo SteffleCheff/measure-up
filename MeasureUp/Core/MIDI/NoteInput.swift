@@ -19,7 +19,7 @@ final class NoteInput {
 
     /// A key let go, or the sustain pedal pressed or lifted. Touch judges how long keys are held and when the pedal changes.
     struct Release: Equatable, Sendable {
-        enum Kind: Equatable, Sendable { case noteOff(Int), pedal(down: Bool) }
+        enum Kind: Equatable, Sendable { case noteOff(Int), pedal(down: Bool), pedalPosition(Int) }
 
         let id: Int
         let kind: Kind
@@ -66,6 +66,12 @@ final class NoteInput {
         guard down != isPedalDown else { return }
         isPedalDown = down
         log(.pedal(down: down), at: time)
+    }
+
+    /// The sustain pedal from 0 (up) to 127 (down). Many pianos send only these two.
+    func pedal(position: Int, at time: Date = .now) {
+        pedal(down: position >= 64, at: time)
+        log(.pedalPosition(position), at: time)
     }
 
     /// Note-offs and pedal changes with an id above `id`, oldest first. Keeps the last 64.

@@ -66,6 +66,17 @@ nonisolated enum PathTuning {
     static let touchPedalWindow = 1.0
     /// Melody over accompaniment: the melody note at least this much louder than the chord, in MIDI velocity.
     static let touchBalanceMargin = 15.0
+    /// One voice of a chord: at least this much louder than each other note.
+    static let touchVoiceMargin = 10
+    /// Phrases: the last note at least this much softer than the one before.
+    static let touchPhraseEnding = 5
+    /// Shape a phrase: the top note at least this much louder than the first and the last, and how far a note on the way may
+    /// go against the shape.
+    static let touchShapeRise = 10
+    static let touchShapeSlack = 4
+    /// The pedal of a piano that sends positions, from 0 (up) to 127: from here on it is down, and in this range half way.
+    static let pedalDown = 105
+    static let halfPedal = 25...90
 
     // MARK: Re-tests
 

@@ -62,7 +62,7 @@ final class MIDIManager {
         case 0x90 where velocity > 0: input.noteOn(Int(note), velocity: Int(velocity), source: .midi, at: time)
         case 0x80, 0x90: input.noteOff(Int(note), source: .midi, at: time)
         // Control change 64 is the sustain pedal: 64 and above is down.
-        case 0xB0 where note == 64: input.pedal(down: velocity >= 64, at: time)
+        case 0xB0 where note == 64: input.pedal(position: Int(velocity), at: time)
         default: break
         }
     }

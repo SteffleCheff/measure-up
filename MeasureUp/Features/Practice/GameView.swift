@@ -6,6 +6,7 @@ struct GameView: View {
     @Environment(NoteInput.self) private var input
     @Environment(PianoSound.self) private var sound
     @Environment(ProgressStore.self) private var progress
+    @Environment(MIDIManager.self) private var midi
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var report: RoundReport?
@@ -27,7 +28,8 @@ struct GameView: View {
                 feedback
                 if needsKeyboard {
                     // A little room of keyBed around the keys, so they do not touch the screen edge.
-                    PianoKeyboardView(range: keyboardRange, targetNotes: session.hintNotes, wrongNotes: flashingNotes, showLabels: true)
+                    // Key Finder asks for the names, so the keys do not show them.
+                    PianoKeyboardView(range: keyboardRange, targetNotes: session.hintNotes, wrongNotes: flashingNotes, showLabels: session.game != .keyFinder)
                         .frame(height: isShort ? 100 : sizeClass == .regular ? 260 : 170)
                         .padding(8)
                         .background(Color.keyBed, in: RoundedRectangle(cornerRadius: .cornerRadius))
@@ -40,8 +42,7 @@ struct GameView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-game")
         .onAppear {
-            session.sound = sound
-            session.start()
+            begin()
         }
         .onDisappear { session.stop() }
         .onNoteOn { session.noteOn($0.note, velocity: $0.velocity, source: $0.source, pressed: $0.held, at: $0.time) }
@@ -61,14 +62,24 @@ struct GameView: View {
 
     private var needsKeyboard: Bool {
         if case .ear(let ear) = session.question { return !ear.melody.isEmpty }
-        return true
+        // On a phone on its side the music needs the room, and the learner plays on the piano.
+        return !(isShort && session.game.hasSheetMusic && midi.isConnected)
     }
 
     private var keyboardRange: ClosedRange<Int> {
         if session.game == .noteReading, case .staff(let staff) = session.question {
             return Staff.keyboardRange(mode: session.level, clef: staff.clef)
         }
-        return sizeClass == .regular || isShort ? 48...84 : 53...76
+        let isWide = sizeClass == .regular || isShort
+        switch session.question {
+        case .chord(let chord, _) where chord.quality.isNinth && !isWide: return 48...76
+        case .ear(let ear) where !isWide: return PianoKeyboardView.compactRange(covering: ear.melody + [53, 76])
+        // All pieces of a song or a page, so the keys never move while the learner plays.
+        case .run(let run) where run.keys == .asWritten || run.keys == .tuneAndChords: return PianoKeyboardView.wideRange(covering: run.score.events.flatMap(\.midi))
+        case .run where !isWide: return 48...72
+        case .improvise where !isWide: return 60...84
+        default: return isWide ? 48...84 : 53...76
+        }
     }
 
     /// The top bar is only for a running round. The report has its own Done button.
@@ -147,8 +158,14 @@ struct GameView: View {
     /// A new round of the same game, level and key.
     private func playAgain() {
         session = GameSession(game: session.game, level: session.level, key: session.key)
-        session.sound = sound
         report = nil
+        begin()
+    }
+
+    /// What is new in a level is shown first, until the learner has reached its goal once.
+    private func begin() {
+        session.sound = sound
+        session.introducesNew = progress.bestAccuracy(game: session.game, level: session.level, key: nil) < RoundReport.goal
         session.start()
     }
 }
@@ -174,6 +191,8 @@ private struct ProgressBar: View {
 struct QuestionView: View {
     let session: GameSession
     var isShort = false
+    /// On the setup screen: small, and without the buttons.
+    var isExample = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ScaledMetric(relativeTo: .largeTitle) private var bigSize: CGFloat = 88
 
@@ -181,11 +200,13 @@ struct QuestionView: View {
         switch session.question {
         case .chord(let chord, let prompt):
             VStack(spacing: 8) {
-                Eyebrow(text: session.game == .chordFamilies ? "Play in \(session.key.name)" : "Play")
+                Eyebrow(text: session.isIntroduction ? "New. Play the lit keys" : session.game == .chordFamilies ? "Play in \(session.key.name)" : "Play")
                 bigText(prompt)
                     .accessibilityIdentifier("prompt")
-                if session.game == .chordFamilies {
-                    Text(session.key.numerals.joined(separator: "  ")).font(.callout.monospaced()).foregroundStyle(Color.textSecondary)
+                if session.isIntroduction {
+                    Text(chord.noteNames.joined(separator: "  ")).font(.callout).foregroundStyle(Color.textSecondary)
+                } else if session.game == .chordFamilies {
+                    Text(numerals.joined(separator: "  ")).font(.callout.monospaced()).foregroundStyle(Color.textSecondary)
                 }
                 Text("Any inversion. Tap the notes one by one, or hold them.")
                     .font(.footnote).foregroundStyle(Color.textSecondary)
@@ -194,7 +215,7 @@ struct QuestionView: View {
             }
         case .staff(let staff):
             VStack(spacing: isShort ? 8 : 16) {
-                Eyebrow(text: staff.clef == .treble ? "Treble clef" : "Bass clef")
+                Eyebrow(text: session.isIntroduction ? "New. Play the lit key" : staff.clef == .treble ? "Treble clef" : "Bass clef")
                 StaffView(question: staff)
                     .frame(maxWidth: 420, minHeight: isShort ? 110 : 180, maxHeight: isShort ? 140 : 260)
             }
@@ -233,9 +254,9 @@ struct QuestionView: View {
                     Eyebrow(text: "Get ready…")
                     bigText("\(session.countIn)")
                 } else {
-                    Eyebrow(text: "Now")
+                    Eyebrow(text: session.isIntroduction ? "Learn it first. Play the lit keys" : "Now")
                     // Name and numeral side by side when the screen is short.
-                    let numeral = session.currentChord.flatMap { session.key.numeral(for: $0) } ?? ""
+                    let numeral = session.currentNumeral
                     if isShort {
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             bigText(session.currentChord?.name ?? "")
@@ -260,6 +281,20 @@ struct QuestionView: View {
             }
         case .rhythm(let rhythm):
             RhythmQuestionView(session: session, rhythm: rhythm, isShort: isShort)
+        case .run(let run):
+            RunQuestionView(session: session, run: run, isShort: isShort, isExample: isExample)
+        case .findKey(let key):
+            VStack(spacing: 8) {
+                Eyebrow(text: session.isIntroduction ? "New. Play one of the lit keys" : "Find this key, high or low")
+                bigText(Note.name(pitchClass: key))
+                    .accessibilityIdentifier("prompt")
+            }
+        case .tune(let tune):
+            TuneQuestionView(session: session, tune: tune, isShort: isShort)
+        case .transpose(let question):
+            TransposeQuestionView(session: session, question: question, isShort: isShort)
+        case .improvise(let band):
+            ImproviseQuestionView(session: session, band: band, isShort: isShort, isExample: isExample)
         case .touch(let touch):
             VStack(spacing: 8) {
                 Eyebrow(text: "Play")
@@ -271,6 +306,12 @@ struct QuestionView: View {
         case nil:
             EmptyView()
         }
+    }
+
+    /// The chords of the family. The first levels show all seven of the key.
+    private var numerals: [String] {
+        let family = ChordFamilies.levels[session.level]
+        return session.level < 3 ? session.key.numerals : family.degrees.map { family.numeral(degree: $0, in: session.key) }
     }
 
     private func bigText(_ text: String) -> some View {
