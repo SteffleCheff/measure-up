@@ -9,15 +9,15 @@ final class MotionUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"]
         app.launch()
-        let note = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "today-game:")).firstMatch
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "today-thing:")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 10))
         sleep(2)
 
-        // 1. A note grows into its game and shrinks back.
+        // 1. A note grows into its page and shrinks back.
         note.tap()
-        XCTAssertTrue(app.buttons["closeGame"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["closeCover"].waitForExistence(timeout: 5))
         sleep(2)
-        app.buttons["closeGame"].tap()
+        app.buttons["closeCover"].tap()
         sleep(3)
 
         // 2. The card is pulled up slowly, then flung down.

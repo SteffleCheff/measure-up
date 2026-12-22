@@ -39,7 +39,7 @@ struct GrandStaffView: View {
                             let extra = layout.extraSpaces(bars: bars)
                             SystemCanvas(staff: self, layout: layout, bars: bars, extraAbove: extra.above)
                                 .equatable()
-                                .frame(height: spacing * (SystemCanvas.heightInSpaces - (showsBass ? 0 : 8.5) + (showsChords ? SystemCanvas.chordSpaces : 0) + CGFloat(extra.above + extra.below)))
+                                .frame(height: lineHeight(extra: extra.above + extra.below))
                                 .id(index)
                         }
                     }
@@ -52,6 +52,19 @@ struct GrandStaffView: View {
         .accessibilityElement()
         .accessibilityLabel(focusBars.map { "Sheet music, bars \($0.lowerBound) to \($0.upperBound)" } ?? "Sheet music")
         .accessibilityIdentifier("grandStaff")
+    }
+
+    /// The height of one line of music, with `extra` spaces for notes far off the staff.
+    private func lineHeight(extra: Double) -> CGFloat {
+        spacing * (SystemCanvas.heightInSpaces - (showsBass ? 0 : 8.5) + (showsChords ? SystemCanvas.chordSpaces : 0) + CGFloat(extra))
+    }
+
+    /// The height that shows every line at this width, for a short phrase on a page that scrolls itself.
+    func fullHeight(width: CGFloat) -> CGFloat {
+        let layout = ScoreLayout(score: score)
+        let header = SystemCanvas.headerWidth(spacing: spacing, showsTime: true, key: score.keySignature(ofBar: 1))
+        let lines = ScoreNotation.lines(weights: layout.weights, room: Double((width - header) / spacing), breaks: score.changeBars)
+        return lines.map { layout.extraSpaces(bars: $0) }.reduce(0) { $0 + lineHeight(extra: $1.above + $1.below) }
     }
 
     private var scrollTarget: Int {

@@ -1,0 +1,111 @@
+import SwiftUI
+
+/// How far the learner is from a song: the bars that need something new, what that is, and what can be played already.
+struct SongDistanceView: View {
+    let id: Score.ID
+    @Environment(PathModel.self) private var path
+    @State private var play: MapPlay?
+    @State private var showsKnown = false
+
+    var body: some View {
+        Group {
+            if let song = path.song(id) {
+                page(song.score, demands: song.demands, distance: path.distance(to: song))
+            } else {
+                ContentUnavailableView("This song is no longer in your songbook", systemImage: "music.note")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.appBackground.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .mapCover($play)
+    }
+
+    private func page(_ score: Score, demands: SongDemands, distance: SongDistance) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(score.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
+                    Text([score.composer, demands.stageSource == .estimate ? "about stage \(demands.stage)" : "stage \(demands.stage)"]
+                        .filter { !$0.isEmpty }.joined(separator: ", "))
+                        .foregroundStyle(Color.textSecondary)
+                }
+                Text(sentence(distance)).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
+                    .accessibilityIdentifier("path-song-distance")
+                BarMap(score: score, newBars: distance.newBars)
+                if !distance.missing.isEmpty {
+                    let known = score.barCount - distance.newBars.count
+                    Text(known == 0 ? "Every bar needs something new."
+                         : "You already know all you need for \(known) of \(score.barCount) bars. The bars in brass need something new.")
+                        .foregroundStyle(Color.textPrimary)
+                }
+                VStack(spacing: 0) {
+                    ForEach(distance.missing, id: \.thing) { row($0, barCount: score.barCount) }
+                    if !distance.known.isEmpty {
+                        Button { withAnimation(.easeInOut(duration: 0.25)) { showsKnown.toggle() } } label: {
+                            MapRow(look: .full, title: "\(distance.known.count) \(distance.known.count == 1 ? "thing" : "things") you know", value: showsKnown ? "Hide" : "Show")
+                        }
+                        .buttonStyle(.plain)
+                        if showsKnown { ForEach(distance.known, id: \.thing) { row($0, barCount: score.barCount) } }
+                    }
+                }
+                buttons(score, distance: distance)
+            }
+            .padding(20)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("screen-path-song")
+    }
+
+    private func sentence(_ distance: SongDistance) -> String {
+        switch distance.missing.count {
+        case 0: "You know everything this piece asks for."
+        case 1: "One thing to learn, and then the whole piece is within reach."
+        default: "\(distance.missing.count) things to learn, and then the whole piece is within reach."
+        }
+    }
+
+    @ViewBuilder private func row(_ demand: SongDemands.Demand, barCount: Int) -> some View {
+        if let thing = path.map.thing(demand.thing) {
+            let state = path.state(of: thing)
+            NavigationLink(value: MapPage.thing(thing.id)) {
+                MapRow(look: state.look, title: thing.title, detail: state.stateText, value: SongDistance.text(for: demand.bars, of: barCount))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("path-song-thing-\(thing.id)")
+            Divider()
+        }
+    }
+
+    private func buttons(_ score: Score, distance: SongDistance) -> some View {
+        VStack(spacing: 10) {
+            // The demands are in the order of the map, so the first is the one to begin with.
+            if let first = distance.missing.first.flatMap({ path.map.thing($0.thing) }) {
+                NavigationLink(value: MapPage.thing(first.id)) { Text("Learn “\(first.title)”").frame(maxWidth: .infinity) }
+                    .buttonStyle(.primary)
+                if let bars = distance.knownBars(of: score.barCount) {
+                    Button { open(score, bars: bars) } label: {
+                        Text(bars.count == 1 ? "Play bar \(bars.lowerBound), which you know" : "Play bars \(bars.lowerBound) to \(bars.upperBound), which you know")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.secondary)
+                }
+                Button { open(score, bars: 1...score.barCount) } label: { Text("Play the whole song").frame(maxWidth: .infinity) }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier("path-song-play")
+            } else {
+                Button { open(score, bars: 1...score.barCount) } label: { Text("Play it").frame(maxWidth: .infinity) }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("path-song-play")
+            }
+        }
+    }
+
+    private func open(_ score: Score, bars: ClosedRange<Int>) {
+        var settings = PracticeSettings.saved(for: score)
+        settings.bars = bars
+        play = .song(score, settings)
+    }
+}

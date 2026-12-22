@@ -423,22 +423,21 @@ final class AppUITests: XCTestCase {
         return false
     }
 
-    /// Home suggests a warm-up first and its note opens it. A round left before its end does not count as done.
+    /// Home starts with something to learn and its note opens it. Looking at it does not count as done.
     @MainActor
     func testTapTodaysNoteToStartIt() {
         let app = launch(screen: nil)
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
-        // The warm-up game follows the next piece, so which game it is depends on the songs.
-        let warmUp = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'today-game:'")).firstMatch
-        XCTAssertTrue(warmUp.exists)
+        let thing = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'today-thing:'")).firstMatch
+        XCTAssertTrue(thing.exists)
         let title = element(app, "home-next").label
-        XCTAssertTrue(warmUp.label.hasPrefix(title), "the warm-up comes first: \(title)")
+        XCTAssertTrue(thing.label.hasPrefix(title), "the thing to learn comes first: \(title)")
         screenshot(app, "home")
-        warmUp.tap()
-        XCTAssertTrue(element(app, "screen-game").waitForExistence(timeout: 5))
-        app.buttons["closeGame"].tap()
-        XCTAssertTrue(element(app, "screen-game").waitForNonExistence(timeout: 5))
-        XCTAssertEqual(element(app, "home-next").label, title, "a round left early is not done")
+        thing.tap()
+        XCTAssertTrue(element(app, "screen-thing").waitForExistence(timeout: 5))
+        app.buttons["closeCover"].tap()
+        XCTAssertTrue(element(app, "screen-thing").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(element(app, "home-next").label, title, "a look is not yet practice")
 
         app.buttons["openSongbook"].tap()
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
@@ -522,8 +521,7 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
     }
 
-    /// Spreading the fingers opens the path and pinching them goes back to today, also when they start on the title and
-    /// the level buttons, as a pinch over the whole screen does.
+    /// Spreading the fingers opens the path and pinching them goes back to today.
     @MainActor
     func testPinchToThePathAndBack() {
         let app = launch(screen: nil)
@@ -531,37 +529,59 @@ final class AppUITests: XCTestCase {
         let home = element(app, "screen-home")
         home.pinch(withScale: 2, velocity: 2)
         XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
-        home.pinch(withScale: 0.5, velocity: -2)
+        element(app, "screen-path").pinch(withScale: 0.5, velocity: -2)
         let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-next"))
         XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, "back on today")
     }
 
-    /// The path shows the first skill of each strand as next, one level at a time. A skill opens its goal and the songs
-    /// that train it, and Start test opens the game at the skill's level.
+    /// The path is open at the learner's stage. A thing of it is seen, tried on the keys, and offers its practice.
     @MainActor
-    func testOpenASkillOfThePath() {
+    func testLearnAThingOfThePath() {
         let app = launch(screen: nil)
         XCTAssertTrue(element(app, "home-path").waitForExistence(timeout: 5))
         element(app, "home-path").tap()
         XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
-        XCTAssertTrue(element(app, "skill-five-finger-right").label.contains("Next"))
+        XCTAssertEqual(element(app, "stage-1").value as? String, "0 of 16 things learned")
         screenshot(app, "path")
 
-        element(app, "skill-treble").tap()
-        XCTAssertTrue(element(app, "screen-skill").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["90% right first time"].exists)
-        screenshot(app, "skill")
-        app.buttons["startTest"].tap()
-        XCTAssertTrue(element(app, "screen-game").waitForExistence(timeout: 5))
-        app.buttons["closeGame"].tap()
+        for _ in 0..<4 where !app.buttons["stage-1-all"].isHittable { app.swipeUp() }
+        app.buttons["stage-1-all"].tap()
+        let thing = element(app, "thing-quarters")
+        XCTAssertTrue(thing.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !thing.isHittable { app.swipeUp() }
+        thing.tap()
+        XCTAssertTrue(element(app, "screen-thing").waitForExistence(timeout: 5))
+        screenshot(app, "thing")
 
-        app.buttons["closeCover"].tap()
-        // 3/4 time is a skill of the second level.
-        XCTAssertFalse(element(app, "skill-three-four").exists)
-        element(app, "path-level-1").tap()
-        element(app, "skill-three-four").tap()
-        XCTAssertTrue(app.staticTexts["Songs that train it"].waitForExistence(timeout: 5))
-        screenshot(app, "skill-songs")
+        app.buttons["thing-main"].tap()
+        let main = app.buttons["thing-main"]
+        let canTry = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Try it'"), object: main)
+        XCTAssertEqual(XCTWaiter().wait(for: [canTry], timeout: 30), .completed, "heard once, then it is the learner's turn")
+        main.tap()
+        XCTAssertTrue(app.buttons["thing-stop"].waitForExistence(timeout: 5))
+        screenshot(app, "thing-try")
+        // E E F G, G E, C.
+        for midi in [64, 64, 65, 67, 67, 64, 60] { element(app, "key-\(midi)").tap() }
+        let canPractise = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Practise it'"), object: main)
+        XCTAssertEqual(XCTWaiter().wait(for: [canPractise], timeout: 5), .completed, "tried, then practised")
+    }
+
+    /// A song of the path says how far away it is, which bars need something new, and opens to play.
+    @MainActor
+    func testSeeHowFarASongIs() {
+        let app = launch(screen: "path")
+        XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
+        let song = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'path-song-'")).firstMatch
+        for _ in 0..<8 where !(song.exists && song.isHittable) { app.swipeUp() }
+        song.tap()
+        XCTAssertTrue(element(app, "screen-path-song").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "path-song-distance").label.contains("to learn"))
+        XCTAssertTrue(element(app, "path-song-bars").label.contains("need something new"))
+        screenshot(app, "path-song")
+        let play = app.buttons["path-song-play"]
+        for _ in 0..<4 where !play.isHittable { app.swipeUp() }
+        play.tap()
+        XCTAssertTrue(element(app, "screen-songPractice").waitForExistence(timeout: 5))
     }
 
     /// The first launch asks what the learner plays on, hears a key and ends on home. A silent piano gets help and another choice.
