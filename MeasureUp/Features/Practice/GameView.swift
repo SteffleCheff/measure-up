@@ -2,6 +2,8 @@ import SwiftUI
 
 struct GameView: View {
     @State var session: GameSession
+    /// Inside the lesson of the day: what happens in place of closing the screen.
+    var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(NoteInput.self) private var input
     @Environment(PianoSound.self) private var sound
@@ -18,7 +20,7 @@ struct GameView: View {
         VStack(spacing: isShort ? 8 : 16) {
             header
             if let result {
-                ResultView(result: result, isShort: isShort, onDone: { dismiss() })
+                ResultView(result: result, isShort: isShort, onDone: close)
             } else {
                 if !isShort { points }
                 Spacer(minLength: 0)
@@ -71,6 +73,10 @@ struct GameView: View {
         return sizeClass == .regular || isShort ? 48...84 : 53...76
     }
 
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
+    }
+
     /// The top bar is only for a running round. The result screen has its own Done button.
     @ViewBuilder
     private var header: some View {
@@ -78,7 +84,7 @@ struct GameView: View {
             HStack(spacing: 16) {
                 Button {
                     session.stop()
-                    if session.score.correct > 0 { finish() } else { dismiss() }
+                    if session.score.correct > 0 { finish() } else { close() }
                 } label: {
                     Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
                         .background(Circle().fill(Color.surface))

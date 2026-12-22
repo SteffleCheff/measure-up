@@ -392,17 +392,18 @@ final class AppUITests: XCTestCase {
         XCTAssertEqual(title.label, "Find C")
         element(app, "key-62").tap()
         for key in [48, 60, 72] { element(app, "key-\(key)").tap() }
-        XCTAssertTrue(app.buttons["lesson-next"].waitForExistence(timeout: 3))
-        screenshot(app, "lesson-found")
-        for keys in [[53, 65], [50, 62], [60]] {
-            app.buttons["lesson-next"].tap()
+        // Each right step moves on by itself.
+        for (step, keys) in [("Find F", [53, 65]), ("Find D", [50, 62]), ("Middle C", [60])] {
+            XCTAssertTrue(waitForLabel(title, step), "\(step), not \(title.label)")
             for key in keys { element(app, "key-\(key)").tap() }
-            XCTAssertTrue(app.buttons["lesson-next"].waitForExistence(timeout: 3))
         }
-        app.buttons["lesson-next"].tap()
+        XCTAssertTrue(element(app, "lesson-result").waitForExistence(timeout: 8))
         XCTAssertEqual(element(app, "lesson-result").label, "You learned it")
         screenshot(app, "lesson-learned")
+        // The day goes on with its next lesson. Closing that one early leads home.
         app.buttons["lesson-done"].tap()
+        XCTAssertTrue(waitForLabel(title, "Every finger has a number"), title.label)
+        app.buttons["closeLesson"].tap()
         XCTAssertTrue(app.buttons["Lessons, 1 of 8 learned"].waitForExistence(timeout: 5))
     }
 
@@ -425,9 +426,38 @@ final class AppUITests: XCTestCase {
         for _ in 0..<3 { for key in [60, 62] { element(app, "key-\(key)").tap() } }
         XCTAssertEqual(element(app, "lesson-title").label, "The whole phrase again")
         for key in [60, 62, 64] { element(app, "key-\(key)").tap() }
-        XCTAssertTrue(app.buttons["lesson-next"].waitForExistence(timeout: 3) || app.buttons["lesson-goOn"].exists)
+        XCTAssertTrue(waitForLabel(element(app, "lesson-title"), "On to the weak fingers"), element(app, "lesson-title").label)
         app.buttons["closeLesson"].tap()
         XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
+    }
+
+    /// A learner who already plays shows it. The first round that does not work is where the lessons start.
+    @MainActor
+    func testFindWhereToStart() {
+        let app = launch(screen: nil)
+        XCTAssertTrue(element(app, "home-lessons").waitForExistence(timeout: 5))
+        element(app, "home-lessons").tap()
+        XCTAssertTrue(app.buttons["lessons-placement"].waitForExistence(timeout: 5))
+        app.buttons["lessons-placement"].tap()
+        XCTAssertTrue(element(app, "screen-placement").waitForExistence(timeout: 5))
+        screenshot(app, "placement")
+        app.buttons["page-main"].tap()
+        XCTAssertTrue(waitForLabel(element(app, "lesson-title"), "Up and down, by heart"))
+        // Nothing is played, so the round does not pass.
+        app.buttons["lesson-start"].tap()
+        XCTAssertTrue(app.buttons["page-other"].waitForExistence(timeout: 60))
+        XCTAssertEqual(element(app, "page-title").label, "Not quite yet")
+        screenshot(app, "placement-missed")
+        app.buttons["page-other"].tap()
+        XCTAssertTrue(waitForLabel(element(app, "page-title"), "Your lessons start here"))
+        app.buttons["page-main"].tap()
+        XCTAssertTrue(element(app, "screen-lessons").waitForExistence(timeout: 5))
+    }
+
+    /// Waits up to 8 seconds.
+    private func waitForLabel(_ element: XCUIElement, _ label: String) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", label), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: 8) == .completed
     }
 
     /// Home suggests a warm-up first and its note opens it. A round left before its end does not count as done.

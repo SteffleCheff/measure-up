@@ -95,10 +95,18 @@ enum TodayPlan {
     /// the lessons teach first. Returns nil when no lesson and no proof is waiting.
     static func lessonItems(_ lessons: [Lesson.ID: LessonProgress.State], states: [String: PathProgress.State], song: Score?) -> [TodayItem]? {
         let due = Lesson.all.filter { lessons[$0.id] == .due }.prefix(2)
-        let new = Lesson.all.filter { lessons[$0.id] == .new }.prefix(due.isEmpty ? 2 : 1)
+        let new = Lesson.all.filter { lessons[$0.id]?.isToLearn == true }.prefix(due.isEmpty ? 2 : 1)
         guard !due.isEmpty || !new.isEmpty else { return nil }
-        let playsSongs = lessons["first-tune"] != .new || states.values.contains { $0.isPassed }
+        let playsSongs = lessons["first-tune"]?.isToLearn == false || states.values.contains { $0.isPassed }
         return due.map { .proof($0.id) } + new.map { .lesson($0.id) } + (playsSongs ? song.map { [.song($0)] } ?? [] : [])
+    }
+
+    /// A lesson of the plan the learner has shown to know in the meantime, without doing it: the day needs a new plan.
+    static func isOutdated(_ items: [TodayItem], lessons: [Lesson.ID: LessonProgress.State], plays: [PlayRecord]) -> Bool {
+        items.contains { item in
+            guard case .lesson(let id) = item else { return false }
+            return lessons[id] == .proved && !plays.contains { $0.item == item.key }
+        }
     }
 
     /// The plan follows the next piece: its warm-up is the first skill the piece still misses that a game or exercise

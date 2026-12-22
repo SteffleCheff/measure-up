@@ -110,6 +110,8 @@ struct HomeView: View {
             // The note lightens while the screen shrinks back into it, not after.
             withAnimation(.easeOut(duration: 0.3)) { openingSource = nil }
             refreshPeek()
+            // Lessons shown in the meantime leave the plan.
+            keepPlan()
         }
         .task { await showPinch() }
         // A cancelled pinch has no speed to carry.
@@ -256,7 +258,7 @@ struct HomeView: View {
     private static let lessonsSource = "lessons"
 
     private var lessonsLearned: Int {
-        LessonProgress.states(plays: progress.plays).values.filter { $0 != .new }.count
+        LessonProgress.states(plays: progress.plays).values.filter { !$0.isToLearn }.count
     }
 
     private var cardHeaderHeight: CGFloat { SongbookCard.grabberStrip + switchRowHeight }
@@ -473,12 +475,25 @@ struct HomeView: View {
 
     /// Made once a day and kept, so the plan does not change under the learner's hands.
     private func todayPlan(states: [String: PathProgress.State]) -> [TodayItem] {
-        if let saved = TodayPlan.saved(planRecord, songs: library.songs) { return saved }
+        let lessons = LessonProgress.states(plays: progress.plays)
+        if let saved = savedPlan(lessons: lessons) { return saved }
         let piece = PathProgress.nextPiece(songs: PathProgress.analyse(library.songs), states: states,
                                            bests: { progress.songBests(for: $0.id) }, finished: isFinished)
         let song = library.songs.first { $0.id == lastSongID } ?? firstSong(states: states)
-        return TodayPlan.lessonItems(LessonProgress.states(plays: progress.plays), states: states, song: piece?.score ?? song)
+        return TodayPlan.lessonItems(lessons, states: states, song: piece?.score ?? song)
             ?? TodayPlan.items(states: states, piece: piece, song: song)
+    }
+
+    private func savedPlan(lessons: [Lesson.ID: LessonProgress.State]) -> [TodayItem]? {
+        guard let saved = TodayPlan.saved(planRecord, songs: library.songs) else { return nil }
+        let today = progress.plays.filter { Calendar.current.isDateInToday($0.date) }
+        return TodayPlan.isOutdated(saved, lessons: lessons, plays: today) ? nil : saved
+    }
+
+    /// Saves today's plan when there is none yet, or when the saved one no longer fits.
+    private func keepPlan() {
+        guard savedPlan(lessons: LessonProgress.states(plays: progress.plays)) == nil else { return }
+        planRecord = TodayPlan.record(todayPlan(states: PathProgress.states(lastPassed: progress.skillsLastPassed)))
     }
 
     private func isFinished(_ score: Score) -> Bool {
@@ -509,7 +524,7 @@ struct HomeView: View {
         day = today
         let states = PathProgress.states(lastPassed: progress.skillsLastPassed)
         let plan = todayPlan(states: states)
-        if TodayPlan.saved(planRecord, songs: library.songs) == nil { planRecord = TodayPlan.record(plan) }
+        keepPlan()
         guard isNewDay || shownPassed == nil else { return }
         shownResults = todayResults(plan: plan)
         shownPassed = states.values.filter(\.isPassed).count
@@ -591,6 +606,8 @@ struct HomeView: View {
         case skill(Skill, from: String)
         case lesson(LessonSession, from: String)
         case lessons(from: String)
+        /// Today's plan as one lesson.
+        case today(TodayRun, from: String)
 
         var id: String { source }
 
@@ -603,12 +620,19 @@ struct HomeView: View {
         /// The view the screen grows out of, and shrinks back into.
         var source: String {
             switch self {
-            case .game(_, let from), .song(_, _, let from), .skill(_, let from), .lesson(_, let from), .lessons(let from): from
+            case .game(_, let from), .song(_, _, let from), .skill(_, let from), .lesson(_, let from), .lessons(let from), .today(_, let from): from
             }
         }
     }
 
     private func open(_ item: TodayItem, from source: String) {
+        // A note of today's plan that is not done yet starts the plan there: the rest follows by itself.
+        let plan = todayPlan(states: PathProgress.states(lastPassed: progress.skillsLastPassed))
+        if source == DayPage.source(page: 0, key: item.key), plan.contains(item), shownResults[item.key] == nil,
+           let run = TodayRun(first: item, plan: plan, isDone: { shownResults[$0.key] != nil }) {
+            if case .test = item { opened = .today(run, from: source) } else { openOnStage(.today(run, from: source)) }
+            return
+        }
         switch item {
         case .warmUp(let game, let level): openOnStage(.game(GameSession(game: game, level: level), from: source))
         case .song(let score): openOnStage(.song(score, hands: hands(for: score), from: source))
@@ -640,6 +664,21 @@ struct HomeView: View {
             LessonView(session: session)
         case .lessons:
             NavigationStack { LessonsView().closeButton { self.opened = nil } }
+        case .today(let run, _):
+            TodayRunView(run: run, onLeave: { self.opened = nil }) { screen, close in
+                switch screen {
+                case .game(let session):
+                    GameView(session: session, onClose: close)
+                case .song(let score):
+                    NavigationStack {
+                        SongPracticeView(score: score, settings: settings(for: score, hands: hands(for: score)), isAdjustable: true).closeButton(close)
+                    }
+                case .test(let skill):
+                    NavigationStack { SkillView(skill: skill).closeButton(close) }
+                case .lesson(let session):
+                    LessonView(session: session, onClose: close)
+                }
+            }
         }
     }
 
@@ -703,7 +742,7 @@ private struct DayNote: Identifiable {
     /// The result in words, such as "75%", or "Passed" for a passed test.
     var resultText: String? {
         if case .test = item, passesSkill { return "Passed" }
-        if case .lesson = item, result != nil { return "Learned" }
+        if case .lesson = item, let result { return result >= item.goal ? "Learned" : "Not finished" }
         return result?.formatted(.percent.precision(.fractionLength(0)))
     }
 
@@ -1197,6 +1236,7 @@ private struct RoundButton: View {
 extension DayNote {
     func accessibilityValue(isNext: Bool) -> String {
         guard let resultText else { return isNext ? "Next" : "" }
+        if case .lesson = item { return resultText }
         switch ink {
         case .planned: return ""
         case .played: return "\(resultText), below the goal of \(item.goal.formatted(.percent.precision(.fractionLength(0))))"

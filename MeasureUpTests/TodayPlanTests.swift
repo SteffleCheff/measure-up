@@ -41,6 +41,37 @@ struct TodayPlanTests {
         #expect(TodayPlan.lessonItems(LessonProgress.states(plays: plays, now: Self.today), states: Self.newLearner, song: nil) == nil)
     }
 
+    @Test func aLessonShownInTheMeantimeAsksForANewPlan() {
+        let plan: [TodayItem] = [.lesson("keys"), .lesson("fingers")]
+        let shown = [PlayRecord(date: Self.today, item: "proof:keys", result: 1)]
+        #expect(TodayPlan.isOutdated(plan, lessons: LessonProgress.states(plays: shown, now: Self.today), plays: shown))
+        let learned = [PlayRecord(date: Self.today, item: "lesson:keys", result: 1)]
+        #expect(!TodayPlan.isOutdated(plan, lessons: LessonProgress.states(plays: learned, now: Self.today), plays: learned))
+    }
+
+    // MARK: Today as one lesson
+
+    @Test func todayRunsFromTheTappedNoteThroughWhatIsLeft() throws {
+        let plan: [TodayItem] = [.proof("keys"), .lesson("fingers"), .lesson("beat"), .song(PathProgressTests.waltz)]
+        let run = try #require(TodayRun(first: .lesson("fingers"), plan: plan) { $0 == .proof("keys") })
+        #expect(run.items == [.lesson("fingers"), .lesson("beat"), .song(PathProgressTests.waltz)])
+        #expect(run.close(didPlay: true))
+        guard case .playing(.lesson(let session)) = run.phase else { Issue.record("the next lesson follows at once"); return }
+        #expect(session.lesson.id == "beat")
+        #expect(run.close(didPlay: true))
+        guard case .next = run.phase else { Issue.record("a page before the song"); return }
+        run.play()
+        guard case .playing(.song) = run.phase else { Issue.record("then the song"); return }
+        #expect(run.close(didPlay: true))
+        guard case .finished = run.phase else { Issue.record("then the summary"); return }
+    }
+
+    @Test func closingSomethingUnplayedLeavesTheRun() throws {
+        let run = try #require(TodayRun(first: .lesson("keys"), plan: [.lesson("keys"), .lesson("fingers")]) { _ in false })
+        #expect(!run.close(didPlay: false))
+        #expect(run.index == 0)
+    }
+
     @Test func theSongSitsBetweenWarmUpAndTest() {
         let items = TodayPlan.items(states: Self.newLearner, song: PathProgressTests.waltz)
         #expect(items.count == 3)

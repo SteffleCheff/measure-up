@@ -190,4 +190,90 @@ struct LessonTests {
         let good = weak + [PlayRecord(date: tomorrow, item: "proof:keys", result: 0.9)]
         #expect(LessonProgress.states(plays: good, now: tomorrow)["keys"] == .proved)
     }
+
+    // MARK: An honest end
+
+    @Test func goingOnPastAMistakeLeavesTheLessonOpen() {
+        let session = Self.session("right-five")
+        Self.play(session, [60, 65, 62, 64])
+        session.next()
+        #expect(session.done.isEmpty && session.stepIndex == 1)
+        while session.phase != .finished { session.next() }
+        #expect(session.openSteps.count == 4 && session.learnedShare == 0)
+    }
+
+    @Test func oneSlipInALongPhraseIsFine() {
+        let session = Self.session("right-five", step: 2)
+        Self.play(session, [60, 62, 64, 67, 65, 67, 65, 64, 62, 60])
+        guard case .advice = session.phase else { Issue.record("the coach still names it"); return }
+        session.next()
+        #expect(session.done == [2])
+    }
+
+    @Test func theOpenStepsComeAgainAndOnlyThose() {
+        let session = Self.session("keys")
+        session.next()
+        session.next()
+        // Find C is left out, the rest is right.
+        session.next()
+        Self.play(session, [53, 65])
+        session.next()
+        Self.play(session, [50, 62])
+        session.next()
+        Self.play(session, [60])
+        session.next()
+        #expect(session.phase == .finished)
+        #expect(session.openSteps.map(\.title) == ["Find C"])
+        session.startOpenSteps()
+        #expect(session.stepIndex == 2 && session.phase == .working)
+        Self.play(session, [48, 60, 72])
+        session.next()
+        #expect(session.phase == .finished, "the steps already right do not come again")
+        #expect(session.openSteps.isEmpty && session.learnedShare == 1)
+    }
+
+    @Test func aLessonWithOpenStepsIsNotLearned() {
+        let tomorrow = Self.start.addingTimeInterval(86_400)
+        let plays = [PlayRecord(date: Self.start, item: "lesson:keys", result: 0.5)]
+        #expect(LessonProgress.states(plays: plays, now: Self.start)["keys"] == .started)
+        #expect(LessonProgress.states(plays: plays, now: tomorrow)["keys"] == .started, "no proof is asked of it")
+        let finished = plays + [PlayRecord(date: Self.start, item: "lesson:keys", result: 1)]
+        #expect(LessonProgress.states(plays: finished, now: Self.start)["keys"] == .learned)
+    }
+
+    // MARK: Where to start
+
+    private static func round(of placement: Placement) -> LessonSession? {
+        if case .playing(let session) = placement.phase { session } else { nil }
+    }
+
+    @Test func fiveNotesByHeartShowTheFirstThreeLessons() throws {
+        let placement = Placement(states: LessonProgress.states(plays: [], now: Self.start))
+        #expect(placement.roundCount == 6)
+        placement.begin()
+        let session = try #require(Self.round(of: placement))
+        #expect(session.lesson.id == "right-five" && session.isProof)
+        try Self.playInTime(session)
+        #expect(placement.finish(session).map(\.id) == ["keys", "fingers", "right-five"])
+        #expect(Self.round(of: placement)?.lesson.id == "beat")
+    }
+
+    @Test func theLessonsStartWhereARoundDoesNotWork() throws {
+        let placement = Placement(states: LessonProgress.states(plays: [], now: Self.start))
+        placement.begin()
+        try Self.playInTime(#require(Self.round(of: placement)))
+        _ = placement.finish(try #require(Self.round(of: placement)))
+        let session = try #require(Self.round(of: placement))
+        try Self.playInTime(session, leavingOut: [0, 1, 2, 3])
+        #expect(placement.finish(session).isEmpty)
+        guard case .missed = placement.phase else { Issue.record("asks for another try first"); return }
+        placement.startHere()
+        #expect(placement.start?.id == "beat")
+    }
+
+    @Test func whoHasShownEveryLessonNeedsNoPlacement() {
+        let plays = Lesson.all.map { PlayRecord(date: Self.start, item: "proof:\($0.id)", result: 1) }
+        #expect(!Placement.isUseful(states: LessonProgress.states(plays: plays, now: Self.start)))
+        #expect(Placement.isUseful(states: LessonProgress.states(plays: [], now: Self.start)))
+    }
 }
