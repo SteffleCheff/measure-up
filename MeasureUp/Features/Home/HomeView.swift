@@ -12,20 +12,11 @@ struct HomeView: View {
     @AppStorage("song.last") private var lastSongID = ""
     /// A new key since the plan has lessons, so a plan made the same day before the update does not hide them.
     @AppStorage("today.planWithLessons") private var planRecord = ""
-    @AppStorage("home.pinchShown") private var pinchShown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
-    /// 0 shows the days, 1 the whole path, and anything between while pinching. `-screen mid-zoom` stops halfway, for screenshots.
-    @State private var zoom: CGFloat = ["path": 1, "mid-zoom": 0.5][AppEnvironment.startScreen ?? ""] ?? 0
-    @State private var zoomAtStart: CGFloat?
-    /// The fingers' magnification when the pinch was recognised. The score starts from there, so the distance the
-    /// fingers moved before the pinch was recognised never shows as a jump.
-    @State private var magnificationAtStart: CGFloat = 1
-    /// How fast the fingers last zoomed, in zoom per second, so letting go carries on at that speed.
-    @State private var zoomVelocity: CGFloat = 0
-    /// Resets by itself when a pinch is cancelled, so a cancelled pinch still settles and the next one starts afresh.
-    @GestureState private var isPinching = false
+    /// 0 shows the days, 1 the old map of the whole path. Nothing on screen leads to the map any more: remove it once the
+    /// book of chapters stays. `-screen mid-zoom` stops halfway, for screenshots.
+    @State private var zoom: CGFloat = ["mid-zoom": 0.5][AppEnvironment.startScreen ?? ""] ?? 0
     /// 0 shows today, 1 the day practised before, and so on. Between two pages while swiping.
     @State private var daysBack: CGFloat = 0
     @State private var daysBackAtStart: CGFloat?
@@ -113,9 +104,6 @@ struct HomeView: View {
             // Lessons shown in the meantime leave the plan.
             keepPlan()
         }
-        .task { await showPinch() }
-        // A cancelled pinch has no speed to carry.
-        .onChange(of: isPinching) { if !isPinching { settleZoom(velocity: 0) } }
     }
 
     private func score(pages: [DayPage], page: Int, plan: [TodayItem], next: TodayItem?, states: [String: PathProgress.State]) -> some View {
@@ -142,8 +130,7 @@ struct HomeView: View {
     /// At the accessibility text sizes the score has no room for its labels. Today becomes a small staff and a plain
     /// list, and the buttons go under the title.
     private func accessibleToday(notes: [DayNote], next: TodayItem?, states: [String: PathProgress.State]) -> some View {
-        let passed = shownPassed ?? states.values.filter(\.isPassed).count
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Today").font(.screenTitle).foregroundStyle(Color.textPrimary)
                 HStack(spacing: 12) {
@@ -153,12 +140,8 @@ struct HomeView: View {
                         .accessibilityIdentifier("openSettings")
                 }
                 Text(Date.now.dayLine(withWeekday: true)).font(.subheadline).foregroundStyle(Color.textSecondary)
-                Button("Lessons, \(lessonsLearned) of \(Lesson.all.count)") { opened = .lessons(from: Self.lessonsSource) }
+                Button("Your path, chapter \(progress.book.chapter.number)") { opened = .path(from: Self.pathSource) }
                     .font(.subheadline.weight(.medium))
-                    .accessibilityIdentifier("home-lessons")
-                Button("\(passed) of \(Skill.all.count) skills") { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 1 } }
-                    .font(.subheadline.weight(.medium))
-                    .accessibilityLabel("Your path, \(passed) of \(Skill.all.count) skills")
                     .accessibilityIdentifier("home-path")
                 CompactStaff(notes: notes, next: next)
                 ForEach(notes) { note in
@@ -211,23 +194,13 @@ struct HomeView: View {
             .font(.subheadline)
             .foregroundStyle(Color.textSecondary)
             zoomSwap {
-                HStack(spacing: 8) {
-                    Button { opened = .lessons(from: Self.lessonsSource) } label: {
-                        chip { Text("Lessons \(lessonsLearned) of \(Lesson.all.count)").monospacedDigit() }
-                    }
-                    .matchedTransitionSource(id: Self.lessonsSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
-                    .accessibilityLabel("Lessons, \(lessonsLearned) of \(Lesson.all.count) learned")
-                    .accessibilityIdentifier("home-lessons")
-                    Button { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 1 } } label: {
-                        chip {
-                            Text("\(passed) of \(Skill.all.count) skills")
-                                .monospacedDigit()
-                                .contentTransition(.numericText(value: Double(passed)))
-                        }
-                    }
-                    .accessibilityLabel("Your path, \(passed) of \(Skill.all.count) skills")
-                    .accessibilityIdentifier("home-path")
+                let chapter = progress.book.chapter
+                Button { opened = .path(from: Self.pathSource) } label: {
+                    chip { Text("Your path, chapter \(chapter.number)").monospacedDigit() }
                 }
+                .matchedTransitionSource(id: Self.pathSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
+                .accessibilityLabel("Your path, chapter \(chapter.number) of \(Chapter.all.count), \(chapter.title)")
+                .accessibilityIdentifier("home-path")
             } path: {
                 Button { withAnimation(.spring(duration: 0.7, bounce: 0.1)) { zoom = 0 } } label: {
                     Label("Back to today", systemImage: "chevron.left")
@@ -255,11 +228,7 @@ struct HomeView: View {
         .overlay(Capsule().strokeBorder(Color.divider))
     }
 
-    private static let lessonsSource = "lessons"
-
-    private var lessonsLearned: Int {
-        LessonProgress.states(plays: progress.plays).values.filter { !$0.isToLearn }.count
-    }
+    private static let pathSource = "path"
 
     private var cardHeaderHeight: CGFloat { SongbookCard.grabberStrip + switchRowHeight }
 
@@ -433,49 +402,20 @@ struct HomeView: View {
             }
     }
 
-    /// Spread the fingers to zoom into the path, pinch them together to come back to today. The score follows the
-    /// fingers; let go and it settles on the nearer end.
+    /// Spread the fingers to open the path.
     private var pinch: some Gesture {
         MagnifyGesture()
-            .updating($isPinching) { _, pinching, _ in pinching = true }
             .onChanged { value in
-                let start = zoomAtStart ?? zoom
-                if zoomAtStart == nil {
-                    zoomAtStart = start
-                    magnificationAtStart = max(value.magnification, 0.01)
-                    if daysBack != 0 { withAnimation(.spring(duration: 0.4)) { daysBack = 0 } }
-                }
-                zoom = min(max(start + log2(value.magnification / magnificationAtStart), 0), 1)
-                // How fast log2(magnification) changes.
-                zoomVelocity = value.velocity / (max(value.magnification, 0.01) * log(2))
+                guard value.magnification > 1.25, opened == nil, !bookOpen else { return }
+                opened = .path(from: Self.pathSource)
             }
-            .onEnded { _ in settleZoom(velocity: zoomVelocity) }
-    }
-
-    private func settleZoom(velocity: CGFloat) {
-        guard let start = zoomAtStart else { return }
-        zoomAtStart = nil
-        zoomVelocity = 0
-        // A small pinch is enough to switch.
-        let target: CGFloat = start < 0.5 ? (zoom > 0.2 ? 1 : 0) : (zoom < 0.8 ? 0 : 1)
-        withAnimation(.settle(from: zoom, to: target, velocity: velocity, duration: 0.55, bounce: 0.12)) { zoom = target }
-    }
-
-    /// On the first launch the staff opens a little and closes again by itself, so the learner sees it can be pinched.
-    private func showPinch() async {
-        guard !pinchShown, !AppEnvironment.isUITesting, !reduceMotion, zoom == 0 else { return }
-        try? await Task.sleep(for: .seconds(1.2))
-        withAnimation(.spring(duration: 0.6, bounce: 0.1)) { zoom = 0.15 }
-        try? await Task.sleep(for: .seconds(0.7))
-        withAnimation(.spring(duration: 0.7, bounce: 0.3)) { zoom = 0 }
-        pinchShown = true
     }
 
     // MARK: Today
 
     /// Made once a day and kept, so the plan does not change under the learner's hands.
     private func todayPlan(states: [String: PathProgress.State]) -> [TodayItem] {
-        let lessons = LessonProgress.states(plays: progress.plays)
+        let lessons = progress.lessonStates
         if let saved = savedPlan(lessons: lessons) { return saved }
         let piece = PathProgress.nextPiece(songs: PathProgress.analyse(library.songs), states: states,
                                            bests: { progress.songBests(for: $0.id) }, finished: isFinished)
@@ -492,7 +432,7 @@ struct HomeView: View {
 
     /// Saves today's plan when there is none yet, or when the saved one no longer fits.
     private func keepPlan() {
-        guard savedPlan(lessons: LessonProgress.states(plays: progress.plays)) == nil else { return }
+        guard savedPlan(lessons: progress.lessonStates) == nil else { return }
         planRecord = TodayPlan.record(todayPlan(states: PathProgress.states(lastPassed: progress.skillsLastPassed)))
     }
 
@@ -605,7 +545,7 @@ struct HomeView: View {
         case song(Score, hands: Hands? = nil, from: String)
         case skill(Skill, from: String)
         case lesson(LessonSession, from: String)
-        case lessons(from: String)
+        case path(from: String)
         /// Today's plan as one lesson.
         case today(TodayRun, from: String)
 
@@ -613,6 +553,7 @@ struct HomeView: View {
 
         static var atStart: Opened? {
             switch AppEnvironment.startScreen {
+            case "path": .path(from: HomeView.pathSource)
             default: nil
             }
         }
@@ -620,7 +561,7 @@ struct HomeView: View {
         /// The view the screen grows out of, and shrinks back into.
         var source: String {
             switch self {
-            case .game(_, let from), .song(_, _, let from), .skill(_, let from), .lesson(_, let from), .lessons(let from), .today(_, let from): from
+            case .game(_, let from), .song(_, _, let from), .skill(_, let from), .lesson(_, let from), .path(let from), .today(_, let from): from
             }
         }
     }
@@ -662,8 +603,8 @@ struct HomeView: View {
             NavigationStack { SkillView(skill: skill).closeButton { self.opened = nil } }
         case .lesson(let session, _):
             LessonView(session: session)
-        case .lessons:
-            NavigationStack { LessonsView().closeButton { self.opened = nil } }
+        case .path:
+            NavigationStack { PathView().closeButton { self.opened = nil } }
         case .today(let run, _):
             TodayRunView(run: run, onLeave: { self.opened = nil }) { screen, close in
                 switch screen {
@@ -1241,7 +1182,7 @@ extension DayNote {
         case .planned: return ""
         case .played: return "\(resultText), below the goal of \(item.goal.formatted(.percent.precision(.fractionLength(0))))"
         case .reachedGoal: return "\(resultText), goal reached"
-        case .passedSkill: return "\(resultText), skill passed"
+        case .passedSkill: return "\(resultText), lesson passed"
         }
     }
 }
@@ -1278,9 +1219,9 @@ extension TodayItem {
             let start = hands == .right ? "Right hand first, bars" : score.id == lastSongID ? "Go on with bars" : "A first song, bars"
             return "\(start) \(bars.lowerBound) to \(bars.upperBound)"
         case .test(let id):
-            return Skill.all.first { $0.id == id }?.goal ?? ""
+            return Skill.all.first { $0.id == id }.map { "A new lesson: \($0.goal)" } ?? ""
         case .lesson(let id):
-            return Lesson.with(id: id).map { "Lesson \($0.number): \($0.goal)" } ?? ""
+            return Lesson.with(id: id).map { "Chapter \($0.chapter), lesson \($0.number): \($0.goal)" } ?? ""
         case .proof:
             return "Show it again, without help"
         }

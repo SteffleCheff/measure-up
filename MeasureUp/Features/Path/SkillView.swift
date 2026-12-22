@@ -72,7 +72,7 @@ extension PathProgress.State {
     }
 }
 
-/// A skill: its goal, how close the learner is, what to play, and the songs that train it. Start test opens the test.
+/// A lesson that a game, an exercise or a song checks: how it works, what to play, and when it is learned.
 struct SkillView: View {
     let skill: Skill
     @Environment(\.library) private var library
@@ -96,8 +96,11 @@ struct SkillView: View {
         }
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text(skill.why).foregroundStyle(Color.textSecondary)
-                goal(songs: songs)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("How it works").font(.cardTitle).foregroundStyle(Color.textPrimary)
+                    Text(skill.how).foregroundStyle(Color.textPrimary.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                    Text(skill.why).foregroundStyle(Color.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if case .exercises(let exercises) = skill.test {
                     ForEach(exercises, id: \.self) { exercise in
                         VStack(alignment: .leading, spacing: 6) {
@@ -111,6 +114,7 @@ struct SkillView: View {
                         }
                     }
                 }
+                goal(songs: songs)
                 if skill.strand == .expression {
                     Label("Touch needs a MIDI keyboard: only it tells how hard a key is pressed and when the pedal moves.", systemImage: "pianokeys")
                         .font(.footnote).foregroundStyle(Color.textSecondary)
@@ -121,7 +125,7 @@ struct SkillView: View {
                 }
                 if !songs.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Songs that train it").font(.cardTitle).foregroundStyle(Color.textPrimary)
+                        Text("Songs to practise it with").font(.cardTitle).foregroundStyle(Color.textPrimary)
                         Card {
                             VStack(spacing: 0) {
                                 ForEach(songs) { song in
@@ -143,13 +147,13 @@ struct SkillView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 6) {
                 Button { startTest(songs: songs, unseen: unseen) } label: {
-                    Text(isWaiting ? "Know this already? Take the test" : "Start test").frame(maxWidth: .infinity)
+                    Text("Start").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.primary)
                 .disabled(isMissingSong)
                 .accessibilityIdentifier("startTest")
                 if isMissingSong {
-                    Text("No new song for this test yet. Import sheet music to add one.")
+                    Text("No new song for this lesson yet. Import sheet music to add one.")
                         .font(.footnote).foregroundStyle(Color.textSecondary)
                 }
             }
@@ -174,8 +178,9 @@ struct SkillView: View {
         let mark = if case .game = skill.test { PathTuning.gameAccuracy } else { PathTuning.songCleanShare }
         let lastPassed = progress.skillsLastPassed[skill.id]
         return VStack(alignment: .leading, spacing: 10) {
+            Text("You know it when you play").font(.eyebrow).foregroundStyle(Color.textSecondary)
             Text(skill.goal).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
-            Text(skill.goalDetail).font(.footnote).foregroundStyle(Color.textSecondary)
+            Text("\(skill.goalDetail) Try as often as you like: the best one counts.").font(.footnote).foregroundStyle(Color.textSecondary)
             if let best {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
@@ -192,7 +197,7 @@ struct SkillView: View {
                     .accessibilityIdentifier("skill-best")
             }
             if let lastPassed {
-                Label("Passed on \(lastPassed.formatted(date: .abbreviated, time: .omitted))", systemImage: "checkmark.circle.fill")
+                Label("Learned on \(lastPassed.formatted(date: .abbreviated, time: .omitted))", systemImage: "checkmark.circle.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Color.textPrimary)
             }
         }
@@ -212,11 +217,6 @@ struct SkillView: View {
         case .reading: 0
         }
         return value > 0 ? value : nil
-    }
-
-    /// A skill further on: its test places the learner past the skills before it.
-    private var isWaiting: Bool {
-        PathProgress.states(lastPassed: progress.skillsLastPassed)[skill.id] == .waiting
     }
 
     private var needsMIDI: Bool {

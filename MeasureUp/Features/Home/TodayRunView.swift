@@ -73,7 +73,7 @@ struct TodayRunView<Item: View>: View {
             switch item {
             case .lesson: isGood ? "Learned" : "Not finished"
             case .proof: isGood ? "You kept it" : "Not yet"
-            case .test: isGood ? "Passed" : "Not passed yet"
+            case .test: isGood ? "Learned" : "Not learned yet"
             case .song, .warmUp: result?.formatted(.percent.precision(.fractionLength(0))) ?? "Practised"
             }
         }
@@ -125,7 +125,7 @@ extension TodayItem {
         switch self {
         case .warmUp: "a warm-up"
         case .song: "a song"
-        case .test: "a test"
+        case .test: "a lesson"
         case .lesson: "a lesson"
         case .proof: "something you learned"
         }

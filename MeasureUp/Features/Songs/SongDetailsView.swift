@@ -64,12 +64,12 @@ struct SongDetailsView: View {
             Text(skills.isEmpty ? "None found" : skills.joined(separator: ", "))
                 .accessibilityIdentifier("songDetails-skills")
         } header: {
-            Text("Skills this song trains")
+            Text("Lessons this song helps with")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Found from the notes. If they look wrong, the sheet music may have been read wrongly.")
                 if score.guessedTempo == true { Text("The sheet music shows no tempo, so the tempo of \(score.tempo) is a guess.") }
-                if score.generatedLeftHand == true { Text("MeasureUp wrote the left hand from the chord names, so it does not count for the skills.") }
+                if score.generatedLeftHand == true { Text("MeasureUp wrote the left hand from the chord names, so it does not count for the lessons.") }
             }
         }
     }

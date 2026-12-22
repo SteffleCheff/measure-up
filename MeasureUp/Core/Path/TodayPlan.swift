@@ -113,7 +113,9 @@ enum TodayPlan {
     /// trains, and its test another skill it misses. Without a piece, or for what the piece leaves open, re-tests come
     /// first, then the next skill of each strand, like the path's own list. `song` is played when there is no piece.
     static func items(states: [String: PathProgress.State], piece: PathProgress.Piece? = nil, song: Score?) -> [TodayItem] {
-        let upNext = Skill.all.filter { states[$0.id] == .checkAgain } + Skill.all.filter { states[$0.id] == .next }
+        // In the order of the book, so the day and the path name the same next lesson.
+        let inOrder = Skill.all.sorted { (Chapter.skillOrder[$0.id] ?? .max) < (Chapter.skillOrder[$1.id] ?? .max) }
+        let upNext = inOrder.filter { states[$0.id] == .checkAgain } + inOrder.filter { states[$0.id] == .next }
         let missing = piece?.missing.compactMap { id in Skill.all.first { $0.id == id } } ?? []
         let warmUpSkill = missing.first { $0.warmUp != nil }
         let test = missing.first { $0.id != warmUpSkill?.id } ?? upNext.first { $0.id != warmUpSkill?.id }
