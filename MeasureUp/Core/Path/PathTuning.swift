@@ -34,7 +34,8 @@ nonisolated enum PathTuning {
     static let levelBounds = [1.8, 2.6]
     /// The next piece misses at most this many skills, which are its warm-ups.
     static let pieceMissingSkills = 2
-    /// A song is finished when every bar was played clean in time with both hands at this share of its tempo.
+    /// A song is finished when every bar was played clean in time with both hands at this share of its tempo,
+    /// and the whole song was too, with `songCleanShare` of its bars clean, on two days.
     static let finishedTempo = 1.0
 
     // MARK: Pass rules

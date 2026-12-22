@@ -23,6 +23,9 @@ jobs:
       - name: Content
         run: python3 -I tools/check-content.py MeasureUp/Resources/Content
 
+      - name: Tests of the content check
+        run: python3 -I tools/test-check-content.py
+
       - name: Pick a simulator
         run: |
           udid=$(xcrun simctl list devices available --json | jq -r '
