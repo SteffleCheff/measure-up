@@ -80,14 +80,18 @@ final class ScorePlayer {
         // Sound: every note on an exact audio frame from one anchor, a little ahead of time.
         let anchor = sound.frame(heardAt: startDate)
         let group = group
-        let durations = moments.map { $0.events.map { tempoMap.seconds(from: $0.start, to: $0.start + score.soundingBeats(of: $0)) * 0.95 } }
+        // A key that two voices share sounds once, for the longer of the two.
+        let durations = moments.map { moment in
+            let lengths = moment.events.flatMap { event in event.midi.map { ($0, score.soundingBeats(of: event)) } }
+            return Dictionary(lengths, uniquingKeysWith: max).mapValues { tempoMap.seconds(from: moment.start, to: moment.start + $0) * 0.95 }
+        }
         scheduling = Task {
             for (index, moment) in moments.enumerated() {
                 let offset = tempoMap.seconds(from: firstBeat, to: moment.start)
                 await waitUntil(wait + offset - Self.lookahead)
                 guard !Task.isCancelled else { return }
-                for (event, duration) in zip(moment.events, durations[index]) {
-                    sound.play(event.midi, atFrame: anchor, offset: offset, duration: duration, group: group)
+                for (note, duration) in durations[index] {
+                    sound.play([note], atFrame: anchor, offset: offset, duration: duration, group: group)
                 }
             }
         }

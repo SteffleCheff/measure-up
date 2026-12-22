@@ -550,9 +550,9 @@ struct SongPracticeView: View {
         let moments = ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands)
         // Nothing to play for the picked hand in these bars, so there is no run to start.
         guard !moments.isEmpty else { return }
-        let follower = BeatFollower(moments: moments,
-                                    tempo: score.tempoMap(share: tempo),
-                                    barLengths: settings.bars.map(score.beatsPerBar(ofBar:)), firstBeat: score.startBeat(ofBar: settings.bars.lowerBound))
+        let tempoMap = score.tempoMap(share: tempo)
+        let follower = BeatFollower(moments: moments, tempo: tempoMap, barLengths: settings.bars.map(score.beatsPerBar(ofBar:)),
+                                    clickLengths: settings.bars.map { score.clickLength(ofBar: $0, tempo: tempoMap) }, firstBeat: score.startBeat(ofBar: settings.bars.lowerBound))
         // A short lead lets the audio engine start before the first click is due.
         follower.start(at: .now + 0.3)
         sound.playClicks(settings.click ? follower.clicks : follower.clicks.filter { $0.at < follower.date(ofBeat: 0)! })
