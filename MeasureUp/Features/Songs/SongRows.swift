@@ -160,6 +160,8 @@ struct NearSongRow: View {
                     .padding(.top, 7)
                     .padding(.bottom, 8)
                 Text(item.needsText(map: map)).font(.subheadline).foregroundStyle(Color.textSecondary)
+                    // New words replace the old ones at once, never both.
+                    .contentTransition(.identity)
                     .fixedSize(horizontal: false, vertical: true)
                 if isCard { Spacer(minLength: 0) }
             }
