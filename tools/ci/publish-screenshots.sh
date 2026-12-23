@@ -39,9 +39,14 @@ sha = os.environ["SHA"]
 order = ["home", "songs", "path", "games", "song-setup", "song-practice"]
 names = sorted({f.split("-", 1)[1][:-4] for f in os.listdir(shots) if f.endswith(".png")},
                key=lambda name: (order.index(name) if name in order else len(order), name))
-rows = "\n".join(
-    f'| {name} | <img src="{base}/iphone-{name}.png" width="250"> | <img src="{base}/ipad-{name}.png" width="400"> |'
-    for name in names)
+
+
+def image(device, name, width):
+    file = f"{device}-{name}.png"
+    return f'<img src="{base}/{file}" width="{width}">' if os.path.exists(os.path.join(shots, file)) else "not taken"
+
+
+rows = "\n".join(f'| {name} | {image("iphone", name, 250)} | {image("ipad", name, 400)} |' for name in names)
 section = (f"<!-- screenshots:start -->\n## Screenshots\n\n"
            f"Taken by CI on {sha[:7]}, light mode. They update with every push.\n\n"
            f"| Screen | iPhone | iPad |\n|---|---|---|\n{rows}\n<!-- screenshots:end -->")
