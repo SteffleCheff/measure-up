@@ -6,7 +6,6 @@ struct SongDistanceView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(PathModel.self) private var path
     @State private var play: MapPlay?
-    @State private var showsKnown = false
     @State private var saveFailed = false
 
     var body: some View {
@@ -33,24 +32,22 @@ struct SongDistanceView: View {
                     if !score.composer.isEmpty { Text(score.composer).foregroundStyle(Color.textSecondary) }
                     if score.importedAt == nil { Text(stageText(demands)).foregroundStyle(Color.textSecondary) } else { stageMenu(score, demands: demands) }
                 }
-                Text(sentence(distance)).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
+                Text(sentence(distance)).font(.system(.title2, design: .serif)).foregroundStyle(Color.textPrimary)
                     .accessibilityIdentifier("path-song-distance")
                 BarMap(score: score, newBars: distance.newBars)
                 if !distance.missing.isEmpty {
                     let known = score.barCount - distance.newBars.count
                     Text(known == 0 ? "Every bar needs something new."
-                         : "You already know all you need for \(known) of \(score.barCount) bars. The bars in brass need something new.")
-                        .foregroundStyle(Color.textPrimary)
+                         : "\(known) of \(score.barCount) bars are ready. The ones in brass need something new.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.textSecondary)
                 }
-                VStack(spacing: 0) {
-                    ForEach(distance.missing, id: \.thing) { row($0, barCount: score.barCount) }
-                    if !distance.known.isEmpty {
-                        Button { withAnimation(.easeInOut(duration: 0.25)) { showsKnown.toggle() } } label: {
-                            MapRow(look: .full, title: "\(distance.known.count) \(distance.known.count == 1 ? "thing" : "things") you know", value: showsKnown ? "Hide" : "Show")
-                        }
-                        .buttonStyle(.plain)
-                        if showsKnown { ForEach(distance.known, id: \.thing) { row($0, barCount: score.barCount) } }
-                    }
+                let stages = distance.missingByStage(map: path.map)
+                ForEach(stages) { missing($0, isFirst: $0.id == stages.first?.id, barCount: score.barCount) }
+                if !distance.missing.isEmpty, !distance.known.isEmpty {
+                    Text("You already know \(distance.known.count) of the \(distance.known.count + distance.missing.count) things it needs.")
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(.top, 6)
                 }
                 buttons(score, distance: distance)
             }
@@ -93,10 +90,38 @@ struct SongDistanceView: View {
 
     private func sentence(_ distance: SongDistance) -> String {
         switch distance.missing.count {
-        case 0: "You know everything this piece asks for."
-        case 1: "One thing to learn, and then the whole piece is within reach."
-        default: "\(distance.missing.count) things to learn, and then the whole piece is within reach."
+        case 0: return "You know everything this song asks for."
+        case 1: return "One thing to learn, and then the whole song is ready."
+        case let count:
+            let stages = distance.missingByStage(map: path.map).count
+            return stages > 1 ? "\(count) things to learn, from \(stages) stages." : "\(count) things to learn, and then the whole song is ready."
         }
+    }
+
+    /// What one stage still has to give. Only the first stage is a list to begin with: the later ones are for later, so
+    /// they are only named.
+    private func missing(_ group: MissingStage, isFirst: Bool, barCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("\(group.stage)").foregroundStyle(group.stage == path.stage ? Color.accent : Color.textSecondary)
+                Text(path.map.stages.first { $0.number == group.stage }?.title ?? "").foregroundStyle(Color.textPrimary)
+                Spacer(minLength: 0)
+                Text("\(group.demands.count) to learn").font(.subheadline).foregroundStyle(Color.textSecondary)
+            }
+            .font(.cardTitle)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Stage \(group.stage), \(path.map.stages.first { $0.number == group.stage }?.title ?? ""), \(group.demands.count) to learn")
+            .accessibilityAddTraits(.isHeader)
+            if isFirst {
+                VStack(spacing: 0) { ForEach(group.demands, id: \.thing) { row($0, barCount: barCount) } }
+            } else {
+                let things = group.demands.compactMap { path.map.thing($0.thing) }
+                Text(([things.first?.title] + things.dropFirst().map(\.nameInSentence)).compactMap { $0 }.joined(separator: ", ") + ".")
+                    .foregroundStyle(Color.textSecondary)
+                    .accessibilityIdentifier("path-song-stage-\(group.stage)")
+            }
+        }
+        .padding(.top, 6)
     }
 
     @ViewBuilder private func row(_ demand: SongDemands.Demand, barCount: Int) -> some View {
@@ -124,7 +149,7 @@ struct SongDistanceView: View {
                     }
                     .buttonStyle(.secondary)
                 }
-                Button { open(score, bars: 1...score.barCount) } label: { Text("Play the whole song").frame(maxWidth: .infinity) }
+                Button { open(score, bars: 1...score.barCount) } label: { Text("Play it anyway").frame(maxWidth: .infinity) }
                     .buttonStyle(.secondary)
                     .accessibilityIdentifier("path-song-play")
             } else {
