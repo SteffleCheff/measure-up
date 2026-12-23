@@ -194,8 +194,9 @@ final class AppUITests: XCTestCase {
         let app = launch()
         app.buttons["Games"].firstMatch.tap()
         let card = element(app, "game-rhythmTap")
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
-        while !card.isHittable { app.swipeUp() }
+        XCTAssertTrue(element(app, "screen-games").waitForExistence(timeout: 5))
+        // The tiles below the screen do not exist until the list scrolls to them.
+        for _ in 0..<5 where !card.exists || !card.isHittable { app.swipeUp() }
         card.tap()
         app.buttons["level-0"].tap()
         app.buttons["startGame"].tap()
@@ -436,8 +437,9 @@ final class AppUITests: XCTestCase {
     private func startGame(_ app: XCUIApplication, _ game: String, level: Int) {
         app.buttons["Games"].firstMatch.tap()
         let card = element(app, "game-\(game)")
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
-        while !card.isHittable { app.swipeUp() }
+        XCTAssertTrue(element(app, "screen-games").waitForExistence(timeout: 5))
+        // The tiles below the screen do not exist until the list scrolls to them.
+        for _ in 0..<5 where !card.exists || !card.isHittable { app.swipeUp() }
         card.tap()
         app.buttons["level-\(level)"].tap()
         app.buttons["startGame"].tap()
