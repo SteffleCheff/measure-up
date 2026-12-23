@@ -135,6 +135,7 @@ struct ImproviseQuestionView: View {
             if !isShort || isExample {
                 Text("The band plays the dark bars. You answer in the bars with a brass edge. Every lit key fits.")
                     .font(.subheadline).foregroundStyle(Color.textSecondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !isExample {
                 Button { session.playBand() } label: {

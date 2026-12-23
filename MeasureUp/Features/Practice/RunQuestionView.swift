@@ -177,7 +177,7 @@ private struct RunMusic: View {
         staff
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onChange(of: [width.description, run.score.id], initial: true) { if width > 0 { height = max(staff.fullHeight(width: width), 120) } }
-            .frame(minHeight: isExample ? 170 : nil, maxHeight: isExample ? 170 : height)
+            .frame(minHeight: isExample ? min(max(height, 170), 260) : nil, maxHeight: isExample ? min(max(height, 170), 260) : height)
             .padding(12)
             .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
             .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
