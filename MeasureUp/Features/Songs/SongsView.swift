@@ -388,7 +388,7 @@ struct SongsView: View {
     }
 
     private func row(_ item: SongShelves.Item, isReady: Bool) -> some View {
-        Group {
+        ZStack(alignment: .topLeading) {
             if isReady { ReadySongRow(item: item) { open(item) } } else { nearRow(item) }
         }
         // On its way up a song changes its look at once, without a fade that would show both. Only its place is animated:
