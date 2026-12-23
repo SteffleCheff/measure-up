@@ -371,6 +371,32 @@ nonisolated struct ScoreLayout {
         var stemUp: Bool?
         /// How far each event moves to the right, in staff spaces, to stand clear of another voice.
         var shifts: [Double] = []
+        /// Which notes of each event go on from the ones before.
+        var held: [[Bool]] = []
+        /// The events whose keys stay down after their written length.
+        var ringing: Set<Int> = []
+        /// The ties that end at each event, by note.
+        var ties: [[Int: Tie]] = []
+        /// The notes of each event that are tied into a later bar, and whether that tie goes above.
+        var tiedOnward: [[Int: Bool]] = []
+
+        /// The direction of the stem of an event. A beam gives its whole group one direction.
+        func stemUp(at index: Int) -> Bool {
+            if let stemUp { return stemUp }
+            let group = written[beams.first { $0.contains(index) } ?? index..<index + 1]
+            return (group.compactMap(\.first?.step).min() ?? 0) + (group.compactMap(\.last?.step).max() ?? 0) < ScoreNotation.topLine
+        }
+
+        /// Where the heads of an event stand beside its stem, in staff spaces.
+        func headOffsets(at index: Int) -> [Double] { ScoreNotation.headOffsets(steps: written[index].map(\.step), stemUp: stemUp(at: index)) }
+    }
+
+    /// A curve from an earlier note to the same note.
+    struct Tie: Equatable {
+        /// Where the earlier note starts, and how far from its column the head with its dot stands, in staff spaces.
+        let start: Double
+        let offset: Double
+        let above: Bool
     }
 
     let score: Score
@@ -379,6 +405,8 @@ nonisolated struct ScoreLayout {
     /// Start beats in each bar and the offset of each, see `ScoreNotation.columns`.
     private(set) var columns: [[Double: Double]]
     private(set) var weights: [Double]
+    /// Room the signs before the notes at a start beat need, in staff spaces from the column.
+    private var leads: [ScoreEvent.Hand: [Double: Double]] = [.right: [:], .left: [:]]
 
     init(score: Score) {
         self.score = score
@@ -389,6 +417,7 @@ nonisolated struct ScoreLayout {
         let sorted = score.events.sorted { ($0.start, $0.voiceNumber) < ($1.start, $1.voiceNumber) }
         var byBar: [[ScoreEvent]] = Array(repeating: [], count: barCount)
         for event in sorted { byBar[min(max(score.bar(atBeat: event.start), 1), barCount) - 1].append(event) }
+        let tiedNotes = Set(sorted.filter(\.isTied).flatMap { event in event.midi.map { NoteStart(hand: event.hand, midi: $0, start: event.start) } })
         for staff in [ScoreEvent.Hand.right, .left] {
             staves[staff] = (1...barCount).map { bar in
                 let inBar = byBar[bar - 1].filter { $0.writtenStaff == staff }
@@ -399,12 +428,17 @@ nonisolated struct ScoreLayout {
                 }
                 // The upper voice first: the right hand over the left where they share the staff.
                 let order = { (event: ScoreEvent) in (event.hand == .right ? 0 : 10) + [1: 0, 3: 1, 2: 2][event.voiceNumber, default: 0] }
-                let keys = Set(inBar.map(order)).sorted()
+                let notes = zip(inBar, written).map { Shown(event: $0, notes: $1) }
+                let shown = [ScoreEvent.Hand.right, .left].flatMap { hand in
+                    Self.readable(notes.filter { $0.event.hand == hand }) { tiedNotes.contains(NoteStart(hand: hand, midi: $0, start: $1.end)) }
+                }
+                let keys = Set(shown.map { order($0.event) }).sorted()
                 var voices = keys.map { key in
-                    let indices = inBar.indices.filter { order(inBar[$0]) == key }
-                    var voice = Voice(events: indices.map { inBar[$0] }, written: indices.map { written[$0] })
+                    let shown = shown.filter { order($0.event) == key }
+                    var voice = Voice(events: shown.map(\.event), written: shown.map(\.notes), held: shown.map(\.held),
+                                      ringing: Set(shown.indices.filter { shown[$0].rings }))
                     voice.beams = ScoreNotation.beamGroups(voice.events, barStart: barStart, beatLength: signature[1] >= 8 ? 12 / Double(signature[1]) : 1)
-                    voice.shifts = Array(repeating: 0, count: indices.count)
+                    voice.shifts = Array(repeating: 0, count: shown.count)
                     return voice
                 }
                 if voices.isEmpty { voices = [Voice()] }
@@ -422,16 +456,100 @@ nonisolated struct ScoreLayout {
                 return voices
             }
         }
-        for bar in 1...barCount {
-            let barStart = score.startBeat(ofBar: bar), beatsPerBar = score.beatsPerBar(ofBar: bar)
-            let both = [ScoreEvent.Hand.right, .left].map { voices(bar: bar, staff: $0) }
-            let starts = both.map { $0.flatMap { $0.events.map(\.start) + $0.rests.map(\.start) } }
-            let signed = Set(both.joined().flatMap { voice in zip(voice.events, voice.written).filter { $0.1.contains { $0.accidental != nil } }.map(\.0.start) })
-            let clefs = (score.clefs ?? []).filter { $0.start > barStart && $0.start < barStart + beatsPerBar }
-            columns.append(ScoreNotation.columns(starts: starts.flatMap { $0 }, barStart: barStart, beatsPerBar: beatsPerBar))
-            weights.append(ScoreNotation.barWeight(staves: starts, barStart: barStart, beatsPerBar: beatsPerBar, accidentalColumns: signed.count + clefs.count * 2))
+        findTies(in: sorted)
+        for bar in 1...barCount { place(bar: bar) }
+    }
+
+    private struct NoteStart: Hashable {
+        let hand: ScoreEvent.Hand
+        let midi: Int
+        let start: Double
+    }
+
+    /// Joins each held note with the drawn note it goes on from, also over notes that are left out, see `readable`.
+    private mutating func findTies(in events: [ScoreEvent]) {
+        var places: [NoteStart: (staff: ScoreEvent.Hand, bar: Int, voice: Int, event: Int, note: Int)] = [:]
+        for (staff, bars) in staves {
+            for (bar, voices) in bars.enumerated() {
+                for (number, voice) in voices.enumerated() {
+                    staves[staff]![bar][number].ties = voice.events.map { _ in [:] }
+                    staves[staff]![bar][number].tiedOnward = voice.events.map { _ in [:] }
+                    for (index, event) in voice.events.enumerated() {
+                        for (note, midi) in event.midi.sorted().enumerated() {
+                            places[NoteStart(hand: event.hand, midi: midi, start: event.start)] = (staff, bar, number, index, note)
+                        }
+                    }
+                }
+            }
+        }
+        // A key can end once at a beat only, so its last note before is known by its end.
+        var before: [NoteStart: Double] = [:]
+        for event in events { for midi in event.midi { before[NoteStart(hand: event.hand, midi: midi, start: event.end)] = event.start } }
+        for (key, end) in places {
+            let voice = staves[end.staff]![end.bar][end.voice]
+            guard voice.held[end.event][end.note] else { continue }
+            var start = before[key]
+            while let earlier = start, places[NoteStart(hand: key.hand, midi: key.midi, start: earlier)] == nil {
+                start = before[NoteStart(hand: key.hand, midi: key.midi, start: earlier)]
+            }
+            guard let start, start < key.start, let origin = places[NoteStart(hand: key.hand, midi: key.midi, start: start)] else { continue }
+            let from = staves[origin.staff]![origin.bar][origin.voice]
+            let heads = voice.written[end.event].count, step = voice.written[end.event][end.note].step
+            // The notes of a roll rise to their chord, so the room is under them.
+            let isRolled = heads > 1 && from.written[origin.event].count < heads && voice.stemUp == nil && from.events[origin.event].beats < 0.5
+            let above = !isRolled && (voice.stemUp ?? (heads > 1 ? end.note * 2 >= heads : step >= ScoreNotation.topLine / 2))
+            // The curve starts after the dots, which stand past all heads.
+            let offsets = from.headOffsets(at: origin.event), isDotted = ScoreNotation.shape(forBeats: from.events[origin.event].written.beats).isDotted
+            let offset = from.shifts[origin.event] + (isDotted ? max(offsets.max() ?? 0, 0) + 0.75 : offsets[origin.note])
+            staves[end.staff]![end.bar][end.voice].ties[end.event][end.note] = Tie(start: start, offset: offset, above: above)
+            if origin.bar < end.bar { staves[origin.staff]![origin.bar][origin.voice].tiedOnward[origin.event][origin.note] = above }
         }
     }
+
+    /// Spaces the columns of a bar like `ScoreNotation.columns`, and moves those apart whose heads, signs, dots or clefs would touch.
+    private mutating func place(bar: Int) {
+        let barStart = score.startBeat(ofBar: bar), beatsPerBar = score.beatsPerBar(ofBar: bar), barEnd = barStart + beatsPerBar
+        let hands = [ScoreEvent.Hand.right, .left]
+        let both = hands.map { voices(bar: bar, staff: $0) }
+        let starts = both.map { $0.flatMap { $0.events.map(\.start) + $0.rests.map(\.start) } }
+        let width = ScoreNotation.barWeight(staves: starts, barStart: barStart, beatsPerBar: beatsPerBar) - 2.5
+        let natural = ScoreNotation.columns(starts: starts.flatMap { $0 }, barStart: barStart, beatsPerBar: beatsPerBar)
+        // The room each start needs on both sides of its column, by staff.
+        var room = hands.map { _ in [Double: (left: Double, right: Double)]() }
+        for (staff, voices) in both.enumerated() {
+            for voice in voices {
+                for index in voice.events.indices {
+                    let sides = voice.sides(at: index), start = voice.events[index].start, known = room[staff][start]
+                    room[staff][start] = (max(known?.left ?? 0, sides.left), max(known?.right ?? 0, sides.right))
+                }
+                for rest in voice.rests where room[staff][rest.start] == nil && rest.beats < beatsPerBar { room[staff][rest.start] = (0.6, 0.6) }
+            }
+            for (start, sides) in room[staff] { leads[hands[staff]]![start] = sides.left }
+            for clef in score.clefs ?? [] where clef.hand == hands[staff] && clef.start > barStart && clef.start < barEnd { room[staff][clef.start]?.left += 3 }
+        }
+        var places: [Double: Double] = [:], shift = 0.0
+        for start in natural.keys.sorted() {
+            // The first notes stand two spaces after the bar line.
+            var place = natural[start]! * width + shift
+            for staff in room.indices {
+                guard let left = room[staff][start]?.left else { continue }
+                let before = room[staff].filter { $0.key < start }.compactMap { other in places[other.key].map { $0 + other.value.right } }.max()
+                place = max(place, before.map { $0 + left + 0.2 } ?? left - 1.8)
+            }
+            places[start] = place
+            shift = place - natural[start]! * width
+        }
+        var end = width + shift
+        for staff in room.indices {
+            let clef: Double = (score.clefs ?? []).contains { $0.hand == hands[staff] && $0.start == barEnd } ? 1.9 : -0.3
+            for (start, sides) in room[staff] { end = max(end, (places[start] ?? 0) + sides.right + clef) }
+        }
+        columns.append(places.mapValues { $0 / end })
+        weights.append(max(ScoreNotation.minBarWeight, end + 2.5))
+    }
+
+    /// The room signs, dots and heads take to the left of the column at `start`, in staff spaces.
+    func lead(at start: Double, staff: ScoreEvent.Hand) -> Double { leads[staff]?[start] ?? 0.6 }
 
     /// The voices on a staff, the upper one first. Never empty for a bar of the score.
     func voices(bar: Int, staff: ScoreEvent.Hand) -> [Voice] {
@@ -448,16 +566,22 @@ nonisolated struct ScoreLayout {
         var reach: (low: Int, high: Int)?
         for (index, event) in part.events.enumerated() {
             // A beam gives the whole group one stem direction and reaches past its outer notes.
-            let group = part.written[part.beams.first { $0.contains(index) } ?? index..<index + 1]
+            let range = part.beams.first { $0.contains(index) } ?? index..<index + 1, group = part.written[range]
             guard let low = group.compactMap(\.first?.step).min(), let high = group.compactMap(\.last?.step).max() else { continue }
-            let hasStem = ScoreNotation.shape(forBeats: event.written.beats).hasStem, stemUp = part.stemUp ?? (low + high < ScoreNotation.topLine)
+            let hasStem = ScoreNotation.shape(forBeats: event.written.beats).hasStem, stemUp = part.stemUp(at: index)
             // Same positions as the drawing: a stem is seven steps, longer for 32nds and 64ths, a group number takes three more, and
             // fingering sits two steps past the stem or head.
             let shortest = part.beams.first { $0.contains(index) }.flatMap { part.events[$0].map(\.written.beats).min() } ?? event.written.beats
-            let stem = (hasStem ? 7 : 0) + (shortest < 0.125 ? 3 : shortest < 0.25 ? 2 : 0) + (part.tuplets.contains { $0.events.contains(index) } ? 3 : 0)
+            // A sign under the beam moves the beam away, too.
+            let hasSignUnderBeam = part.written[range.dropFirst()].contains { (stemUp ? $0.last : $0.first)?.accidental != nil }
+            let stem = (hasStem ? 7 : 0) + (hasSignUnderBeam ? 3 : 0) + (shortest < 0.125 ? 3 : shortest < 0.25 ? 2 : 0) + (part.tuplets.contains { $0.events.contains(index) } ? 3 : 0)
             var top = stemUp ? high + stem : high, bottom = stemUp ? low : low - stem
             if event.finger != nil {
                 if fingersAbove { top = max(ScoreNotation.topLine + 2, top + 2) } else { bottom = min(-2, bottom - 2) }
+            }
+            for (note, above) in Array(part.ties[index].mapValues(\.above)) + Array(part.tiedOnward[index]) {
+                let step = part.written[index][note].step
+                if above { top = max(top, step + 3) } else { bottom = min(bottom, step - 3) }
             }
             reach = (min(reach?.low ?? bottom, bottom), max(reach?.high ?? top, top))
         }
@@ -469,10 +593,24 @@ nonisolated struct ScoreLayout {
         return reaches.isEmpty ? nil : (reaches.map(\.low).min()!, reaches.map(\.high).max()!)
     }
 
+    /// The step a bar number inside a line stands on: over the staff, and over the first notes of the bar with their signs and ties.
+    func numberStep(ofBar bar: Int) -> Double {
+        let start = score.startBeat(ofBar: bar)
+        return voices(bar: bar, staff: .right).reduce(12.2) { result, voice in
+            guard let index = voice.events.firstIndex(where: { $0.start == start }) else { return result }
+            let notes = voice.written[index].enumerated().map { note, written in
+                Double(written.step) + (voice.ties[index][note]?.above == true ? 3.2 : written.accidental != nil ? 3 : 1.5)
+            }
+            return max(result, notes.max() ?? 0)
+        }
+    }
+
     /// Spaces a line of these bars needs on top of its usual height, so notes far above or below the staves,
     /// with their stems and fingering, stay clear of the next line.
     func extraSpaces(bars: ClosedRange<Int>) -> (above: Double, below: Double) {
-        let top = max(ScoreNotation.topLine + 6, (bars.compactMap { reach(bar: $0, staff: .right)?.high }.max() ?? 0) + 1)
+        // The number of the first bar stands at the start of the line, next to the clef.
+        let numbers = bars.dropFirst().map { Int(numberStep(ofBar: $0).rounded(.up)) + 1 }
+        let top = max(ScoreNotation.topLine + 6, (bars.compactMap { reach(bar: $0, staff: .right)?.high }.max() ?? 0) + 1, numbers.max() ?? 0)
         let bottom = min(-6, (bars.compactMap { reach(bar: $0, staff: .left)?.low }.min() ?? 0) - 1)
         return (Double(top - ScoreNotation.topLine - 6) / 2, Double(-6 - bottom) / 2)
     }
@@ -488,6 +626,19 @@ nonisolated struct ScoreLayout {
 }
 
 private nonisolated extension ScoreLayout.Voice {
+    /// The room an event takes on both sides of its column, in staff spaces.
+    func sides(at index: Int) -> (left: Double, right: Double) {
+        let notes = written[index], offsets = headOffsets(at: index), shape = ScoreNotation.shape(forBeats: events[index].written.beats)
+        let first = offsets.min() ?? 0, last = offsets.max() ?? 0
+        let columns = ScoreNotation.signColumns(of: notes).compactMap { $0 }
+        let hasLedger = notes.contains { !ScoreNotation.ledgerSteps(for: $0.step).isEmpty }
+        let left = columns.max().map { 2.1 - first * 1.25 + Double($0) * 1.1 } ?? max(0.62 - first, hasLedger ? 1 : 0)
+        let hasFlag = shape.flags > 0 && !beams.contains { $0.contains(index) }
+        let dots = shape.isDoubleDotted ? 1.9 : shape.isDotted ? 1.35 : 0
+        let right = max(last + max(0.62, dots), hasLedger ? 1 : 0, hasFlag ? 1.5 : 0)
+        return (left - shifts[index], right + shifts[index])
+    }
+
     /// Moves notes to the right that would touch a note of `others` that starts with them. Two voices on the same note share its
     /// head when it looks the same in both.
     mutating func avoid(_ others: ArraySlice<Self>) {

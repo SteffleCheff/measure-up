@@ -183,4 +183,76 @@ struct RealPieceRhythmTests {
         follower.noteOff(48, at: start + 5)
         #expect(follower.marks == [.missed], "the long note was let go too early")
     }
+
+    // MARK: Dense music
+
+    /// Four 32nds that are held one by one into a chord, written like a song file does: the held keys in a second voice.
+    private var roll: [ScoreEvent] {
+        [note(0, 0.5, 48), note(0.5, 0.125, 49), note(0.625, 0.125, 52), note(0.625, 0.125, 49, tie: true, voice: 2),
+         note(0.75, 0.125, 55), note(0.75, 0.125, 49, 52, tie: true, voice: 2), note(0.875, 0.125, 58), note(0.875, 0.125, 49, 52, 55, tie: true, voice: 2),
+         note(1, 3, 61), note(1, 3, 49, 52, 55, 58, tie: true, voice: 2)]
+    }
+
+    @Test func aRolledChordIsWrittenOnceWithTiesIntoTheChord() throws {
+        let voices = ScoreLayout(score: score(roll)).voices(bar: 1, staff: .right)
+        let voice = try #require(voices.first)
+        #expect(voices.count == 1)
+        #expect(voice.events.map(\.midi) == [[48], [49], [52], [55], [58], [49, 52, 55, 58, 61]])
+        #expect(voice.beams == [0..<5], "one beam over the roll")
+        #expect(voice.held.last == [true, true, true, true, false])
+        let ties = try #require(voice.ties.last)
+        #expect((0..<4).map { ties[$0]?.start } == [0.5, 0.625, 0.75, 0.875], "each tie starts at the note that was played")
+        #expect(ties.values.allSatisfy { !$0.above }, "under a roll that goes up")
+    }
+
+    @Test func aRollStaysInItsVoicesNextToAnotherVoice() {
+        let voices = ScoreLayout(score: score(roll + [note(0, 4, 36, voice: 3)])).voices(bar: 1, staff: .right)
+        #expect(voices.count == 3)
+        #expect(voices.flatMap(\.events).count == 8, "only the three held chords inside the roll are left out")
+    }
+
+    @Test func notesThatEndTogetherShareABeam() {
+        let stairs = [note(0, 1, 40), note(1, 0.5, 45, voice: 2), note(1.125, 0.375, 48, voice: 3), note(1.25, 0.25, 51), note(1.5, 2.5, 57)]
+        let voices = ScoreLayout(score: score(stairs)).voices(bar: 1, staff: .right)
+        #expect(voices.count == 1)
+        #expect(voices[0].events.map(\.beats) == [1, 0.125, 0.125, 0.25, 2.5])
+        #expect(voices[0].beams == [1..<4])
+        #expect(voices[0].ringing == [1, 2], "the first two stay down")
+    }
+
+    @Test func twoVoicesThatOnlyShareATieStayApart() {
+        let layout = ScoreLayout(score: score([note(0, 4, 60, 64), note(4, 1, 60, 64, tie: true, voice: 2), note(4, 1, 72, 76), note(5, 3, 74)]))
+        #expect(layout.voices(bar: 2, staff: .right).count == 2)
+        #expect(layout.voices(bar: 2, staff: .right)[1].ties[0].count == 2)
+        #expect(layout.voice(bar: 1, hand: .right).tiedOnward[0].count == 2, "the first half is drawn when the line ends in between")
+    }
+
+    @Test func dotsStandInSpacesOfTheirOwn() {
+        #expect(ScoreNotation.dotSteps(of: [2, 4], isLowerVoice: false) == [3, 5])
+        #expect(ScoreNotation.dotSteps(of: [2, 3], isLowerVoice: false) == [1, 3], "the space above is taken")
+        #expect(ScoreNotation.dotSteps(of: [2], isLowerVoice: true) == [1])
+    }
+
+    @Test func signsCloseToEachOtherGetColumns() {
+        let columns = { (steps: [Int]) in ScoreNotation.signColumns(of: steps.map { ScoreNotation.WrittenNote(step: $0, accidental: .sharp) }) }
+        #expect(columns([0, 2, 4]) == [0, 1, 2])
+        #expect(columns([0, 7]) == [0, 0])
+        #expect(ScoreNotation.headOffsets(steps: [0, 1, 2, 4], stemUp: true) == [0, 1.2, 0, 0])
+        #expect(ScoreNotation.headOffsets(steps: [0, 1], stemUp: false) == [0, -1.2])
+    }
+
+    @Test func signsPushTheNotesBeforeThemAway() throws {
+        let plain = ScoreLayout(score: score((0..<16).map { note(Double($0) / 4, 0.25, 60) }))
+        let signed = ScoreLayout(score: score((0..<16).map { $0 == 1 ? note(0.25, 0.25, 61, 63, 66, names: ["C#", "D#", "F#"]) : note(Double($0) / 4, 0.25, 60) }))
+        let gap = { (layout: ScoreLayout) in try #require(layout.columns[0][0.25]) * (layout.weights[0] - 2.5) }
+        #expect(try gap(signed) > gap(plain) + 1.5)
+        #expect(signed.weights[0] > plain.weights[0], "the bar grows with it")
+    }
+
+    @Test func barNumbersStandOverHighNotes() {
+        let layout = ScoreLayout(score: score([note(0, 4, 72), note(4, 4, 96), note(8, 4, 98, names: ["D"]), note(12, 4, 60)]))
+        #expect(layout.numberStep(ofBar: 1) == 12.2)
+        #expect(layout.numberStep(ofBar: 2) == 20.5, "C7 is step 19")
+        #expect(layout.numberStep(ofBar: 4) == 12.2)
+    }
 }
