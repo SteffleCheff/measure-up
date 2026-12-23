@@ -352,7 +352,7 @@ final class AppUITests: XCTestCase {
         // A song opens straight into practice, which keeps the gear beside its own practice settings, so a piano can be paired mid-song.
         XCTAssertTrue(app.navigationBars["Ode to Joy"].buttons["openSettings"].exists, "the practice shows the gear")
         XCTAssertTrue(app.navigationBars["Ode to Joy"].buttons["song-settings"].exists, "and its own practice settings")
-        app.navigationBars.buttons.firstMatch.tap()
+        leaveSong(app)
 
         // The gear is home's, under the songbook.
         app.buttons["closeSongbook"].tap()
@@ -370,22 +370,27 @@ final class AppUITests: XCTestCase {
     func testFindASongByTitleOrArtist() {
         let app = launch()
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
+        app.buttons["songs-startSearch"].tap()
         let search = element(app, "songs-search")
         XCTAssertTrue(search.waitForExistence(timeout: 2))
-        search.tap()
+        // The keyboard comes with the field.
         search.typeText("elise")
         XCTAssertTrue(element(app, "song-fur-elise").waitForExistence(timeout: 3))
         XCTAssertFalse(element(app, "song-ode-to-joy").exists)
         search.typeText("x")
         XCTAssertTrue(app.staticTexts["No Results for “elisex”"].waitForExistence(timeout: 3))
         screenshot(app, "songs-search")
+        app.buttons["songs-endSearch"].tap()
+        XCTAssertTrue(app.buttons["songs-startSearch"].waitForExistence(timeout: 3))
     }
 
     @MainActor
     func testRenameAndDeleteAnImportedSong() {
         let app = launch(withImportedSong: true)
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
+        showImports(app)
         let song = element(app, "song-imported-ode-to-joy")
+        XCTAssertTrue(song.waitForExistence(timeout: 3))
         XCTAssertTrue(song.label.contains("Unknown artist"), song.label)
         screenshot(app, "songs-sections")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "song-imported-ode-to-joy").count, 1)
@@ -411,6 +416,7 @@ final class AppUITests: XCTestCase {
     func testSetArtistAndDeleteSelectedSongs() {
         let app = launch(withImportedSong: true)
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
+        showImports(app)
         let song = element(app, "song-imported-ode-to-joy")
         XCTAssertTrue(song.waitForExistence(timeout: 3))
 
@@ -497,7 +503,7 @@ final class AppUITests: XCTestCase {
                 assertFirstSongUnderSwitch(app, "opened", allowsScrolled: false)
             }
             openSong(app, "ode-to-joy")
-            app.navigationBars.buttons.firstMatch.tap()
+            leaveSong(app)
             XCTAssertTrue(app.buttons["closeSongbook"].waitForExistence(timeout: 5))
             sleep(1)
             app.buttons["Games"].firstMatch.tap()
@@ -531,14 +537,69 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
     }
 
-    /// The first song row starts right under the songbook's switch: no second header and no empty band between them,
-    /// and not hidden under the switch.
+    /// The songs start right under the songbook's switch, and the first song right under its heading: no second header and
+    /// no empty band between them, and not hidden under the switch.
     private func assertFirstSongUnderSwitch(_ app: XCUIApplication, _ state: String, allowsScrolled: Bool) {
         let switchBottom = element(app, "songbook-shelf").frame.maxY
-        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'song-' OR identifier BEGINSWITH 'top-'")).allElementsBoundByIndex
-        let gap = (rows.map { $0.frame.minY }.min() ?? .infinity) - switchBottom
-        XCTAssertLessThan(gap, 24, "\(state): the first song right under the switch")
-        if !allowsScrolled { XCTAssertGreaterThan(gap, -4, "\(state): the first song not under the switch") }
+        let looks = element(app, "songs-looks").frame
+        let firstSong = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'song-'")).allElementsBoundByIndex
+            .map { $0.frame.minY }.min() ?? .infinity
+        if allowsScrolled {
+            XCTAssertLessThan(min(looks.minY, firstSong) - switchBottom, 24, "\(state): the songs right under the switch")
+        } else {
+            XCTAssertLessThan(looks.minY - switchBottom, 24, "\(state): the songs right under the switch")
+            XCTAssertGreaterThan(looks.minY - switchBottom, -4, "\(state): the songs not under the switch")
+            XCTAssertLessThan(firstSong - looks.maxY, 72, "\(state): the first song right under its heading")
+            XCTAssertGreaterThan(firstSong - looks.maxY, 0, "\(state): the first song below its heading")
+        }
+    }
+
+    /// The songbook opens on what the learner can play, says what the next songs need, and lists all songs by stage and
+    /// by title.
+    @MainActor
+    func testFindSongsByWhatICanPlay() {
+        let app = launch(withLearned: true)
+        XCTAssertTrue(app.staticTexts["Ready to play"].waitForExistence(timeout: 10))
+        screenshot(app, "songbook-for-you")
+        // A song that needs a few things first says which, before it opens.
+        let near = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'song-' AND label CONTAINS 'To learn: '")).firstMatch
+        for _ in 0..<6 where !(near.exists && near.isHittable) { app.swipeUp() }
+        XCTAssertTrue(near.label.contains("bars ready"), near.label)
+        screenshot(app, "songbook-near")
+        near.tap()
+        XCTAssertTrue(element(app, "screen-path-song").waitForExistence(timeout: 5))
+        screenshot(app, "songbook-song-needs")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let later = app.buttons["songs-later"]
+        for _ in 0..<6 where !(later.exists && later.isHittable) { app.swipeUp() }
+        later.tap()
+        XCTAssertEqual(element(app, "songs-stage").label, "The hand moves", "the learner's own stage")
+        screenshot(app, "songbook-stage")
+        element(app, "stage-8").tap()
+        XCTAssertTrue(app.staticTexts["Professional"].waitForExistence(timeout: 3))
+        screenshot(app, "songbook-stage-8")
+
+        app.buttons["songs-look-A to Z"].tap()
+        XCTAssertTrue(element(app, "song-au-clair-de-la-lune").waitForExistence(timeout: 3))
+        screenshot(app, "songbook-a-to-z")
+    }
+
+    /// A stage of the path opens the songbook at that stage, and the path is gone.
+    @MainActor
+    func testOpenTheSongsOfAStageFromThePath() {
+        let app = launch(screen: "path")
+        XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
+        element(app, "stage-3").tap()
+        let songs = app.buttons["path-songbook"]
+        for _ in 0..<8 where !(songs.exists && songs.isHittable) { app.swipeUp() }
+        songs.tap()
+        XCTAssertTrue(element(app, "songs-stage").waitForExistence(timeout: 5))
+        XCTAssertEqual(element(app, "songs-stage").label, "The hand moves")
+        XCTAssertTrue(element(app, "screen-path").waitForNonExistence(timeout: 5))
+        screenshot(app, "songbook-from-path")
+        app.buttons["closeSongbook"].tap()
+        XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
     }
 
     /// Swipe right for the days before, with what was played on them, and left back to today.
@@ -664,31 +725,52 @@ final class AppUITests: XCTestCase {
     }
 
     /// Most tests start in the songbook. `screen: nil` starts on home.
-    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withOnboarding: Bool = false) -> XCUIApplication {
+    private func launch(withImportedSong: Bool = false, screen: String? = "songs", withHistory: Bool = false, withOnboarding: Bool = false, withLearned: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"] + (withImportedSong ? ["-withImportedSong"] : []) + (withHistory ? ["-withHistory"] : [])
-            + (withOnboarding ? ["-withOnboarding"] : [])
+            + (withOnboarding ? ["-withOnboarding"] : []) + (withLearned ? ["-withLearned"] : [])
             + (screen.map { ["-screen", $0] } ?? [])
         app.launch()
         return app
     }
 
+    /// Opens a song from the list of all songs and plays it, also when there are things to learn first.
     /// Right after launch on a freshly booted simulator, a first tap on a row was once lost.
-    /// So wait until the row can be tapped, and tap once more if the practice does not open.
+    /// So wait until the row can be tapped, and tap once more if nothing opens.
     private func openSong(_ app: XCUIApplication, _ id: String) {
-        let row = element(app, "song-\(id)")
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
+        let titles = app.buttons["songs-look-A to Z"]
+        if titles.exists, titles.isHittable { titles.tap() }
+        let row = element(app, "song-\(id)")
         // The list is by title, so the song may be below the fold.
-        for _ in 0..<12 where !(row.exists && row.isHittable) {
+        for _ in 0..<16 where !(row.exists && row.isHittable) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
         }
         let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: row)
         XCTAssertEqual(XCTWaiter().wait(for: [hittable], timeout: 10), .completed)
         row.tap()
-        if !element(app, "screen-songPractice").waitForExistence(timeout: 5), row.isHittable {
-            XCTContext.runActivity(named: "The practice did not open, tap \(id) again") { _ in row.tap() }
+        if !element(app, "screen-path-song").waitForExistence(timeout: 5), row.isHittable {
+            XCTContext.runActivity(named: "Nothing opened, tap \(id) again") { _ in row.tap() }
         }
+        let play = app.buttons["path-song-play"]
+        XCTAssertTrue(element(app, "screen-path-song").waitForExistence(timeout: 5))
+        for _ in 0..<8 where !(play.exists && play.isHittable) { app.swipeUp() }
+        play.tap()
         XCTAssertTrue(element(app, "screen-songPractice").waitForExistence(timeout: 5))
+    }
+
+    /// From a song opened by `openSong` back to the list of songs.
+    private func leaveSong(_ app: XCUIApplication) {
+        app.buttons["closeCover"].tap()
+        XCTAssertTrue(element(app, "screen-songPractice").waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(element(app, "screen-path-song").waitForNonExistence(timeout: 5))
+    }
+
+    private func showImports(_ app: XCUIApplication) {
+        app.buttons["songs-startSearch"].tap()
+        XCTAssertTrue(app.buttons["songs-imports"].waitForExistence(timeout: 3))
+        app.buttons["songs-imports"].tap()
     }
 
     private func openSettings(_ app: XCUIApplication) {

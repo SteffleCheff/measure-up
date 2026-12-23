@@ -89,7 +89,8 @@ final class MotionUITests: XCTestCase {
     func testSongbookPushMotion() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RECORD_MOTION"] == "1", "only for recording the motion")
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-screen", "songs"]
+        // With things learned, so the first song is ready and opens straight away.
+        app.launchArguments = ["-uiTesting", "-screen", "songs", "-withLearned"]
         app.launch()
         let song = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'song-'")).firstMatch
         XCTAssertTrue(song.waitForExistence(timeout: 10))
@@ -107,5 +108,34 @@ final class MotionUITests: XCTestCase {
         sleep(2)
         app.navigationBars.buttons.firstMatch.tap()
         sleep(2)
+    }
+
+    /// Back from learning something: the brass bars turn to ink, then the songs move up to the ones that are ready.
+    @MainActor
+    func testSongsMoveUpMotion() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["RECORD_MOTION"] == "1", "only for recording the motion")
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-screen", "songs", "-withLearned", "-learnsWhenBack", "broken-chords"]
+        app.launch()
+        let tip = app.buttons["songs-tip"]
+        XCTAssertTrue(tip.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !tip.isHittable { app.swipeUp() }
+        sleep(1)
+        tip.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["screen-thing"].firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(5)
+
+        // The three ways to look at the songs, and the search.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)))
+        for look in ["By stage", "A to Z", "For you"] where app.buttons["songs-look-\(look)"].isHittable {
+            app.buttons["songs-look-\(look)"].tap()
+            sleep(1)
+        }
+        if app.buttons["songs-startSearch"].isHittable {
+            app.buttons["songs-startSearch"].tap()
+            sleep(2)
+        }
     }
 }
