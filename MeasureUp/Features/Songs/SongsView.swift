@@ -31,6 +31,8 @@ struct SongsView: View {
     @State private var held: SongShelves?
     /// 0 shows the bars that were just learned in brass, 1 in ink.
     @State private var ink = 0.0
+    /// The songs on their way from "Nearly there" to "Ready to play".
+    @State private var movingUp: Set<Score.ID> = []
     @State private var showsAllReady = false
     @State private var scroll = ScrollPosition(edge: .top)
     @FocusState private var isSearchFocused: Bool
@@ -138,7 +140,6 @@ struct SongsView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
-            .frame(maxWidth: isWide ? 1100 : 760)
             .frame(maxWidth: .infinity)
         }
         .scrollPosition($scroll)
@@ -188,6 +189,7 @@ struct SongsView: View {
         isSearchFocused = false
         held = path.shelves
         ink = 0
+        movingUp = []
         place.pages.append(page)
     }
 
@@ -207,6 +209,8 @@ struct SongsView: View {
         // After the page over the list has moved away.
         try? await Task.sleep(for: .milliseconds(500))
         guard !Task.isCancelled else { return }
+        // Known before they move, so each song leaves its old place in the moment it sets off from there.
+        movingUp = Set(before.near.map(\.id)).intersection(path.shelves.ready.map(\.id))
         withAnimation(.easeOut(duration: 0.7)) { ink = 1 }
         try? await Task.sleep(for: .milliseconds(1000))
         guard !Task.isCancelled else { return }
@@ -331,6 +335,8 @@ struct SongsView: View {
                         song(item) { if isWide { ReadySongCard(item: item) { open(item) } } else { ReadySongRow(item: item) { open(item) } } }
                     }
                 }
+                // The songs that move up pass over the ones below.
+                .zIndex(1)
                 if shelves.ready.count > Self.readyCount {
                     line(showsAllReady ? "Show fewer" : "Show all \(shelves.ready.count) songs you can play", detail: nil) { showsAllReady.toggle() }
                         .accessibilityIdentifier("songs-allReady")
@@ -361,7 +367,15 @@ struct SongsView: View {
 
     /// A song that becomes ready moves from its old place to its new one.
     private func song(_ item: SongShelves.Item, @ViewBuilder content: () -> some View) -> some View {
-        content().matchedGeometryEffect(id: item.id, in: songSpace, properties: .position).contextMenu { importActions(item) }
+        let isMovingUp = movingUp.contains(item.id)
+        return content()
+            // On paper while it passes over other songs. A card has its own.
+            .background(isMovingUp && !isWide ? Color.appBackground : .clear)
+            // By the top edge: the two looks of a song differ in height, and its title should not jump.
+            .matchedGeometryEffect(id: item.id, in: songSpace, properties: .position, anchor: .topLeading)
+            // One look takes over from the other at once: fading, both would show, a little apart.
+            .transition(isMovingUp ? .asymmetric(insertion: .identity, removal: .opacity.animation(nil)) : .opacity)
+            .contextMenu { importActions(item) }
     }
 
     private func heading(_ title: String) -> some View {

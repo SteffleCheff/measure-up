@@ -54,7 +54,7 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .title2) private var switchRowHeight: CGFloat = 48
     @ScaledMetric(relativeTo: .title2) private var headingHeight: CGFloat = 44
     @ScaledMetric(relativeTo: .body) private var firstRowHeight: CGFloat = 64
-    @ScaledMetric(relativeTo: .body) private var firstCardHeight: CGFloat = 150
+    @ScaledMetric(relativeTo: .body) private var firstCardHeight: CGFloat = 172
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Namespace private var zoomSpace

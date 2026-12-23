@@ -166,7 +166,6 @@ struct SongbookCard: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("songbook-shelf")
         }
-        .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .frame(height: headerHeight)
         // Hides its picture under it, so the words are not drawn twice.

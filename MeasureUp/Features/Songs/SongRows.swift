@@ -20,6 +20,8 @@ struct ReadySongRow: View {
                     Text(item.readyLine).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
                 }
                 .multilineTextAlignment(.leading)
+                // Keeps a title of two lines off the heading.
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -71,12 +73,11 @@ struct ReadySongCard: View {
                     .frame(height: 58)
                     .clipped()
                     .accessibilityHidden(true)
+                // The title has the whole width of the card.
+                Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary).lineLimit(1)
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary).lineLimit(1)
-                        Text(item.readyLine).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(item.readyLine).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if percent > 0 {
                         HStack(spacing: 8) {
                             Text("\(percent)%").font(.subheadline.monospacedDigit()).foregroundStyle(Color.textSecondary)
@@ -87,6 +88,8 @@ struct ReadySongCard: View {
                         NewForYou()
                     }
                 }
+                // As high as the ring, so all cards have one height.
+                .frame(minHeight: 24)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -120,27 +123,39 @@ struct NearSongRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let count = "\(item.score.barCount - newBars.count) of \(item.score.barCount) bars ready"
+        // Counts up when the bars take their ink, not before.
+        let shownBars = ink == 0 ? item.readyBarCount : item.score.barCount - newBars.count
+        let count = "\(shownBars) of \(item.score.barCount) bars ready"
         let title = Text(item.score.title).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
         let bars = Text(count).font(.subheadline.monospacedDigit()).foregroundStyle(Color.textSecondary)
-        let mark: String? = switch item.mark {
+        let markText: String? = switch item.mark {
         case .playing: "Keep going"
         case .next: "Next on your path"
         case .new, nil: nil
         }
+        let mark = markText.map { Text($0).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accent) }
         Button(action: open) {
             VStack(alignment: .leading, spacing: 0) {
                 // The title keeps its line on a phone, so the bars go under it when both are long.
                 if dynamicTypeSize.isAccessibilitySize {
                     title.lineLimit(2)
+                    mark
                     bars
+                } else if isCard {
+                    // The title has the whole width of the card.
+                    title.lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        mark
+                        bars
+                    }
+                    .padding(.top, 2)
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         title.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         bars.fixedSize()
                     }
+                    mark
                 }
-                if let mark { Text(mark).font(.subheadline.weight(.semibold)).foregroundStyle(Color.accent) }
                 BarStrip(barCount: item.score.barCount, newBars: newBars, justLearned: item.newBars.subtracting(newBars), ink: ink)
                     .padding(.top, 7)
                     .padding(.bottom, 8)
@@ -159,7 +174,7 @@ struct NearSongRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.score.title, mark, count, item.needsText(map: map)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([item.score.title, markText, count, item.needsText(map: map)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("song-\(item.id)")
     }
