@@ -115,7 +115,7 @@ struct HomeView: View {
 
     private func score(pages: [DayPage], page: Int, plan: [TodayItem], next: TodayItem?) -> some View {
         GeometryReader { geometry in
-            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, planCount: plan.count,
+            HomeScore(zoom: zoom, daysBack: daysBack, size: geometry.size, pages: pages, next: next, planCount: plan.count, isPlanned: !plan.isEmpty || path.isReady,
                       nextDetail: next.map { $0.detail(lastSongID: lastSongID, hands: songHands($0)) } ?? "",
                       startHint: midi.isConnected || microphone.isListening ? "Tap the note, or play a song's first notes." : "Tap the note to start.",
                       openingSource: openingSource,
@@ -377,8 +377,9 @@ struct HomeView: View {
 
     /// Made once a day and kept, so the plan does not change under the learner's hands.
     private func todayPlan() -> [TodayItem] {
+        // Until the songs were read there is no plan to show: it could still change.
         TodayPlan.saved(planRecord, songs: library.songs)
-            ?? TodayPlan.items(path.today)
+            ?? (path.isReady ? TodayPlan.items(path.today) : [])
     }
 
     private func isFinished(_ score: Score) -> Bool {
@@ -403,8 +404,9 @@ struct HomeView: View {
         day = today
         let plan = todayPlan()
         // Not before the songs were read, or the day would be planned without a piece.
-        if path.isReady, TodayPlan.saved(planRecord, songs: library.songs) == nil { planRecord = TodayPlan.record(plan) }
-        guard isNewDay || shownPassed == nil else { return }
+        let isNewPlan = path.isReady && TodayPlan.saved(planRecord, songs: library.songs) == nil
+        if isNewPlan { planRecord = TodayPlan.record(plan) }
+        guard isNewDay || isNewPlan || shownPassed == nil else { return }
         shownResults = todayResults(plan: plan)
         shownPassed = path.learnedCount
         daysBack = 0
@@ -679,6 +681,8 @@ private struct HomeScore: View, Animatable {
     let next: TodayItem?
     /// The first notes of today that are its plan. They always keep their place in the bar.
     let planCount: Int
+    /// False for the moment after the first launch of a day in which the songs are still being read.
+    let isPlanned: Bool
     let nextDetail: String
     let startHint: String
     let openingSource: String?
@@ -764,7 +768,7 @@ private struct HomeScore: View, Animatable {
                     Text(startHint)
                 }
                 .padding(.top, 6)
-            } else {
+            } else if isPlanned {
                 Text("All done for today. The songbook has the rest.")
                     .accessibilityIdentifier("home-next")
             }
