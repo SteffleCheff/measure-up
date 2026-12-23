@@ -53,6 +53,9 @@ final class MotionUITests: XCTestCase {
         list.press(forDuration: 0.2, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: 150, thenHoldForDuration: 0.5)
         sleep(2)
         XCTAssertTrue(app.buttons["closeSongbook"].isHittable, "a short pull lets the card go back up")
+        // All songs, because the few a beginner sees first are too short to scroll.
+        app.buttons["A to Z"].firstMatch.tap()
+        sleep(1)
         // Scrolled down, then dragged back past the top in one go: the list scrolls up first, then the card follows.
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
         let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))

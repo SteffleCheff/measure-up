@@ -538,7 +538,8 @@ final class AppUITests: XCTestCase {
     }
 
     /// The songs start right under the songbook's switch, and the first song right under its heading: no second header and
-    /// no empty band between them, and not hidden under the switch.
+    /// no empty band between them, and not hidden under the switch. Only the line that says what most of the songs need
+    /// ("All 3 need ...") may stand between the heading and the first song, and it touches both.
     private func assertFirstSongUnderSwitch(_ app: XCUIApplication, _ state: String, allowsScrolled: Bool) {
         let switchBottom = element(app, "songbook-shelf").frame.maxY
         let looks = element(app, "songs-looks").frame
@@ -549,7 +550,13 @@ final class AppUITests: XCTestCase {
         } else {
             XCTAssertLessThan(looks.minY - switchBottom, 24, "\(state): the songs right under the switch")
             XCTAssertGreaterThan(looks.minY - switchBottom, -4, "\(state): the songs not under the switch")
-            XCTAssertLessThan(firstSong - looks.maxY, 72, "\(state): the first song right under its heading")
+            let tip = app.buttons["songs-tip"].firstMatch
+            if tip.exists, tip.frame.minY < firstSong {
+                XCTAssertLessThan(tip.frame.minY - looks.maxY, 72, "\(state): the tip right under the heading")
+                XCTAssertLessThan(firstSong - tip.frame.maxY, 24, "\(state): the first song right under the tip")
+            } else {
+                XCTAssertLessThan(firstSong - looks.maxY, 72, "\(state): the first song right under its heading")
+            }
             XCTAssertGreaterThan(firstSong - looks.maxY, 0, "\(state): the first song below its heading")
         }
     }
