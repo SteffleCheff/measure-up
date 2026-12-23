@@ -320,7 +320,8 @@ struct HomeView: View {
             .onEnded { value in
                 guard let start = daysBackAtStart else { return }
                 daysBackAtStart = nil
-                let flung = (start + value.predictedEndTranslation.width / width).rounded()
+                // Half a phone's width turns the page, also on an iPad, where half the screen is a long way.
+                let flung = (start + value.predictedEndTranslation.width / min(width, 400)).rounded()
                 let target = min(max(flung, start - 1, 0), start + 1, CGFloat(lastPage))
                 withAnimation(.settle(from: daysBack, to: target, velocity: value.velocity.width / width, duration: 0.45, bounce: 0.12)) {
                     daysBack = target
