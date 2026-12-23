@@ -25,12 +25,16 @@ struct GrandStaffView: View {
     /// Distance between two staff lines.
     var spacing: CGFloat = 9
 
+    /// Gives all lines the height of the highest and stops scrolling only between two lines, for a view as high as some whole lines.
+    var showsWholeLines = false
+
     @State private var cache = LayoutCache()
 
     var body: some View {
         GeometryReader { geometry in
             let layout = cache.layout(for: score)
             let lines = arrangement(of: layout, width: geometry.size.width)
+            let evenHeight = showsWholeLines ? lines.map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }.max() : nil
             ScrollViewReader { proxy in
                 ScrollView {
                     // Lazy: each song card on iPad shows the first bars only, and drawing every line of every song froze the app.
@@ -40,12 +44,13 @@ struct GrandStaffView: View {
                             let extra = layout.extraSpaces(bars: bars), between = showsBass ? layout.extraSpaceBetween(bars: bars) : 0
                             SystemCanvas(staff: self, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
                                 .equatable()
-                                .frame(height: lineHeight(of: bars, layout: layout, spacing: spacing))
+                                .frame(height: evenHeight ?? lineHeight(of: bars, layout: layout, spacing: spacing))
                                 .id(index)
                         }
                     }
                 }
                 .scrollIndicators(.hidden)
+                .scrollTargetBehavior(LineSnap(lineHeight: evenHeight))
                 .onAppear { scroll(proxy, lines: lines.map(\.bars), animated: false) }
                 .onChange(of: scrollTarget) { scroll(proxy, lines: lines.map(\.bars), animated: true) }
             }
@@ -80,9 +85,12 @@ struct GrandStaffView: View {
     }
 
     /// The height that shows every line at this width, for a short phrase on a page that scrolls itself.
-    func fullHeight(width: CGFloat) -> CGFloat {
+    func fullHeight(width: CGFloat) -> CGFloat { lineHeights(width: width).reduce(0, +) }
+
+    /// The height of each line at this width.
+    func lineHeights(width: CGFloat) -> [CGFloat] {
         let layout = ScoreLayout(score: score)
-        return arrangement(of: layout, width: width).reduce(0) { $0 + lineHeight(of: $1.bars, layout: layout, spacing: $1.spacing) }
+        return arrangement(of: layout, width: width).map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }
     }
 
     /// The largest distance between two staff lines, from 6 to `spacing`, that needs no more lines of music than 6 does.
@@ -105,6 +113,16 @@ struct GrandStaffView: View {
         guard let line = lines.firstIndex(where: { $0.contains(scrollTarget) }) else { return }
         // The line to play at the top, so the lines after it are in view to read ahead.
         withAnimation(animated ? .easeInOut(duration: 0.3) : nil) { proxy.scrollTo(line, anchor: .top) }
+    }
+}
+
+/// Ends a swipe at the top of a line. Without a line height the music scrolls freely.
+private nonisolated struct LineSnap: ScrollTargetBehavior {
+    let lineHeight: CGFloat?
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard let lineHeight, lineHeight > 0 else { return }
+        target.rect.origin.y = (target.rect.origin.y / lineHeight).rounded() * lineHeight
     }
 }
 
