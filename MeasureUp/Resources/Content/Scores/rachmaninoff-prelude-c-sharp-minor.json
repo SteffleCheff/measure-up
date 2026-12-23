@@ -16,9 +16,7 @@
     {"start": 48, "hand": "R", "clef": "bass"},
     {"start": 56, "hand": "R", "clef": "treble"},
     {"start": 136, "hand": "L", "clef": "treble"},
-    {"start": 152, "hand": "L", "clef": "bass"},
-    {"start": 192, "hand": "L", "clef": "treble"},
-    {"start": 204, "hand": "L", "clef": "bass"}
+    {"start": 152, "hand": "L", "clef": "bass"}
   ],
   "marks": [
     {"kind": "accent", "start": 2, "hand": "L"},
