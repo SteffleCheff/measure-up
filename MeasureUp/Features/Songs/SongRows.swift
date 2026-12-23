@@ -224,7 +224,8 @@ struct PlainSongRow: View {
             }
             .multilineTextAlignment(.leading)
             .frame(minHeight: 60)
-            .overlay(alignment: .bottom) { Divider() }
+            // In the stack a divider lies flat; alone in the label of a button that is a row, it stands upright.
+            .overlay(alignment: .bottom) { VStack(spacing: 0) { Divider() } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
