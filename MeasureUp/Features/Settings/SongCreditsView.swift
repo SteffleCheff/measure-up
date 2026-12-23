@@ -34,10 +34,17 @@ struct SongCreditsView: View {
 private struct SongCreditRow: View {
     let song: Score
 
+    /// The source without the folder of the edition at Mutopia, which becomes a link.
+    private var source: (text: String, edition: URL?) {
+        guard let match = song.source.firstMatch(of: /\ \(mutopiaproject\.org, (ftp\/[^)\s]+)\)/) else { return (song.source, nil) }
+        return (song.source.replacing(match.0, with: ""), URL(string: "https://www.mutopiaproject.org/\(match.1)/"))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(song.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-            Text(song.source).font(.subheadline).foregroundStyle(Color.textSecondary)
+            Text(source.text).font(.subheadline).foregroundStyle(Color.textSecondary)
+            if let edition = source.edition { Link("Open this edition", destination: edition).font(.subheadline) }
             if let license = song.license, let page = Self.licensePages[license] {
                 Link("Read the license, \(license)", destination: page).font(.subheadline)
             }
