@@ -582,8 +582,16 @@ final class AppUITests: XCTestCase {
         XCTAssertEqual(element(app, "stage-1").value as? String, "0 of 16 things learned")
         screenshot(app, "path")
 
-        for _ in 0..<4 where !app.buttons["stage-1-all"].isHittable { app.swipeUp() }
-        app.buttons["stage-1-all"].tap()
+        // Another stage is one tap away, and so is the way back.
+        element(app, "stage-3").tap()
+        XCTAssertTrue(app.staticTexts["The hand moves"].waitForExistence(timeout: 5))
+        screenshot(app, "path-ahead")
+        app.buttons["path-back"].tap()
+        XCTAssertTrue(app.staticTexts["First tunes"].waitForExistence(timeout: 5))
+
+        let rhythm = element(app, "area-rhythm")
+        for _ in 0..<4 where !(rhythm.exists && rhythm.isHittable) { app.swipeUp() }
+        rhythm.tap()
         let thing = element(app, "thing-quarters")
         XCTAssertTrue(thing.waitForExistence(timeout: 5))
         for _ in 0..<6 where !thing.isHittable { app.swipeUp() }

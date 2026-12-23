@@ -1,29 +1,35 @@
 import SwiftUI
 
-/// The whole path: eight stages, each a famous tune whose notes fill in as things are learned. The stage the learner is
-/// in is open, with the next thing to learn, the others behind it and the songs of the stage. Nothing is locked.
-/// On a wide screen the map stays on the left and the picked thing or song opens on the right.
+/// The path, one stage at a time: a famous tune whose notes fill in as things are learned, the next thing to learn, the
+/// others by area, and the songs of the stage. The strip at the top leads to the other stages. Nothing is locked.
+/// On a wide screen the stage stays on the left and the picked thing or song opens on the right.
 struct LearningPathView: View {
     let close: () -> Void
+    /// Opens the songbook at a stage. Without it a stage shows all its songs itself.
+    var openSongbook: ((Int) -> Void)?
     @Environment(\.library) private var library
     @Environment(ProgressStore.self) private var progress
     @Environment(PathModel.self) private var path
     @AppStorage("song.last") private var lastSongID = ""
     @State private var pages: [MapPage] = []
-    /// The stages opened or closed by hand. The learner's own stage is open until closed.
-    @State private var toggled: Set<Int> = []
-    @State private var showsAll: Set<Int> = []
+    /// The stage picked in the strip. nil follows the learner.
+    @State private var picked: Int?
+    @State private var openArea: Thing.Area?
     /// The filled notes of each tune as drawn. They catch up when the map is in view again, so the learner sees a new note ink in.
     @State private var inked: [Int: Int] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What the right side shows until something is picked. It stays while the learner works on it.
     @State private var firstShown: Thing.ID?
     @State private var player = ScorePlayer()
-    @State private var playingStage: Int?
     @Environment(PianoSound.self) private var sound
 
-    /// How many things and songs a stage lists before "Show all".
-    private static let shortList = 5
+    @ScaledMetric(relativeTo: .body) private var songCardWidth: CGFloat = 200
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// How many songs a stage shows before the songbook has the rest.
+    private static let songCount = 4
+
+    private var stage: Int { picked ?? path.stage }
 
     var body: some View {
         GeometryReader { geometry in
@@ -75,30 +81,43 @@ struct LearningPathView: View {
     }
 
     /// On the right the picked page takes the place of the one before, on a phone it opens over the map.
-    private func open(_ page: MapPage) { pages = [page] }
+    private func open(_ page: MapPage) {
+        // The map waits at this stage, also when the last thing of it was learned on the page.
+        picked = stage
+        pages = [page]
+    }
+
+    private func show(_ stage: Int) {
+        player.stop()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            picked = stage
+            openArea = nil
+        }
+    }
 
     private func mapPage(isWide: Bool) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Your path").font(.screenTitle).foregroundStyle(Color.textPrimary).padding(.bottom, 12)
-                    ForEach(path.map.stages) { stage in
-                        Divider()
-                        section(stage).padding(.vertical, 18).id(stage.number)
-                    }
+        VStack(spacing: 0) {
+            StageStrip(stage: Binding { stage } set: { show($0) })
+                .padding(.horizontal, 12)
+                .frame(maxWidth: 720)
+            Divider()
+            if let shown = path.map.stages.first(where: { $0.number == stage }) {
+                ScrollView {
+                    page(shown, isWide: isWide)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 22)
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: 680)
+                        .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 680)
-                .frame(maxWidth: .infinity)
+                // Each stage starts at its top.
+                .id(stage)
+                .transition(.opacity)
             }
-            // The learner's own stage is in view, with what is done above it.
-            .onAppear { if path.stage > 1, pages.isEmpty { proxy.scrollTo(path.stage, anchor: .top) } }
         }
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle("Your path")
         .navigationBarTitleDisplayMode(.inline)
-        // In the bar, because the page opens at the learner's stage, with its title above that.
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text("\(path.learnedCount) of \(path.map.things.count) things learned")
@@ -115,147 +134,229 @@ struct LearningPathView: View {
 
     // MARK: A stage
 
-    private func isOpen(_ stage: Int) -> Bool { (stage == path.stage) != toggled.contains(stage) }
-
-    @ViewBuilder private func section(_ stage: LearningMap.Stage) -> some View {
+    private func page(_ stage: LearningMap.Stage, isWide: Bool) -> some View {
         let things = path.map.things(inStage: stage.number)
         let learned = path.learnedCount(inStage: stage.number)
         let isHere = stage.number == path.stage
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                Button { withAnimation(.easeInOut(duration: 0.25)) { toggled.formSymmetricDifference([stage.number]) } } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(stage.number)").foregroundStyle(isHere ? Color.accent : Color.textSecondary)
-                            Text(stage.title).foregroundStyle(Color.textPrimary)
-                            Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.textSecondary)
-                                .rotationEffect(.degrees(isOpen(stage.number) ? 180 : 0))
-                        }
-                        .font(isHere ? .system(.title2, design: .serif).weight(.semibold) : .cardTitle)
-                        Text(isOpen(stage.number) || things.isEmpty ? stage.summary : tuneText(stage.number, learned: learned, count: things.count))
-                            .font(.subheadline).foregroundStyle(Color.textSecondary)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(stage.title)
+                        .font(.system(.largeTitle, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("path-stage")
+                    Text(stage.summary).foregroundStyle(Color.textSecondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Stage \(stage.number), \(stage.title)")
-                .accessibilityValue(things.isEmpty ? stage.summary : "\(learned) of \(things.count) things learned")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(isOpen(stage.number) ? "Closes the stage" : "Shows what the stage has")
-                .accessibilityIdentifier("stage-\(stage.number)")
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if learned > 0 { playButton(stage.number, learned: learned) }
             }
-            // Only where the learner is or has been: a stage ahead stays quiet, with its name and one line.
+            if !isHere {
+                Button("Back to my stage") { show(path.stage) }
+                    .fontWeight(.semibold).foregroundStyle(Color.accent)
+                    .frame(minHeight: 44)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("path-back")
+            }
+            // Only where the learner is or has been: a stage ahead stays quiet.
             if isHere || learned > 0, let tune = StageTune.all[stage.number] {
-                VStack(alignment: .leading, spacing: 2) {
-                    TuneStaff(steps: tune.steps, filled: Double(inked[stage.number] ?? learned), showsNext: isHere)
-                    // The name alone tells what the notes are. The learner asked for no more text here.
-                    if isHere {
-                        Text(tune.title)
-                            .font(.footnote).foregroundStyle(Color.textSecondary)
-                            .accessibilityIdentifier("path-tune")
-                    }
+                TuneStaff(steps: tune.steps, filled: Double(inked[stage.number] ?? learned), showsNext: isHere, gap: 8)
+                    .padding(.top, 14)
+                // The name alone tells what the notes are. The learner asked for no more text here.
+                Text(tune.title).font(.footnote).foregroundStyle(Color.textSecondary).accessibilityIdentifier("path-tune")
+            }
+            if isHere, let next = path.upNext.first { nextCard(next, isWide: isWide).padding(.top, 20) }
+            ForEach(stage.goals ?? [], id: \.self) { goal in
+                Text(goal).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary).padding(.vertical, 14)
+                Divider()
+            }
+            VStack(spacing: 0) {
+                ForEach(ThingGroup.groups(of: things)) { group in
+                    row(of: group, isHere: isHere)
+                    Divider()
                 }
             }
-            if isOpen(stage.number) {
-                if things.isEmpty {
-                    ForEach(stage.goals ?? [], id: \.self) { Text($0).foregroundStyle(Color.textPrimary).padding(.vertical, 4) }
-                } else {
-                    if isHere, let next = path.upNext.first { nextCard(next) }
-                    list(of: things, stage: stage.number, isHere: isHere)
-                }
-                songList(stage.number, isHere: isHere)
-            }
+            .padding(.top, 12)
+            songShelf(stage.number)
+            if let following = path.map.stages.first(where: { $0.number == stage.number + 1 }) { followingStage(following) }
         }
-    }
-
-    private func tuneText(_ stage: Int, learned: Int, count: Int) -> String {
-        let title = StageTune.all[stage]?.title ?? ""
-        if learned == 0 { return "\(count) things to learn" }
-        if learned == count { return "\(title), complete" }
-        return "\(count - learned) \(count - learned == 1 ? "note" : "notes") left of \(title)"
     }
 
     /// Plays the notes of the tune the learner has earned so far.
     private func playButton(_ stage: Int, learned: Int) -> some View {
-        let isPlaying = playingStage == stage && player.isPlaying
-        return PlayButton(isPlaying: isPlaying, label: "Hear your \(StageTune.all[stage]?.title ?? "tune") so far") {
-            if isPlaying { player.stop(); return }
+        PlayButton(isPlaying: player.isPlaying, label: "Hear your \(StageTune.all[stage]?.title ?? "tune") so far") {
+            if player.isPlaying { player.stop(); return }
             guard let score = StageTune.all[stage]?.score(stage: stage), !score.events.isEmpty else { return }
             let last = score.events[min(learned, score.events.count) - 1]
-            playingStage = stage
             player.play(score, bars: 1...score.barCount, hands: .right, beats: 0..<(last.start + last.beats), sound: sound)
         }
     }
 
-    private func nextCard(_ thing: Thing) -> some View {
-        let state = path.state(of: thing)
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(thing.title).font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
-                Text(thing.why).foregroundStyle(Color.textPrimary)
-            }
-            Button { open(.thing(thing.id)) } label: {
-                Text(state.state == .new ? "Learn it" : "Go on").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.primary)
-            .accessibilityIdentifier("path-next")
+    /// The one thing to do now, larger than all else. On a wide screen it is open on the right already, so there the card
+    /// itself leads back to it and the page has one brass button only.
+    @ViewBuilder private func nextCard(_ thing: Thing, isWide: Bool) -> some View {
+        let text = VStack(alignment: .leading, spacing: 6) {
+            Text(thing.title).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
+            Text(thing.why).foregroundStyle(Color.textPrimary)
         }
-        .padding(16)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        let card = RoundedRectangle(cornerRadius: .cornerRadius)
+        if isWide {
+            Button { open(.thing(thing.id)) } label: { text.padding(20).background(Color.surface, in: card).contentShape(card) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("path-next")
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                text
+                Button { open(.thing(thing.id)) } label: {
+                    Text(path.state(of: thing).state == .new ? "Learn it" : "Go on").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("path-next")
+            }
+            .padding(20)
+            .background(Color.surface, in: card)
+        }
     }
 
-    /// In the learner's stage what to learn next comes first, in every other stage the order of the map.
-    private func list(of things: [Thing], stage: Int, isHere: Bool) -> some View {
-        let isLong = showsAll.contains(stage)
-        let next = path.upNext.first
-        let short = isHere ? Array(path.upNext.filter { $0.id != next?.id && $0.stage == stage }.prefix(Self.shortList)) : Array(things.prefix(Self.shortList))
-        let rows = isLong ? things : short
+    // MARK: The things, by area
+
+    /// A row for each area, with a note head for each of its things. It opens to show them by name.
+    private func row(of group: ThingGroup, isHere: Bool) -> some View {
+        let isOpen = openArea == group.area
+        let next = isHere ? path.upNext.first?.id : nil
         return VStack(spacing: 0) {
-            ForEach(rows) { thing in
-                let state = path.state(of: thing)
-                Button { open(.thing(thing.id)) } label: {
-                    MapRow(look: isHere && thing.id == next?.id ? .next : state.look, title: thing.title, value: state.stateText ?? thing.area.title)
+            Button { withAnimation(.easeInOut(duration: 0.25)) { openArea = isOpen ? nil : group.area } } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.area.title).fontWeight(.semibold).foregroundStyle(Color.textPrimary)
+                        if !isOpen {
+                            Text(group.summary(path.states, next: next))
+                                .font(.subheadline).foregroundStyle(Color.textSecondary)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        }
+                        if dynamicTypeSize.isAccessibilitySize { heads(of: group, next: next) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !dynamicTypeSize.isAccessibilitySize { heads(of: group, next: next) }
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.textSecondary)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("thing-\(thing.id)")
-                Divider()
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 10)
+                .frame(minHeight: 64)
+                .contentShape(Rectangle())
             }
-            if things.count > rows.count || isLong {
-                Button { withAnimation(.easeInOut(duration: 0.25)) { showsAll.formSymmetricDifference([stage]) } } label: {
-                    Text(isLong ? "Show fewer" : "Show all \(things.count)")
-                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.textPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(group.area.title)
+            .accessibilityValue("\(group.learnedCount(path.states)) of \(group.things.count) learned")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(isOpen ? "Hides its things" : "Shows its things")
+            .accessibilityIdentifier("area-\(group.area.rawValue)")
+            if isOpen {
+                VStack(spacing: 0) {
+                    ForEach(group.things) { thing in
+                        let isNext = thing.id == next
+                        Button { open(.thing(thing.id)) } label: {
+                            MapRow(look: isNext ? .next : path.state(of: thing).look, title: thing.title,
+                                   value: isNext ? "Next" : path.state(of: thing).stateText, isStrong: isNext, highlightsValue: isNext)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("thing-\(thing.id)")
+                    }
+                }
+                .padding(.bottom, 10)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    /// Learned ones first, so the row reads as how much is done.
+    private func heads(of group: ThingGroup, next: Thing.ID?) -> some View {
+        let order: [MapHead.Look] = [.full, .half, .next, .open]
+        let looks = group.things.map { $0.id == next ? MapHead.Look.next : path.state(of: $0).look }
+        let sorted = order.flatMap { look in looks.filter { $0 == look } }
+        return HStack(spacing: -5) {
+            ForEach(Array(sorted.enumerated()), id: \.offset) { MapHead(look: $1) }
+        }
+        .fixedSize()
+    }
+
+    // MARK: Songs
+
+    /// The nearest songs as small cards with their first notes, so they never look like things to learn.
+    @ViewBuilder private func songShelf(_ stage: Int) -> some View {
+        let songs = path.songs(inStage: stage)
+        if !songs.isEmpty {
+            Text("Songs").font(.system(.title2, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 30)
+                .padding(.bottom, 12)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(openSongbook == nil ? songs : Array(songs.prefix(Self.songCount)), id: \.score.id, content: songCard)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .scrollIndicators(.hidden)
+            // The cards slide under the edge of the page, not under the edge of the text.
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .padding(.horizontal, -20)
+            if let openSongbook {
+                Button { openSongbook(stage) } label: {
+                    Text(songs.count == 1 ? "Show it in the songbook" : "All \(songs.count) songs of this stage")
+                        .fontWeight(.medium).foregroundStyle(Color.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("stage-\(stage)-all")
+                .accessibilityIdentifier("path-songbook")
             }
         }
     }
 
-    @ViewBuilder private func songList(_ stage: Int, isHere: Bool) -> some View {
-        let songs = path.songs(inStage: stage)
-        if !songs.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Songs of this stage").font(.cardTitle).foregroundStyle(Color.textPrimary).padding(.top, 8)
-                ForEach(songs, id: \.score.id) { song in
-                    let distance = path.distance(to: song)
-                    let isImport = song.score.importedAt != nil
-                    Button { open(.song(song.score.id)) } label: {
-                        MapRow(look: nil, title: song.score.title,
-                               detail: isImport ? (song.score.composer.isEmpty ? "Your import" : "\(song.score.composer), your import") : song.score.composer,
-                               value: distance.missing.isEmpty ? "Ready to play" : "\(distance.missing.count) to learn",
-                               highlightsValue: distance.reach != .later)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("path-song-\(song.score.id)")
-                    if song.score.id != songs.last?.score.id { Divider() }
-                }
+    private func songCard(_ song: MapProgress.DemandingSong) -> some View {
+        let distance = path.distance(to: song)
+        let isImport = song.score.importedAt != nil
+        return Button { open(.song(song.score.id)) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                OpeningStaff(notes: SongFinder.opening(of: song.score)).frame(height: 56).accessibilityHidden(true)
+                Text(song.score.title).font(.system(.headline, design: .serif)).foregroundStyle(Color.textPrimary)
+                Text(isImport ? (song.score.composer.isEmpty ? "Your import" : "\(song.score.composer), your import") : song.score.composer)
+                    .font(.footnote).foregroundStyle(Color.textSecondary)
+                Text(distance.missing.isEmpty ? "Ready to play" : "\(distance.missing.count) to learn")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(distance.reach == .later ? Color.textSecondary : Color.accent)
+                    .padding(.top, 6)
             }
+            .lineLimit(1)
+            .padding(14)
+            .frame(width: songCardWidth, alignment: .leading)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("path-song-\(song.score.id)")
+    }
+
+    /// At the foot of a stage, like turning the page.
+    private func followingStage(_ stage: LearningMap.Stage) -> some View {
+        Button { show(stage.number) } label: {
+            HStack(spacing: 12) {
+                Text("\(stage.number)").foregroundStyle(stage.number == path.stage ? Color.accent : Color.textSecondary)
+                Text(stage.title).foregroundStyle(Color.textPrimary).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.textSecondary)
+            }
+            .font(.system(.title3, design: .serif))
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { Divider() }
+        .padding(.top, 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Stage \(stage.number), \(stage.title)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("path-following")
     }
 }
