@@ -480,7 +480,7 @@ struct SheetMusicPDFTests {
     }
 
     @Test func aLeftHandSkipsUnknownChordsAndKeepsTheSlashBass() {
-        let chords = [ScoreChord(start: 0, name: "Caug"), ScoreChord(start: 4, name: "C/G"), ScoreChord(start: 5, name: "C")]
+        let chords = [ScoreChord(start: 0, name: "Calt"), ScoreChord(start: 4, name: "C/G"), ScoreChord(start: 5, name: "C")]
         let events = SheetMusicPDF.leftHand(for: chords, until: 6)
         #expect(events.map { "\($0.start) \($0.beats) \($0.midi)" } == ["4.0 0.5 [43]", "4.5 0.5 [48]", "5.0 1.0 [48, 55, 60]"])
     }
