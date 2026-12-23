@@ -392,8 +392,8 @@ struct SongsView: View {
             if isReady { ReadySongRow(item: item) { open(item) } } else { nearRow(item) }
         }
         // On its way up a song changes its look at once, without a fade that would show both. Only its place is animated:
-        // the group keeps what is inside in step with it.
-        .transaction { if movingUp.contains(item.id) { $0.animation = nil } }
+        // the group keeps what is inside in step with it. Before it sets off its bars still take their ink slowly.
+        .transaction { if held == nil, movingUp.contains(item.id) { $0.animation = nil } }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         // On paper, over the songs it passes.
         .background(movingUp.contains(item.id) ? Color.appBackground : .clear)
