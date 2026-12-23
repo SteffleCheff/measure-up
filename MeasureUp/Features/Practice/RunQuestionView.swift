@@ -164,23 +164,36 @@ private struct RunMusic: View {
     var isExample = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var width: CGFloat = 0
-    /// As high as the piece, or less when it has to scroll.
-    @State private var height: CGFloat = 170
+    /// How high the whole piece is at each size, the largest size first.
+    @State private var heights: [CGFloat] = []
 
-    private var staff: GrandStaffView {
+    private static let sizes: [CGFloat] = [1, 0.9, 0.8]
+    private var spacing: CGFloat { isShort || isExample ? 7 : sizeClass == .regular ? 12 : 8 }
+
+    private func staff(size: CGFloat = 1) -> GrandStaffView {
         GrandStaffView(score: run.score, hands: run.hands, cursor: session.runBeat ?? session.rhythmPlayer.current?.start, marks: session.rhythmMarks,
                        showsChords: run.keys == .tuneAndChords, showsBass: run.keys != .tuneAndChords && run.score.events.contains { $0.hand == .left },
-                       spacing: isShort || isExample ? 7 : sizeClass == .regular ? 12 : 8)
+                       spacing: spacing * size)
     }
 
     var body: some View {
-        staff
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .onChange(of: [width.description, run.score.id], initial: true) { if width > 0 { height = max(staff.fullHeight(width: width), 120) } }
-            .frame(minHeight: isExample ? min(max(height, 170), 260) : nil, maxHeight: isExample ? min(max(height, 170), 260) : height)
-            .padding(12)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+        let example = max(heights.first { $0 <= 260 } ?? (heights.isEmpty ? 170 : 260), 170)
+        // A little smaller before a line is cut. Only a long piece scrolls.
+        ViewThatFits(in: .vertical) {
+            ForEach(Array(zip(Self.sizes, heights)), id: \.0) { size, height in
+                staff(size: size).frame(height: height)
+            }
+            staff().frame(maxHeight: heights.first ?? 170)
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: [width.description, spacing.description, run.score.id], initial: true) {
+            if width > 0 { heights = Self.sizes.map { staff(size: $0).fullHeight(width: width) } }
+        }
+        .frame(minHeight: isExample ? example : nil, maxHeight: isExample ? example : heights.first ?? 170)
+        .padding(12)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
     }
 }
 

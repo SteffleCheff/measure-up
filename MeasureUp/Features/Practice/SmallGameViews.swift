@@ -28,8 +28,11 @@ struct TuneQuestionView: View {
     private var contour: some View {
         GeometryReader { geometry in
             let events = tune.events, notes = tune.notes, length = events.last?.end ?? 1
-            let low = notes.min() ?? 60, span = max((notes.max() ?? 72) - low, 1), size = min(isShort ? 16 : 24, geometry.size.width / CGFloat(events.count + 1))
-            ForEach(Array(events.enumerated()), id: \.offset) { index, event in
+            // As far apart as the notes last, but the short ones keep room for their dot.
+            let shortest = 0.5 * length / Double(max(events.count, 1)), rooms = events.map { max($0.beats, shortest) }
+            let room = geometry.size.width / rooms.reduce(0, +), narrowest = room * (rooms.min() ?? 1)
+            let low = notes.min() ?? 60, span = max((notes.max() ?? 72) - low, 1), size = min(isShort ? 16 : 24, narrowest * 0.85)
+            ForEach(events.indices, id: \.self) { index in
                 let isFound = index < session.tunePosition
                 let height = isFound ? CGFloat(notes[index] - low) / CGFloat(span) : 0.5
                 let color = index < tune.heard ? Color.accent : .onTime
@@ -37,7 +40,7 @@ struct TuneQuestionView: View {
                     .overlay(Circle().strokeBorder(isFound ? color : index == session.tunePosition ? Color.textPrimary : .textSecondary, lineWidth: 2))
                     .frame(width: size, height: size)
                     .scaleEffect(index == session.tunePosition ? 1.15 : 1)
-                    .position(x: size / 2 + (geometry.size.width - size) * event.start / length, y: size / 2 + (geometry.size.height - size) * (1 - height))
+                    .position(x: size / 2 + room * rooms[..<index].reduce(0, +), y: size / 2 + (geometry.size.height - size) * (1 - height))
                     .animation(.easeOut(duration: 0.25), value: isFound)
             }
         }
