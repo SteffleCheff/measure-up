@@ -163,37 +163,59 @@ private struct RunMusic: View {
     var isShort = false
     var isExample = false
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var width: CGFloat = 0
-    /// How high the whole piece is at each size, the largest size first.
-    @State private var heights: [CGFloat] = []
+    /// The room for the card, which does not depend on what is in it.
+    @State private var room: CGSize = .zero
+    /// The whole piece at each size, the largest size first.
+    @State private var choices: [MusicFit] = []
 
-    private static let sizes: [CGFloat] = [1, 0.9, 0.8]
+    private static let padding: CGFloat = 12
+    private static let noteHeight: CGFloat = 26
     private var spacing: CGFloat { isShort || isExample ? 7 : sizeClass == .regular ? 12 : 8 }
+    private var isLooking: Bool { session.lookLeft > 0 && !isExample }
 
-    private func staff(size: CGFloat = 1) -> GrandStaffView {
+    private func staff(size: CGFloat) -> GrandStaffView {
         GrandStaffView(score: run.score, hands: run.hands, cursor: session.runBeat ?? session.rhythmPlayer.current?.start, marks: session.rhythmMarks,
                        showsChords: run.keys == .tuneAndChords, showsBass: run.keys != .tuneAndChords && run.score.events.contains { $0.hand == .left },
-                       spacing: spacing * size)
+                       spacing: spacing * size, showsWholeLines: true)
+    }
+
+    private var fit: MusicFit? {
+        let height = (isExample ? 284 : room.height) - 2 * Self.padding
+        guard let fit = MusicFit.best(of: choices, room: height), !fit.showsAll, isLooking else { return MusicFit.best(of: choices, room: height) }
+        return MusicFit.best(of: choices, room: height - Self.noteHeight)
     }
 
     var body: some View {
-        let example = max(heights.first { $0 <= 260 } ?? (heights.isEmpty ? 170 : 260), 170)
-        // A little smaller before a line is cut. Only a long piece scrolls.
-        ViewThatFits(in: .vertical) {
-            ForEach(Array(zip(Self.sizes, heights)), id: \.0) { size, height in
-                staff(size: size).frame(height: height)
+        let fit = fit, exampleHeight = (fit?.height ?? 146) + 2 * Self.padding
+        Color.clear
+            .frame(minHeight: isExample ? exampleHeight : nil,
+                   maxHeight: isExample ? exampleHeight : (choices.first?.height ?? 146) + 2 * Self.padding)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+            .onChange(of: [room.width.description, spacing.description, run.score.id], initial: true) { measure() }
+            .overlay {
+                if let fit {
+                    VStack(spacing: 0) {
+                        staff(size: fit.size)
+                            .frame(height: fit.height)
+                            .padding(Self.padding)
+                            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+                            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
+                        if isLooking, !fit.showsAll {
+                            Text("Swipe up to see the rest").font(.footnote).foregroundStyle(Color.textSecondary)
+                                .frame(height: Self.noteHeight, alignment: .bottom)
+                        }
+                    }
+                }
             }
-            staff().frame(maxHeight: heights.first ?? 170)
+    }
+
+    private func measure() {
+        let width = room.width - 2 * Self.padding
+        guard width > 0 else { return }
+        choices = [1, 0.9, 0.8].map { size in
+            let heights = staff(size: size).lineHeights(width: width)
+            return MusicFit(size: size, lineCount: heights.count, lineHeight: heights.max() ?? 0)
         }
-        .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onChange(of: [width.description, spacing.description, run.score.id], initial: true) {
-            if width > 0 { heights = Self.sizes.map { staff(size: $0).fullHeight(width: width) } }
-        }
-        .frame(minHeight: isExample ? example : nil, maxHeight: isExample ? example : heights.first ?? 170)
-        .padding(12)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-        .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
     }
 }
 
