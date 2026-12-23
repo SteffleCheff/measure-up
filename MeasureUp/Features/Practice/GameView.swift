@@ -21,13 +21,13 @@ struct GameView: View {
             if let report {
                 ReportView(report: report, isShort: isShort, onPlayAgain: playAgain, onDone: { dismiss() })
             } else {
-                if !isShort { points }
+                if !isShort, !isLooking { points }
                 Spacer(minLength: 0)
                 // Written music takes the room it needs before the empty space around it does.
                 QuestionView(session: session, isShort: isShort)
                     .layoutPriority(session.game.hasSheetMusic ? 1 : 0)
                 Spacer(minLength: 0)
-                feedback
+                if !isLooking { feedback }
                 if needsKeyboard {
                     // A little room of keyBed around the keys, so they do not touch the screen edge.
                     // Key Finder asks for the names, so the keys do not show them.
@@ -63,10 +63,12 @@ struct GameView: View {
         }
     }
 
+    /// The learner looks at a new piece: nothing to play or count yet, so the music gets the room.
+    private var isLooking: Bool { session.game == .sightReading && session.lookLeft > 0 }
+
     private var needsKeyboard: Bool {
         if case .ear(let ear) = session.question { return !ear.melody.isEmpty }
-        // Nothing to play while the learner looks at a new piece.
-        if session.game == .sightReading, session.lookLeft > 0 { return false }
+        if isLooking { return false }
         // On a phone on its side the music needs the room, and the learner plays on the piano.
         return !(isShort && session.game.hasSheetMusic && midi.isConnected)
     }
