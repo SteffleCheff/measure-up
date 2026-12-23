@@ -324,36 +324,35 @@ struct SongsView: View {
 
     // MARK: For you
 
+    /// A phone shows one list. A song that becomes ready stays the same row in it and only takes another place, so it is
+    /// drawn once all the way up. The cards of an iPad are in two grids.
     private var forYou: some View {
         let shelves = held ?? path.shelves
         let ready = showsAllReady ? shelves.ready : Array(shelves.ready.prefix(Self.readyCount))
         return VStack(alignment: .leading, spacing: 0) {
-            if !shelves.ready.isEmpty {
-                heading("Ready to play").padding(.bottom, isWide ? 10 : 0).accessibilityIdentifier("songs-ready")
-                LazyVGrid(columns: columns(3), spacing: isWide ? 16 : 0) {
-                    ForEach(ready) { item in
-                        song(item) { if isWide { ReadySongCard(item: item) { open(item) } } else { ReadySongRow(item: item) { open(item) } } }
+            if isWide {
+                if !shelves.ready.isEmpty {
+                    readyHeading.padding(.bottom, 10)
+                    LazyVGrid(columns: columns(3), spacing: 16) {
+                        ForEach(ready) { item in movingCard(item) { ReadySongCard(item: item) { open(item) } } }
+                    }
+                    // The songs that move up pass over the ones below.
+                    .zIndex(1)
+                    if shelves.ready.count > Self.readyCount { allReadyLine(shelves) }
+                }
+                if !shelves.near.isEmpty {
+                    nearHeading(shelves).padding(.bottom, 10)
+                    LazyVGrid(columns: columns(3), alignment: .leading, spacing: 16) {
+                        ForEach(shelves.near) { item in movingCard(item) { nearRow(item) } }
                     }
                 }
-                // The songs that move up pass over the ones below.
-                .zIndex(1)
-                if shelves.ready.count > Self.readyCount {
-                    line(showsAllReady ? "Show fewer" : "Show all \(shelves.ready.count) songs you can play", detail: nil) { showsAllReady.toggle() }
-                        .accessibilityIdentifier("songs-allReady")
-                }
-            }
-            if !shelves.near.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    heading(shelves.hasNear ? "Nearly there" : "Nearest to you").accessibilityIdentifier("songs-near")
-                    if let most = shelves.mostNeeded, let thing = path.map.thing(most.thing) { tip(thing, count: most.count, of: shelves.near.count) }
-                }
-                .padding(.top, shelves.ready.isEmpty ? 0 : 20)
-                .padding(.bottom, isWide ? 10 : 0)
-                LazyVGrid(columns: columns(3), alignment: .leading, spacing: isWide ? 16 : 0) {
-                    ForEach(shelves.near) { item in
-                        song(item) {
-                            NearSongRow(item: item, newBars: path.shelves.item(item.id)?.newBars ?? item.newBars, ink: ink, map: path.map, isCard: isWide) { open(item) }
-                        }
+            } else {
+                ForEach(ForYouLine.lines(of: shelves, ready: ready, foldsReady: shelves.ready.count > Self.readyCount)) { line in
+                    switch line {
+                    case .readyHeading: readyHeading
+                    case .allReady: allReadyLine(shelves)
+                    case .nearHeading: nearHeading(shelves)
+                    case .song(let item, let isReady): row(item, isReady: isReady)
                     }
                 }
             }
@@ -365,17 +364,74 @@ struct SongsView: View {
         }
     }
 
-    /// A song that becomes ready moves from its old place to its new one.
-    private func song(_ item: SongShelves.Item, @ViewBuilder content: () -> some View) -> some View {
-        let isMovingUp = movingUp.contains(item.id)
-        return content()
-            // On paper while it passes over other songs. A card has its own.
-            .background(isMovingUp && !isWide ? Color.appBackground : .clear)
+    /// One line of the list on a phone. A song has the same id in both groups, so it moves from one to the other.
+    private enum ForYouLine: Identifiable {
+        case readyHeading, allReady, nearHeading
+        case song(SongShelves.Item, isReady: Bool)
+
+        var id: String {
+            switch self {
+            case .readyHeading: "heading:ready"
+            case .allReady: "line:all"
+            case .nearHeading: "heading:near"
+            case .song(let item, _): "song:\(item.id)"
+            }
+        }
+
+        static func lines(of shelves: SongShelves, ready: [SongShelves.Item], foldsReady: Bool) -> [ForYouLine] {
+            var lines: [ForYouLine] = []
+            if !ready.isEmpty { lines += [.readyHeading] + ready.map { .song($0, isReady: true) } }
+            if foldsReady { lines.append(.allReady) }
+            if !shelves.near.isEmpty { lines += [.nearHeading] + shelves.near.map { .song($0, isReady: false) } }
+            return lines
+        }
+    }
+
+    private func row(_ item: SongShelves.Item, isReady: Bool) -> some View {
+        Group {
+            if isReady { ReadySongRow(item: item) { open(item) } } else { nearRow(item) }
+        }
+        // On its way up a song changes its look at once, without a fade that would show both. Only its place is animated:
+        // the group keeps what is inside in step with it.
+        .transaction { if movingUp.contains(item.id) { $0.animation = nil } }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        // On paper, over the songs it passes.
+        .background(movingUp.contains(item.id) ? Color.appBackground : .clear)
+        .geometryGroup()
+        .contextMenu { importActions(item) }
+        .zIndex(movingUp.contains(item.id) ? 1 : 0)
+    }
+
+    private func nearRow(_ item: SongShelves.Item) -> some View {
+        NearSongRow(item: item, newBars: path.shelves.item(item.id)?.newBars ?? item.newBars, ink: ink, map: path.map, isCard: isWide) { open(item) }
+    }
+
+    /// A card that becomes ready moves from its old place to its new one.
+    private func movingCard(_ item: SongShelves.Item, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            // The words of a card stay inside it while it moves.
+            .geometryGroup()
             // By the top edge: the two looks of a song differ in height, and its title should not jump.
             .matchedGeometryEffect(id: item.id, in: songSpace, properties: .position, anchor: .topLeading)
             .contextMenu { importActions(item) }
             // One look takes over from the other at once: fading, both would show, a little apart.
-            .transition(isMovingUp ? .asymmetric(insertion: .identity, removal: .opacity.animation(nil)) : .opacity)
+            .transition(movingUp.contains(item.id) ? .asymmetric(insertion: .identity, removal: .opacity.animation(nil)) : .opacity)
+    }
+
+    private var readyHeading: some View { heading("Ready to play").accessibilityIdentifier("songs-ready") }
+
+    private func allReadyLine(_ shelves: SongShelves) -> some View {
+        line(showsAllReady ? "Show fewer" : "Show all \(shelves.ready.count) songs you can play", detail: nil) { showsAllReady.toggle() }
+            .accessibilityIdentifier("songs-allReady")
+    }
+
+    private func nearHeading(_ shelves: SongShelves) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading(shelves.hasNear ? "Nearly there" : "Nearest to you").accessibilityIdentifier("songs-near")
+            if let most = shelves.mostNeeded, let thing = path.map.thing(most.thing) { tip(thing, count: most.count, of: shelves.near.count) }
+        }
+        .padding(.top, shelves.ready.isEmpty ? 0 : 20)
+        .geometryGroup()
     }
 
     private func heading(_ title: String) -> some View {
@@ -393,6 +449,8 @@ struct SongsView: View {
                 MapHead(look: .next)
                 Text("\(count == all ? count == 2 ? "Both" : "All \(count)" : "\(count) of these \(all)") need \(thing.nameInSentence)")
                     .font(.subheadline)
+                    // New words replace the old ones at once, never both.
+                    .contentTransition(.identity)
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.leading)
             }
