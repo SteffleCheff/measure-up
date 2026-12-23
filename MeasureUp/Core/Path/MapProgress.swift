@@ -69,6 +69,8 @@ struct ThingProgress: Equatable {
     var done: Set<LearningStep> = []
     /// The last day the learner showed it.
     var lastShown: Date?
+    /// The day it became good enough to meet it in a song.
+    var knownSince: Date?
 
     /// Learned, also when it is due again: nothing that was learned is ever taken away.
     var isLearned: Bool { state == .learned || state == .due }
@@ -161,6 +163,7 @@ enum MapProgress {
             earlierPass(of: thing, passed: passed),
             showFrom.flatMap { from in shown.first { $0 >= from } },
         ].compactMap { $0 }.min()
+        progress.knownSince = [practised, learned].compactMap { $0 }.min()
 
         guard let learned else {
             if let showFrom {

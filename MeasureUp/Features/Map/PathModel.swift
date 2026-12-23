@@ -14,6 +14,8 @@ final class PathModel {
     private(set) var today = MapPlan()
     /// The song to play after the one being played now.
     private(set) var nextSong: Score?
+    /// The songbook, by what the learner can play.
+    private(set) var shelves = SongShelves()
     /// Whether the songs were read. Until then the map shows no songs.
     private(set) var isReady = false
     @ObservationIgnored private var demands: [String: SongDemands] = [:]
@@ -40,6 +42,7 @@ final class PathModel {
         stage = MapProgress.currentStage(map: map, states: states)
         today = MapPlan.today(map: map, states: states, songs: songs, lastSongID: lastSongID, isFinished: isFinished)
         nextSong = MapPlan.nextPiece(songs: songs, stage: stage, states: states, lastSongID: nil) { $0.id == lastSongID || isFinished($0) }?.score
+        shelves = SongShelves(songs: songs, states: states, plays: plays, lastSongID: lastSongID, nextSongID: nextSong?.id, isFinished: isFinished)
         let piece = songs.first { $0.score.id == today.piece?.id }
         upNext = MapProgress.upNext(map: map, states: states, piece: piece.map { SongDistance(demands: $0.demands, states: states) })
         return states.filter { $0.value.isLearned && passed[MapProgress.recordKey($0.key)] == nil }.map { ($0.key, $0.value.lastShown ?? .now) }

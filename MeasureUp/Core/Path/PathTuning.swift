@@ -93,4 +93,6 @@ nonisolated enum PathTuning {
     static let demandBars = 4
     /// A song with at most this many things missing is near.
     static let nearThings = 3
+    /// A song that became ready is new for the learner for this many days, or until it is played.
+    static let freshSongDays = 7
 }
