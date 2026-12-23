@@ -228,7 +228,8 @@ private struct PulseBeat: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let middle = geometry.size.width / 2
+            // A dot at its furthest still stands clear of the edge of the card.
+            let reach = max(geometry.size.width / 2 - 9, 0)
             ZStack {
                 Rectangle().fill(Color.textPrimary.opacity(isSilent ? 0.25 : 0.7)).frame(width: isSilent ? 1 : 2)
                     .padding(.vertical, 5)
@@ -236,7 +237,7 @@ private struct PulseBeat: View {
                     Circle().fill(abs(offset) <= BeatFollower.onTimeBand ? Color.onTime : .offBeat)
                         .frame(width: 14, height: 14)
                         // As far to the side as the ear can hear it, and never into the next beat.
-                        .offset(x: middle * offset / BeatFollower.closeBand)
+                        .offset(x: reach * min(max(offset / BeatFollower.closeBand, -1), 1))
                 } else if isMissed {
                     Circle().strokeBorder(Color.missedNote, lineWidth: 2).frame(width: 14, height: 14)
                 }
