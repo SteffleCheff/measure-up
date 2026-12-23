@@ -14,6 +14,8 @@ struct LearningPathView: View {
     /// The stage picked in the strip. nil follows the learner.
     @State private var picked: Int?
     @State private var openArea: Thing.Area?
+    /// The room left and right of a stage's page, which is at most `pageWidth` wide.
+    @State private var margin: CGFloat = 20
     /// The filled notes of each tune as drawn. They catch up when the map is in view again, so the learner sees a new note ink in.
     @State private var inked: [Int: Int] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,6 +29,7 @@ struct LearningPathView: View {
 
     /// How many songs a stage shows before the songbook has the rest.
     private static let songCount = 4
+    private static let pageWidth: CGFloat = 680
 
     private var stage: Int { picked ?? path.stage }
 
@@ -50,9 +53,10 @@ struct LearningPathView: View {
         }
         .background(Color.appBackground.ignoresSafeArea())
         .onAppear {
-            if firstShown == nil { firstShown = path.upNext.first?.id }
             if inked.isEmpty { inked = learnedByStage }
         }
+        // Not before the songs were read, because they change what comes next.
+        .onChange(of: path.isReady, initial: true) { if path.isReady, firstShown == nil { firstShown = path.upNext.first?.id } }
         .task(id: InkState(learned: path.learnedCount, isCovered: !pages.isEmpty)) { await inkNewNotes() }
         .onDisappear { player.stop() }
         .onChange(of: progress.plays.count) { refresh() }
@@ -101,14 +105,17 @@ struct LearningPathView: View {
                 .frame(maxWidth: 720)
             Divider()
             if let shown = path.map.stages.first(where: { $0.number == stage }) {
-                ScrollView {
-                    page(shown, isWide: isWide)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 22)
-                        .padding(.bottom, 24)
-                        .frame(maxWidth: 680)
-                        .frame(maxWidth: .infinity)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        page(shown, isWide: isWide)
+                            .padding(.horizontal, margin)
+                            .padding(.top, 22)
+                            .padding(.bottom, 24)
+                    }
+                    // A group near the foot of the screen opens in view, not below it.
+                    .onChange(of: openArea) { if let openArea { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(openArea) } } }
                 }
+                .onGeometryChange(for: CGFloat.self) { max(20, ($0.size.width - Self.pageWidth) / 2) } action: { margin = $0 }
                 // Each stage starts at its top.
                 .id(stage)
                 .transition(.opacity)
@@ -170,7 +177,7 @@ struct LearningPathView: View {
             }
             VStack(spacing: 0) {
                 ForEach(ThingGroup.groups(of: things)) { group in
-                    row(of: group, isHere: isHere)
+                    row(of: group, isHere: isHere).id(group.area)
                     Divider()
                 }
             }
@@ -293,15 +300,15 @@ struct LearningPathView: View {
                 .padding(.top, 30)
                 .padding(.bottom, 12)
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(songs.prefix(Self.songCount), id: \.score.id, content: songCard)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
             .scrollIndicators(.hidden)
-            // The cards slide under the edge of the page, not under the edge of the text.
-            .contentMargins(.horizontal, 20, for: .scrollContent)
-            .padding(.horizontal, -20)
+            // The cards slide under the edge of the screen, not under the edge of the text.
+            .contentMargins(.horizontal, margin, for: .scrollContent)
+            .padding(.horizontal, -margin)
             Button { openSongbook?(stage) } label: {
                 Text(songs.count == 1 ? "Show it in the songbook" : "All \(songs.count) songs of this stage")
                     .fontWeight(.medium).foregroundStyle(Color.textPrimary)
@@ -319,16 +326,19 @@ struct LearningPathView: View {
         return Button { open(.song(song.score.id)) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 OpeningStaff(notes: SongFinder.opening(of: song.score)).frame(height: 56).accessibilityHidden(true)
-                Text(song.score.title).font(.system(.headline, design: .serif)).foregroundStyle(Color.textPrimary)
+                Text(song.score.title).font(.system(.headline, design: .serif)).foregroundStyle(Color.textPrimary).lineLimit(2)
                 Text(isImport ? (song.score.composer.isEmpty ? "Your import" : "\(song.score.composer), your import") : song.score.composer)
-                    .font(.footnote).foregroundStyle(Color.textSecondary)
+                    .font(.footnote).foregroundStyle(Color.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
                 Text(distance.missing.isEmpty ? "Ready to play" : "\(distance.missing.count) to learn")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(distance.reach == .later ? Color.textSecondary : Color.accent)
                     .padding(.top, 6)
             }
-            .lineLimit(1)
+            .multilineTextAlignment(.leading)
             .padding(14)
+            // As high as the highest card of the shelf.
             .frame(width: songCardWidth, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .top)
             .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
         }
         .buttonStyle(.plain)

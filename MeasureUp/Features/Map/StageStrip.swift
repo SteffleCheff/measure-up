@@ -54,7 +54,14 @@ struct StageStrip: View {
         .padding(.bottom, 7)
         .padding(.horizontal, 3)
         .frame(maxWidth: .infinity, minHeight: 56)
-        .background(isShown ? Color.surface : .clear, in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
+        .background {
+            if isShown {
+                // The edge shows the tab in the dark, where paper and page are close.
+                let tab = UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12)
+                tab.fill(Color.surface)
+                tab.strokeBorder(Color.divider)
+            }
+        }
         .contentShape(Rectangle())
     }
 
