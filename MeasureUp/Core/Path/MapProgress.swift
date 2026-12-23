@@ -267,17 +267,21 @@ struct MapPlan: Equatable {
         return MapPlan(review: review, learn: MapProgress.upNext(map: map, states: states, piece: distance).first, piece: piece?.score)
     }
 
-    /// The song being learned, until it is finished. Then the one with the fewest things missing, at most at the learner's
-    /// stage, and of those the one that is furthest on the map.
+    private static let stageWeight = 3
+
+    /// The song being learned, until it is finished. Then a song at most at the learner's stage with few things missing,
+    /// where one stage further back weighs as much as `stageWeight` missing things: a learner at stage 3 has outgrown
+    /// the first tunes, even when nothing in them is missing.
     static func nextPiece(songs: [MapProgress.DemandingSong], stage: Int, states: [Thing.ID: ThingProgress],
                           lastSongID: Score.ID?, isFinished: (Score) -> Bool) -> MapProgress.DemandingSong? {
         let open = songs.filter { !isFinished($0.score) }
         if let current = open.first(where: { $0.score.id == lastSongID }) { return current }
         let near = open.filter { $0.demands.stage <= stage }
         return (near.isEmpty ? open : near).min { a, b in
-            let (first, second) = (SongDistance(demands: a.demands, states: states), SongDistance(demands: b.demands, states: states))
-            return (first.missing.count, near.isEmpty ? a.demands.stage : -a.demands.stage)
-                < (second.missing.count, near.isEmpty ? b.demands.stage : -b.demands.stage)
+            let cost = { (song: MapProgress.DemandingSong) in
+                SongDistance(demands: song.demands, states: states).missing.count + stageWeight * abs(song.demands.stage - stage)
+            }
+            return (cost(a), a.score.title) < (cost(b), b.score.title)
         }
     }
 }

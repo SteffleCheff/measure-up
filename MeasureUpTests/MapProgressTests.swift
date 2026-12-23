@@ -146,6 +146,16 @@ struct MapProgressTests {
         #expect(going.piece?.id == songs[0].id)
     }
 
+    @Test func theNextPieceIsNotOutgrown() {
+        let songs = SongLibrary.loadBundled().songs
+        let states = MapProgress.states(history: .init(), now: now)
+        let tune = SongDemands(demands: [], stage: 1, stageSource: .published)
+        let piece = SongDemands(demands: ["octaves", "leaps", "eighths"].map { .init(thing: $0, bars: [1]) }, stage: 3, stageSource: .published)
+        let next = { MapPlan.nextPiece(songs: [(songs[0], tune), (songs[1], piece)], stage: $0, states: states, lastSongID: nil) { _ in false }?.score.id }
+        #expect(next(3) == songs[1].id)
+        #expect(next(2) == songs[0].id, "never above the learner's stage")
+    }
+
     @Test func theLongestWaitingIsShownFirst() {
         let states = MapProgress.states(history: .init(passed: [MapProgress.recordKey("quarters"): day(-40), MapProgress.recordKey("eighths"): day(-60)]), now: now)
         #expect(MapProgress.toShow(states: states, now: now).map(\.id) == ["eighths", "quarters"])
