@@ -236,7 +236,7 @@ struct SongsView: View {
                             .contentShape(Rectangle())
                     }
                     .accessibilityAddTraits(isShown ? .isSelected : [])
-                    .accessibilityIdentifier("songs-look-\(look.id)")
+                    .accessibilityIdentifier("songs-look-\(look.rawValue)")
                 }
             }
             // The words of the switch start where the songs start.
