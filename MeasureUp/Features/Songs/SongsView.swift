@@ -373,9 +373,9 @@ struct SongsView: View {
             .background(isMovingUp && !isWide ? Color.appBackground : .clear)
             // By the top edge: the two looks of a song differ in height, and its title should not jump.
             .matchedGeometryEffect(id: item.id, in: songSpace, properties: .position, anchor: .topLeading)
+            .contextMenu { importActions(item) }
             // One look takes over from the other at once: fading, both would show, a little apart.
             .transition(isMovingUp ? .asymmetric(insertion: .identity, removal: .opacity.animation(nil)) : .opacity)
-            .contextMenu { importActions(item) }
     }
 
     private func heading(_ title: String) -> some View {
