@@ -110,12 +110,12 @@ final class MotionUITests: XCTestCase {
         sleep(2)
     }
 
-    /// Back from learning something: the brass bars turn to ink, then the songs move up to the ones that are ready.
+    /// Back from learning something: the brass bars turn to ink, then the songs move up to the ones that are ready. Without ledger lines, three songs wait.
     @MainActor
     func testSongsMoveUpMotion() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["RECORD_MOTION"] == "1", "only for recording the motion")
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-screen", "songs", "-withLearned", "-learnsWhenBack", "broken-chords"]
+        app.launchArguments = ["-uiTesting", "-screen", "songs", "-withLearned", "-learnsWhenBack", "ledger-lines"]
         app.launch()
         let tip = app.buttons["songs-tip"]
         XCTAssertTrue(tip.waitForExistence(timeout: 10))
