@@ -36,7 +36,7 @@ python3 -I - "$shots" "$base" body.md <<'PY'
 import os, sys
 shots, base, path = sys.argv[1:]
 sha = os.environ["SHA"]
-order = ["home", "songs", "path", "games", "song-setup", "song-practice"]
+order = ["home", "songs", "path", "games", "song-setup", "song-practice", "onboarding-instrument", "onboarding-heard"]
 names = sorted({f.split("-", 1)[1][:-4] for f in os.listdir(shots) if f.endswith(".png")},
                key=lambda name: (order.index(name) if name in order else len(order), name))
 
