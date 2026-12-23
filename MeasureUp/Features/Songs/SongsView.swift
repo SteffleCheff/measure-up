@@ -603,7 +603,7 @@ struct SongsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: 60)
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { RowLine() }
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)

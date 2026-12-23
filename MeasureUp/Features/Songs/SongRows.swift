@@ -48,7 +48,7 @@ struct ReadySongRow: View {
                 NewForYou()
             }
         }
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { RowLine() }
     }
 }
 
@@ -154,7 +154,7 @@ struct NearSongRow: View {
             .padding(.top, isCard ? 0 : 13)
             .padding(.bottom, isCard ? 0 : 15)
             .background(isCard ? Color.surface : .clear, in: RoundedRectangle(cornerRadius: .cornerRadius))
-            .overlay(alignment: .bottom) { if !isCard { Divider() } }
+            .overlay(alignment: .bottom) { if !isCard { RowLine() } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -224,8 +224,7 @@ struct PlainSongRow: View {
             }
             .multilineTextAlignment(.leading)
             .frame(minHeight: 60)
-            // In the stack a divider lies flat; alone in the label of a button that is a row, it stands upright.
-            .overlay(alignment: .bottom) { VStack(spacing: 0) { Divider() } }
+            .overlay(alignment: .bottom) { RowLine() }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -234,6 +233,11 @@ struct PlainSongRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("song-\(item.id)")
     }
+}
+
+/// The line under a song. In the stack a divider lies flat; alone in the label of a button that is a row, it stands upright.
+struct RowLine: View {
+    var body: some View { VStack(spacing: 0) { Divider() } }
 }
 
 /// What the progress of a song is made of, so the percentage is not a mystery.
