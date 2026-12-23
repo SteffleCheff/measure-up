@@ -72,6 +72,7 @@ struct TuneStaff: View, Animatable {
                     fresh.scaleBy(x: ink, y: ink)
                     fresh.translateBy(x: -x, y: -y(step))
                     fresh.fill(head, with: .color(.accent))
+                    fresh.fill(head, with: .color(.textPrimary.opacity(max(0, (ink - 0.5) * 2))))
                     let radius = gap * (1 + 1.6 * ink)
                     context.stroke(Path(ellipseIn: CGRect(x: x - radius, y: y(step) - radius, width: radius * 2, height: radius * 2)),
                                    with: .color(.accent.opacity(1 - ink)), lineWidth: 1.5)
