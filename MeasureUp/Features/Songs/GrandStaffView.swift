@@ -33,7 +33,8 @@ struct GrandStaffView: View {
             let lines = arrangement(of: layout, width: geometry.size.width)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 0) {
+                    // Lazy: each song card on iPad shows the first bars only, and drawing every line of every song froze the app.
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             let (bars, spacing) = line
                             let extra = layout.extraSpaces(bars: bars), between = showsBass ? layout.extraSpaceBetween(bars: bars) : 0
