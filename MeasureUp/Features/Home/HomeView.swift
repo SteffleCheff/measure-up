@@ -48,11 +48,15 @@ struct HomeView: View {
     @State private var heard: [Int] = []
     @State private var finder: SongFinder?
     @State private var lastHeard = Date.distantPast
-    /// The first songs of the songbook, worked out here once, so switching shelves never analyses the songs again.
-    @State private var songbookTop: [SongbookTop.Row] = []
-    /// The songbook's switch row and its first song, growing with the text size.
+    /// Which songs the songbook shows. Kept here, so the path can open it at a stage.
+    @State private var songbookPlace = SongbookPlace()
+    /// The songbook's switch between songs and games, its first heading and its first song, growing with the text size.
     @ScaledMetric(relativeTo: .title2) private var switchRowHeight: CGFloat = 48
-    @ScaledMetric(relativeTo: .body) private var firstRowHeight: CGFloat = 76
+    @ScaledMetric(relativeTo: .title2) private var headingHeight: CGFloat = 44
+    @ScaledMetric(relativeTo: .body) private var firstRowHeight: CGFloat = 64
+    @ScaledMetric(relativeTo: .body) private var firstCardHeight: CGFloat = 150
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Namespace private var zoomSpace
 
     var body: some View {
@@ -75,9 +79,9 @@ struct HomeView: View {
         .accessibilityIdentifier("screen-home")
         // Under the open songbook home is out of reach, also for VoiceOver and its hit test.
         .accessibilityHidden(bookOpen)
-        .overlay { songbookCard.environment(\.songbookTop, songbookTop) }
+        .overlay { songbookCard.environment(path).environment(songbookPlace) }
         .fullScreenCover(item: $opened, onDismiss: inkNewResults) { opened in
-            cover(opened).environment(path).navigationTransition(.zoom(sourceID: opened.source, in: zoomSpace))
+            cover(opened).environment(path).environment(\.openSongbook) { openSongbook(at: $0) }.navigationTransition(.zoom(sourceID: opened.source, in: zoomSpace))
         }
         .sheet(isPresented: $showsSettings) { SettingsView() }
         .onNoteOn { note in
@@ -219,8 +223,12 @@ struct HomeView: View {
 
     private var cardHeaderHeight: CGFloat { SongbookCard.grabberStrip + switchRowHeight }
 
-    /// The closed songbook card's height above the bottom safe area: its switch and its first song.
-    private var closedCardHeight: CGFloat { cardHeaderHeight + firstRowHeight }
+    /// The closed songbook card's height above the bottom safe area: its two switches, its first heading and its first song.
+    /// A phone on its side has no room for more than the switches.
+    private var closedCardHeight: CGFloat {
+        let songs: CGFloat = verticalSizeClass == .compact ? 0 : headingHeight + (horizontalSizeClass == .regular ? firstCardHeight : firstRowHeight)
+        return cardHeaderHeight + SongsView.topRowHeight + songs
+    }
 
     /// Room at the foot of today for the closed songbook card and, while a piano listens, the notes it heard.
     private var footer: some View {
@@ -275,14 +283,6 @@ struct HomeView: View {
     private func refreshPeek() {
         refreshPath()
         finder = SongFinder(songs: library.songs)
-        songbookTop = SongbookTop.rows(songs: library.songs, lastSongID: lastSongID, progress: progress, next: path.nextSong,
-                                       todaySongID: todaySongID())
-    }
-
-    /// The song on today's plan, if there is one: the songbook's first row then is the next song on the path, not the same song twice.
-    private func todaySongID() -> String? {
-        let plan = todayPlan()
-        return plan.lazy.compactMap { if case .song(let score) = $0 { score.id } else { nil } }.first
     }
 
     // MARK: Play to open
@@ -360,6 +360,14 @@ struct HomeView: View {
     private static let pathSource = "path"
 
     private func openPath() { opened = .path }
+
+    /// From the path: the songbook opens under it at the stage, and the path closes.
+    private func openSongbook(at stage: Int) {
+        songbookPlace.show(stage: stage)
+        shelf = .songs
+        bookOpen = true
+        opened = nil
+    }
 
     /// Called when the songs or the results may have changed, before anything that reads the path.
     private func refreshPath() { path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID) }

@@ -5,8 +5,7 @@ import SwiftUI
 /// On a wide screen the stage stays on the left and the picked thing or song opens on the right.
 struct LearningPathView: View {
     let close: () -> Void
-    /// Opens the songbook at a stage. Without it a stage shows all its songs itself.
-    var openSongbook: ((Int) -> Void)?
+    @Environment(\.openSongbook) private var openSongbook
     @Environment(\.library) private var library
     @Environment(ProgressStore.self) private var progress
     @Environment(PathModel.self) private var path
@@ -295,7 +294,7 @@ struct LearningPathView: View {
                 .padding(.bottom, 12)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(openSongbook == nil ? songs : Array(songs.prefix(Self.songCount)), id: \.score.id, content: songCard)
+                    ForEach(songs.prefix(Self.songCount), id: \.score.id, content: songCard)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -303,16 +302,14 @@ struct LearningPathView: View {
             // The cards slide under the edge of the page, not under the edge of the text.
             .contentMargins(.horizontal, 20, for: .scrollContent)
             .padding(.horizontal, -20)
-            if let openSongbook {
-                Button { openSongbook(stage) } label: {
-                    Text(songs.count == 1 ? "Show it in the songbook" : "All \(songs.count) songs of this stage")
-                        .fontWeight(.medium).foregroundStyle(Color.textPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("path-songbook")
+            Button { openSongbook?(stage) } label: {
+                Text(songs.count == 1 ? "Show it in the songbook" : "All \(songs.count) songs of this stage")
+                    .fontWeight(.medium).foregroundStyle(Color.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("path-songbook")
         }
     }
 

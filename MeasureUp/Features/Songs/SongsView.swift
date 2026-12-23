@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// All songs. Pick one to practise it straight away, or import songs from a sheet music PDF.
-/// A tapped song opens on top with the whole screen. On iPad the songs are cards with a strip of their first bars;
-/// on iPhone they are a list of words, where the music would only crowd the rows.
+/// All songs. They open on what the learner can play: the songs that are ready, then the ones that need a few things
+/// first. "By stage" and "A to Z" list all of them. A song that is ready opens straight away, any other first says what
+/// there is to learn.
 struct SongsView: View {
     @Environment(\.library) private var library
     @Environment(AppEnvironment.self) private var app
+    @Environment(PathModel.self) private var path
+    @Environment(ProgressStore.self) private var progress
+    @Environment(SongbookPlace.self) private var place
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    /// The song being practised, if any.
-    @State private var path: [Score.ID] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPickingPDF = false
     @State private var isEnteringLink = false
     @State private var link = ""
@@ -19,27 +21,35 @@ struct SongsView: View {
     @State private var isReading = false
     @State private var songToEdit: Score?
     @State private var songToDelete: Score?
-    @State private var query = ""
     @State private var isEditing = false
     @State private var checkedIDs: Set<Score.ID> = []
     @State private var isSettingArtist = false
     @State private var newArtist = ""
     @State private var isDeletingChecked = false
-    @AppStorage("songOrder") private var order = SongOrder.title
+    /// The groups as they were when a page opened over them. They catch up when the list is in view again, so the
+    /// learner sees the bars turn to ink and the songs move up.
+    @State private var held: SongShelves?
+    /// 0 shows the bars that were just learned in brass, 1 in ink.
+    @State private var ink = 0.0
+    @State private var showsAllReady = false
+    @State private var scroll = ScrollPosition(edge: .top)
+    @FocusState private var isSearchFocused: Bool
+    @Namespace private var songSpace
     @AppStorage("song.last") private var lastSongID = ""
-    /// Worked out by home, so opening this shelf never analyses the songs.
-    @Environment(\.songbookTop) private var topRows
+
+    /// How many ready songs show before "Show all": two rows of cards, and on a phone "Nearly there" stays close.
+    private static let readyCount = 6
 
     var body: some View {
-        let shown = library.songs(matching: query, in: order)
-        let mine = shown.filter { library.importedIDs.contains($0.id) }
+        @Bindable var place = place
         // Only the songs the search shows, so a hidden song is never changed by surprise.
-        let checked = mine.filter { checkedIDs.contains($0.id) }
-        NavigationStack(path: $path) {
-            songList(shown: shown, mine: mine, checked: checked)
+        let checked = found.filter { checkedIDs.contains($0.id) }.map(\.score)
+        NavigationStack(path: $place.pages) {
+            songList(checked: checked)
                 .navigationDestination(for: Score.ID.self) { id in
                     if let score = library.songs.first(where: { $0.id == id }) { SongPracticeView(score: score) }
                 }
+                .mapDestinations()
         }
         .background(Color.appBackground.ignoresSafeArea())
         // A large iPhone in landscape has a regular width, but is too short for the cards.
@@ -47,7 +57,7 @@ struct SongsView: View {
         // Set here, not on the pushed screens: a hidden tab bar asked for there stays on iPhone.
         // On iPad the tabs float at the top and stay, because the navigation bars slide under them when they come back.
         // While editing the tab bar would cover the bar with the actions.
-        .toolbar(isEditing || !isWide && !path.isEmpty ? .hidden : .visible, for: .tabBar)
+        .toolbar(isEditing || !isWide && !place.pages.isEmpty ? .hidden : .visible, for: .tabBar)
         .fileImporter(isPresented: $isPickingPDF, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { importSong(from: url) }
         }
@@ -65,7 +75,7 @@ struct SongsView: View {
         }
         // A PDF opened in MeasureUp from Files or the share sheet.
         .onOpenURL { importSong(from: $0) }
-        .sheet(item: $newSong) { SongDetailsView(score: $0, isNew: true) { path = [$0.id] } }
+        .sheet(item: $newSong) { SongDetailsView(score: $0, isNew: true) { push($0.id) } }
         .sheet(item: $songToEdit) { SongDetailsView(score: $0, isNew: false) }
         .sheet(isPresented: Binding { songBook != nil } set: { if !$0 { songBook = nil } }) {
             SongBookImportView(songs: songBook ?? [])
@@ -86,56 +96,62 @@ struct SongsView: View {
             guard let screen = AppEnvironment.startScreen, screen.hasPrefix("song-"),
                   let song = library.songs.first(where: { $0.id == "ode-to-joy" }) else { return }
             // The practice clears the start screen, after it opened its settings for "song-setup".
-            path = [song.id]
+            place.pages = NavigationPath([song.id])
         }
+        // With the last import gone there is nothing left to show or edit.
+        .onChange(of: library.importedIDs.isEmpty) {
+            guard library.importedIDs.isEmpty, place.showsImports else { return }
+            stopEditing()
+            place.endSearch()
+        }
+        .task(id: place.pages.isEmpty) { if place.pages.isEmpty { await catchUp() } }
         // While a song is practised the songbook gives it the whole screen and cannot be pulled down.
-        .preference(key: SongbookBusyKey.self, value: !path.isEmpty)
+        .preference(key: SongbookBusyKey.self, value: !place.pages.isEmpty)
         .accessibilityIdentifier("screen-songs")
     }
 
-    private func songList(shown: [Score], mine: [Score], checked: [Score]) -> some View {
-        // The song practised last, so picking up where the learner left off is one tap. Its settings are kept.
-        // The same rows as at the foot of home, so the songbook opens where home left off.
-        // They stay while searching too: rows going away above the search field would take its focus.
-        let top = !isEditing ? topRows : []
-        let builtIn = shown.filter { !library.importedIDs.contains($0.id) }
-        // Without imported songs there is nothing to tell apart, unless the Continue row sits above. Built-in songs cannot be changed.
-        let builtInTitle = !mine.isEmpty ? "Built-in" : !top.isEmpty ? "All Songs" : nil
-        return Group {
-            // Editing checks rows in a list, on iPad too: it is rare, and a list shows the checkmarks best.
-            if isWide && !isEditing {
-                songCards(top: top, mine: mine, builtIn: builtIn, builtInTitle: builtInTitle)
-            } else {
-                List {
-                    // Always there, also when empty, so the search row under it keeps its place.
-                    Section {
-                        ForEach(top) { row in
-                            NavigationLink(value: row.score.id) { SongRow(score: row.score, detail: row.detail) }
-                                .listRowBackground(Color.clear)
-                                .listRowSeparatorTint(Color.divider)
-                        }
+    // MARK: The list
+
+    /// The songs of the search, or nothing while no search is on.
+    private var found: [SongShelves.Item] {
+        guard isFiltered else { return [] }
+        return path.shelves.songs(matching: place.query).filter { !place.showsImports || library.importedIDs.contains($0.id) }
+    }
+
+    private var isFiltered: Bool { place.isSearching && (place.showsImports || !place.query.trimmingCharacters(in: .whitespaces).isEmpty) }
+
+    private func songList(checked: [Score]) -> some View {
+        ScrollView {
+            // The row on top keeps its place whatever is under it, so the search field keeps its focus.
+            VStack(alignment: .leading, spacing: 0) {
+                Group { if place.isSearching { searchRow } else { switchRow } }
+                    .frame(height: Self.topRowHeight)
+                if isFiltered {
+                    results
+                } else {
+                    switch place.look {
+                    case .forYou: forYou
+                    case .stages: byStage
+                    case .titles: plainList(path.shelves.all, showsStage: true).padding(.top, 8)
                     }
-                    // Search, sort and import sit with the songs, under the rows of home, not in a bar: the songbook's header is
-                    // the same on both shelves.
-                    if !isEditing {
-                        searchRow
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
-                    section("My Songs", mine, isEditable: true)
-                    if !isEditing { section(builtInTitle, builtIn) }
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
+            .frame(maxWidth: isWide ? 1100 : 760)
+            .frame(maxWidth: .infinity)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+        .scrollPosition($scroll)
+        .scrollDismissesKeyboard(.immediately)
+        // Reading what the songs ask for takes a moment after launch.
+        .animation(.easeOut(duration: 0.2), value: path.isReady)
         .overlay {
             if isReading {
                 ProgressView("Reading sheet music…")
                     .padding(24)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            } else if !query.isEmpty, shown.isEmpty {
-                ContentUnavailableView.search(text: query)
+            } else if isFiltered, found.isEmpty, !isEditing {
+                ContentUnavailableView.search(text: place.query)
             }
         }
         // A song's practice is pushed over the songs and the header goes with it.
@@ -145,7 +161,9 @@ struct SongsView: View {
         .navigationTitle("Songs")
         // The songbook's header is the bar of the list.
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar { if isEditing { editToolbar(mine: mine, checked: checked) } }
+        .toolbar { if isEditing { editToolbar(mine: found.map(\.score), checked: checked) } }
+        .onChange(of: place.look) { scroll.scrollTo(edge: .top) }
+        .onChange(of: place.stage) { scroll.scrollTo(edge: .top) }
         .alert("Set Artist", isPresented: $isSettingArtist) {
             TextField("Unknown artist", text: $newArtist)
             Button("Cancel", role: .cancel) {}
@@ -161,89 +179,314 @@ struct SongsView: View {
         }
     }
 
-    /// Search, sort and import, above the songs.
+    /// A song that is ready opens straight away. Any other first says what there is to learn.
+    private func open(_ item: SongShelves.Item) {
+        if item.isReady { push(item.id) } else { push(MapPage.song(item.id)) }
+    }
+
+    private func push(_ page: some Hashable) {
+        isSearchFocused = false
+        held = path.shelves
+        ink = 0
+        place.pages.append(page)
+    }
+
+    /// Back in the list, the bars that were brass turn to ink, then the songs move to where they belong now.
+    private func catchUp() async {
+        guard let before = held else { return }
+        if let thing = AppEnvironment.learnsWhenBack {
+            AppEnvironment.learnsWhenBack = nil
+            progress.recordLearned([thing])
+        }
+        path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID)
+        let hasLearned = before.near.contains { item in path.shelves.item(item.id).map { $0.newBars != item.newBars } ?? false }
+        guard hasLearned, place.look == .forYou, !place.isSearching, !reduceMotion else {
+            held = nil
+            return
+        }
+        // After the page over the list has moved away.
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.7)) { ink = 1 }
+        try? await Task.sleep(for: .milliseconds(1000))
+        guard !Task.isCancelled else { return }
+        withAnimation(.spring(duration: 0.55, bounce: 0.08)) { held = nil }
+    }
+
+    // MARK: The row on top
+
+    static let topRowHeight: CGFloat = 52
+
+    /// Which songs to show, search and import. They sit with the songs, not in a bar: the songbook's header is the same on
+    /// both shelves.
+    private var switchRow: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(SongbookPlace.Look.allCases) { look in
+                    let isShown = look == place.look
+                    Button { place.look = look } label: {
+                        Text(look.rawValue)
+                            .font(.subheadline.weight(isShown ? .semibold : .regular))
+                            .foregroundStyle(isShown ? Color.textPrimary : Color.textSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(isShown ? Color.surface : .clear, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(isShown ? .isSelected : [])
+                    .accessibilityIdentifier("songs-look-\(look.id)")
+                }
+            }
+            // The words of the switch start where the songs start.
+            .padding(.leading, -12)
+            Spacer(minLength: 0)
+            Button {
+                place.isSearching = true
+                isSearchFocused = true
+            } label: { icon("magnifyingglass") }
+                .accessibilityLabel("Search songs")
+                .accessibilityIdentifier("songs-startSearch")
+            Menu {
+                Button("From Files", systemImage: "folder") { isPickingPDF = true }
+                Button("From a Link", systemImage: "link") { isEnteringLink = true }
+            } label: { icon("square.and.arrow.down") }
+                .disabled(isReading)
+                .accessibilityLabel("Import Sheet Music")
+                .accessibilityIdentifier("import-song")
+                .padding(.trailing, -10)
+        }
+        .buttonStyle(.plain)
+        // Three words and two icons side by side have no room for the largest text.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("songs-looks")
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name).font(.title3).foregroundStyle(Color.accent).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+
     private var searchRow: some View {
-        HStack(spacing: 14) {
+        @Bindable var place = place
+        return HStack(spacing: 14) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.textSecondary)
-                TextField("Title or artist", text: $query)
+                TextField("Title or artist", text: $place.query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
+                    .focused($isSearchFocused)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityIdentifier("songs-search")
-                if !query.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") { query = "" }
+                if !place.query.isEmpty {
+                    Button("Clear", systemImage: "xmark.circle.fill") { place.query = "" }
                         .labelStyle(.iconOnly)
                         .foregroundStyle(Color.textSecondary)
                 }
             }
-            .font(.body)
             .padding(.horizontal, 10)
-            .frame(height: 36)
+            .frame(height: 40)
             .background(Color.surface, in: RoundedRectangle(cornerRadius: 10))
-            Menu {
-                Picker("Sort by", selection: $order) {
-                    ForEach(SongOrder.allCases, id: \.self) { Text($0.rawValue) }
+            if !library.importedIDs.isEmpty {
+                Button("My imports") {
+                    place.showsImports.toggle()
+                    // The keyboard would cover the songs and the bar that edits them.
+                    isSearchFocused = false
+                    stopEditing()
                 }
-            } label: {
-                Label("Sort", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
+                .fontWeight(.medium)
+                .foregroundStyle(place.showsImports ? Color.accent : Color.textPrimary)
+                .fixedSize()
+                .accessibilityAddTraits(place.showsImports ? .isSelected : [])
+                .accessibilityIdentifier("songs-imports")
             }
-            .accessibilityLabel("Sort, by \(order.rawValue.lowercased())")
-            .accessibilityIdentifier("songs-sort")
-            Menu {
-                Button("From Files", systemImage: "folder") { isPickingPDF = true }
-                Button("From a Link", systemImage: "link") { isEnteringLink = true }
-            } label: {
-                Label("Import", systemImage: "square.and.arrow.down").labelStyle(.iconOnly)
+            Button("Done") {
+                place.endSearch()
+                stopEditing()
             }
-            .disabled(isReading)
-            .accessibilityLabel("Import Sheet Music")
-            .accessibilityIdentifier("import-song")
+            .fontWeight(.semibold)
+            .foregroundStyle(Color.accent)
+            .fixedSize()
+            .accessibilityIdentifier("songs-endSearch")
         }
-        .imageScale(.large)
-        .tint(Color.accent)
-        .buttonStyle(.borderless)
+        .font(.subheadline)
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        // The keyboard comes with the field.
+        .onAppear { isSearchFocused = true }
     }
 
-    /// iPad: the songs as cards, each with a strip of its first bars, the settings it opens with and how far the learner is.
-    private func songCards(top: [SongbookTop.Row], mine: [Score], builtIn: [Score], builtInTitle: String?) -> some View {
-        let columns = [GridItem(.adaptive(minimum: 220, maximum: 360), spacing: 16)]
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if !top.isEmpty {
-                    LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(top) { row in songCard(row.score, detail: row.detail) }
+    // MARK: For you
+
+    private var forYou: some View {
+        let shelves = held ?? path.shelves
+        let ready = showsAllReady ? shelves.ready : Array(shelves.ready.prefix(Self.readyCount))
+        return VStack(alignment: .leading, spacing: 0) {
+            if !shelves.ready.isEmpty {
+                heading("Ready to play").padding(.bottom, isWide ? 10 : 0).accessibilityIdentifier("songs-ready")
+                LazyVGrid(columns: columns(3), spacing: isWide ? 16 : 0) {
+                    ForEach(ready) { item in
+                        song(item) { if isWide { ReadySongCard(item: item) { open(item) } } else { ReadySongRow(item: item) { open(item) } } }
                     }
                 }
-                searchRow
-                if !mine.isEmpty || !library.importedIDs.isEmpty {
-                    header("My Songs", isEditable: true)
-                    LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(mine) { songCard($0, isEditable: true) }
-                    }
+                if shelves.ready.count > Self.readyCount {
+                    line(showsAllReady ? "Show fewer" : "Show all \(shelves.ready.count) songs you can play", detail: nil) { showsAllReady.toggle() }
+                        .accessibilityIdentifier("songs-allReady")
                 }
-                if !builtIn.isEmpty {
-                    if let builtInTitle { header(builtInTitle, isEditable: false) }
-                    LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(builtIn) { songCard($0) }
+            }
+            if !shelves.near.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    heading(shelves.hasNear ? "Nearly there" : "Nearest to you").accessibilityIdentifier("songs-near")
+                    if let most = shelves.mostNeeded, let thing = path.map.thing(most.thing) { tip(thing, count: most.count, of: shelves.near.count) }
+                }
+                .padding(.top, shelves.ready.isEmpty ? 0 : 20)
+                .padding(.bottom, isWide ? 10 : 0)
+                LazyVGrid(columns: columns(3), alignment: .leading, spacing: isWide ? 16 : 0) {
+                    ForEach(shelves.near) { item in
+                        song(item) {
+                            NearSongRow(item: item, newBars: path.shelves.item(item.id)?.newBars ?? item.newBars, ink: ink, map: path.map, isCard: isWide) { open(item) }
+                        }
                     }
                 }
             }
-            .padding(20)
+            if shelves.laterCount > 0 {
+                line(shelves.laterCount == 1 ? "1 more song for later" : "\(shelves.laterCount) more songs for later", detail: "See by stage") { place.look = .stages }
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("songs-later")
+            }
         }
     }
 
-    private func songCard(_ score: Score, detail: String? = nil, isEditable: Bool = false) -> some View {
-        NavigationLink(value: score.id) { SongCard(score: score, detail: detail) }
-            .buttonStyle(.plain)
-            .contextMenu {
-                if isEditable {
-                    Button("Edit Details", systemImage: "pencil") { songToEdit = score }
-                    Button("Delete", systemImage: "trash", role: .destructive) { songToDelete = score }
+    /// A song that becomes ready moves from its old place to its new one.
+    private func song(_ item: SongShelves.Item, @ViewBuilder content: () -> some View) -> some View {
+        content().matchedGeometryEffect(id: item.id, in: songSpace, properties: .position).contextMenu { importActions(item) }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            .font(.system(.title2, design: .serif).weight(.semibold))
+            .foregroundStyle(Color.textPrimary)
+            .padding(.top, 14)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// What to learn to bring the most songs within reach.
+    private func tip(_ thing: Thing, count: Int, of all: Int) -> some View {
+        Button { push(MapPage.thing(thing.id)) } label: {
+            HStack(spacing: 8) {
+                MapHead(look: .next)
+                Text("\(count == all ? count == 2 ? "Both" : "All \(count)" : "\(count) of these \(all)") need \(thing.nameInSentence)")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens it to learn")
+        .accessibilityIdentifier("songs-tip")
+    }
+
+    private func line(_ title: String, detail: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(title).fontWeight(.medium).foregroundStyle(Color.textPrimary).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let detail {
+                    Text(detail).font(.subheadline).foregroundStyle(Color.textSecondary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
             }
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
+
+    // MARK: By stage, A to Z and the search
+
+    private var byStage: some View {
+        let shown = place.stage ?? path.stage
+        let songs = path.shelves.songs(inStage: shown)
+        let ready = songs.filter(\.isReady).count
+        let count = songs.count == 1 ? "1 song" : "\(songs.count) songs"
+        return VStack(alignment: .leading, spacing: 0) {
+            StageStrip(stage: Binding { shown } set: { place.stage = $0 }).padding(.horizontal, -8).padding(.top, 4)
+            Divider()
+            if let stage = path.map.stages.first(where: { $0.number == shown }) {
+                VStack(alignment: .leading, spacing: 3) {
+                    heading(stage.title).accessibilityIdentifier("songs-stage")
+                    Text(songs.isEmpty ? stage.summary : ready > 0 ? "\(count), \(ready) ready to play" : count)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                .padding(.bottom, 4)
+            }
+            if songs.isEmpty {
+                Text("The songbook has no songs for this stage yet. Import your own sheet music to add one.")
+                    .foregroundStyle(Color.textPrimary)
+                    .padding(.top, 14)
+            } else {
+                plainList(songs, showsStage: false)
+            }
+        }
+    }
+
+    private var results: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                heading(place.showsImports ? "My imports" : "Found")
+                Spacer()
+                if place.showsImports, !found.isEmpty || isEditing {
+                    Button {
+                        if isEditing { stopEditing() } else { isEditing = true }
+                    } label: {
+                        Group { if isEditing { Text("Done").bold() } else { Image(systemName: "pencil") } }
+                            .foregroundStyle(Color.accent)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isEditing ? "Done" : "Edit my imports")
+                    .accessibilityIdentifier("mySongs-edit")
+                }
+            }
+            if isEditing {
+                LazyVGrid(columns: columns(2), spacing: 0) { ForEach(found, content: checkableRow) }
+            } else {
+                plainList(found, showsStage: true)
+            }
+        }
+    }
+
+    private func plainList(_ songs: [SongShelves.Item], showsStage: Bool) -> some View {
+        LazyVGrid(columns: columns(2), spacing: 0) {
+            ForEach(songs) { item in
+                PlainSongRow(item: item, showsStage: showsStage) { open(item) }.contextMenu { importActions(item) }
+            }
+        }
+    }
+
+    @ViewBuilder private func importActions(_ item: SongShelves.Item) -> some View {
+        if library.importedIDs.contains(item.id) {
+            Button("Edit Details", systemImage: "pencil") { songToEdit = item.score }
+            Button("Delete", systemImage: "trash", role: .destructive) { songToDelete = item.score }
+        }
+    }
+
+    private func columns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: count == 2 ? 32 : 16, alignment: .top), count: isWide ? count : 1)
+    }
+
+    private func stopEditing() {
+        isEditing = false
+        checkedIDs = []
+    }
+
+    // MARK: Imports
 
     private var isWide: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
 
@@ -319,7 +562,6 @@ struct SongsView: View {
             failure = ("MeasureUp could not delete the songs", error.localizedDescription)
         }
         checkedIDs.subtract(songs.map(\.id))
-        if app.library.importedIDs.isEmpty { isEditing = false }
     }
 
     @ToolbarContentBuilder
@@ -347,238 +589,28 @@ struct SongsView: View {
         }
     }
 
-    @ViewBuilder
-    private func section(_ title: String?, _ songs: [Score], isEditable: Bool = false) -> some View {
-        // While editing the header stays, so Done can be tapped even when the search hides all songs.
-        if !songs.isEmpty || isEditable && isEditing {
-            Section {
-                ForEach(songs) { score in
-                    if isEditable && isEditing {
-                        checkableRow(score)
-                    } else {
-                        NavigationLink(value: score.id) { SongRow(score: score) }
-                            .listRowBackground(Color.clear)
-                            .listRowSeparatorTint(Color.divider)
-                            .contextMenu {
-                                if isEditable {
-                                    Button("Edit Details", systemImage: "pencil") { songToEdit = score }
-                                    Button("Delete", systemImage: "trash", role: .destructive) { songToDelete = score }
-                                }
-                            }
-                            .swipeActions {
-                                if isEditable {
-                                    Button("Delete", systemImage: "trash") { songToDelete = score }.tint(.red)
-                                }
-                            }
-                    }
-                }
-            } header: {
-                // The header stays at the top while its songs scroll: on paper, so no song shows through it.
-                header(title, isEditable: isEditable)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.appBackground)
-                    .listRowInsets(EdgeInsets())
-            }
-        }
-    }
-
-    /// A group's name, and for the learner's own songs the button that edits them.
-    private func header(_ title: String?, isEditable: Bool) -> some View {
-        HStack {
-            if let title { Eyebrow(text: title) }
-            if isEditable {
-                Spacer()
-                Button {
-                    isEditing.toggle()
-                    checkedIDs = []
-                } label: {
-                    if isEditing { Text("Done").bold() } else { Image(systemName: "pencil") }
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(isEditing ? "Done" : "Edit My Songs")
-                .accessibilityIdentifier("mySongs-edit")
-            }
-        }
-    }
-
-    private func checkableRow(_ score: Score) -> some View {
-        let isChecked = checkedIDs.contains(score.id)
-        let toggle = { if isChecked { checkedIDs.remove(score.id) } else { checkedIDs.insert(score.id) } }
+    private func checkableRow(_ item: SongShelves.Item) -> some View {
+        let isChecked = checkedIDs.contains(item.id)
+        let toggle = { if isChecked { checkedIDs.remove(item.id) } else { checkedIDs.insert(item.id) } }
         return HStack(spacing: 12) {
             Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
                 .font(.title2)
                 .foregroundStyle(isChecked ? Color.accent : Color.textSecondary)
-            SongRow(score: score)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Color.divider)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(score.title)
-        .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { toggle() }
-        .accessibilityIdentifier("select-\(score.id)")
-    }
-}
-
-/// A song in the list: its title, a grey line "artist · key · time" and how far the learner is.
-private struct SongRow: View {
-    let score: Score
-    /// Said under the title in place of the artist, such as "Next on your path".
-    var detail: String? = nil
-    @Environment(ProgressStore.self) private var progress
-    @State private var showsDetails = false
-    /// Changes whenever a song's settings are saved, so the row shows the new ones.
-    @AppStorage(PracticeSettings.savedVersionKey) private var settingsVersion = 0
-
-    var body: some View {
-        let songProgress = progress.songProgress(for: score)
-        let total = songProgress.total
-        let artist = score.composer.isEmpty ? "Unknown artist" : score.composer
-        // Rounded down, so 100% only shows for a full ring.
-        let percent = Int(total * 100)
-        let _ = settingsVersion
-        let saved = PracticeSettings.savedSummary(for: score)
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                // A long artist name gets cut, the key and the time stay.
-                HStack(spacing: 0) {
-                    if let detail {
-                        Text(detail).lineLimit(1)
-                    } else {
-                        Text(artist).lineLimit(1)
-                        Text(" · \(score.key) · \(score.timeSignature[0])/\(score.timeSignature[1])").fixedSize()
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(Color.textSecondary)
-                // The song opens with these, so the learner knows where they will start.
-                if let saved {
-                    Text(saved).font(.footnote).foregroundStyle(Color.accent).lineLimit(1)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.score.title).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary).lineLimit(1)
+                Text(item.artist).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(([score.title, artist, saved, total > 0 ? "\(percent)% learned" : "new"] as [String?]).compactMap { $0 }.joined(separator: ", "))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier(detail == nil ? "song-\(score.id)" : "top-\(score.id)")
-            // A ring of empty progress on every new song says nothing, so a new song shows its length instead.
-            if total > 0 {
-                Button { showsDetails = true } label: {
-                    VStack(spacing: 4) {
-                        ProgressRing(value: total)
-                        Text("\(percent)%")
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Color.textSecondary)
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                // Borderless, so a tap on the ring does not open the song.
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Progress details")
-                .accessibilityIdentifier("songProgress-\(score.id)")
-                .popover(isPresented: $showsDetails) {
-                    ProgressDetails(progress: songProgress)
-                        .presentationCompactAdaptation(.popover)
-                }
-            } else {
-                Text("^[\(score.barCount) bar](inflect: true)")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.textSecondary)
-                    // The row already says the song is new.
-                    .accessibilityHidden(true)
-            }
         }
-        .padding(.vertical, 6)
-        // Keeps the row one element of its own, also when a new song has no ring button beside it.
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// iPad: a song as a card. A strip of its first bars gives each song a face, then its title, what it is (or the next
-/// step, like "Keep going"), the settings it opens with and how far the learner is.
-private struct SongCard: View {
-    let score: Score
-    var detail: String? = nil
-    @Environment(ProgressStore.self) private var progress
-    /// Changes whenever a song's settings are saved, so the card shows the new ones.
-    @AppStorage(PracticeSettings.savedVersionKey) private var settingsVersion = 0
-
-    var body: some View {
-        let _ = settingsVersion
-        let total = progress.songProgress(for: score).total
-        let artist = score.composer.isEmpty ? "Unknown artist" : score.composer
-        let saved = PracticeSettings.savedSummary(for: score)
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
-                // Only a picture: the card opens the song, so the music never takes a touch.
-                GrandStaffView(score: score, showsFingers: false, spacing: 4)
-                    .frame(height: 84, alignment: .top)
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        // Two lines kept for every title, so all cards have one height.
-                        Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                            .lineLimit(2, reservesSpace: true)
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                        Text(detail ?? artist).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
-                        if let saved {
-                            Text(saved).font(.footnote).foregroundStyle(Color.accent).lineLimit(1)
-                        } else {
-                            Text("^[\(score.barCount) bar](inflect: true)").font(.footnote).foregroundStyle(Color.textSecondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // A ring of empty progress on every new song says nothing; its room stays, so the titles line up.
-                    ProgressRing(value: total).opacity(total > 0 ? 1 : 0)
-                }
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: .cornerRadius))
+        .frame(minHeight: 60)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(([score.title, detail ?? artist, saved, total > 0 ? "\(Int(total * 100))% learned" : "new"] as [String?]).compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier(detail == nil ? "song-\(score.id)" : "top-\(score.id)")
+        .accessibilityLabel(item.score.title)
+        .accessibilityAddTraits(isChecked ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { toggle() }
+        .accessibilityIdentifier("select-\(item.id)")
     }
 }
 
-/// What the progress of a song is made of, so the percentage is not a mystery.
-private struct ProgressDetails: View {
-    let progress: SongProgress
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            part("Right hand", progress.right)
-            part("Left hand", progress.left)
-            part("Both hands", progress.both)
-            Text("100% is the whole song with both hands, at full speed, with no wrong notes.")
-                .font(.footnote)
-                .foregroundStyle(Color.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(20)
-        .frame(width: 280)
-    }
-
-    @ViewBuilder
-    private func part(_ title: String, _ value: Double?) -> some View {
-        if let value {
-            HStack(spacing: 12) {
-                Text(title).frame(width: 90, alignment: .leading)
-                ProgressView(value: value).tint(.accent)
-                Text("\(Int(value * 100))%").monospacedDigit().frame(width: 44, alignment: .trailing)
-            }
-            .font(.subheadline)
-            .foregroundStyle(Color.textPrimary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(title), \(Int(value * 100))%")
-        }
-    }
-}

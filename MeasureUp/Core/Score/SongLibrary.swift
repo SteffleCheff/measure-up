@@ -51,30 +51,4 @@ struct SongLibrary: Sendable {
         songs.removeAll { $0.id == score.id }
         importedIDs.remove(score.id)
     }
-
-    /// The songs whose title or artist contains `query`, or all songs when it is empty.
-    func songs(matching query: String, in order: SongOrder) -> [Score] {
-        let matches = query.isEmpty ? songs : songs.filter { $0.title.localizedStandardContains(query) || $0.composer.localizedStandardContains(query) }
-        let byTitle = { (a: Score, b: Score) in a.title.localizedStandardCompare(b.title) == .orderedAscending }
-        return matches.sorted { a, b in
-            switch order {
-            case .title:
-                return byTitle(a, b)
-            case .artist:
-                // Songs without an artist go last.
-                if a.composer.isEmpty != b.composer.isEmpty { return b.composer.isEmpty }
-                let artistOrder = a.composer.localizedStandardCompare(b.composer)
-                return artistOrder == .orderedSame ? byTitle(a, b) : artistOrder == .orderedAscending
-            case .recentlyAdded:
-                guard a.importedAt != b.importedAt else { return byTitle(a, b) }
-                return (a.importedAt ?? .distantPast) > (b.importedAt ?? .distantPast)
-            }
-        }
-    }
-}
-
-enum SongOrder: String, CaseIterable {
-    case title = "Title"
-    case artist = "Artist"
-    case recentlyAdded = "Recently Added"
 }

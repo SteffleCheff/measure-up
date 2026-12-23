@@ -2,7 +2,7 @@
 
 MeasureUp ships with songs. Each song is one score file with its sheet music.
 The learner picks a song in the Songs tab and practises any part of it.
-To add a song, add its score file. It shows up in the list, sorted by title.
+To add a song, add its score file. It shows up in the songbook, at its stage.
 
 All songs live in `MeasureUp/Resources/Content/Scores/<id>.json`. Keep an id
 once a song is out: the app saves the practice settings of a song by its

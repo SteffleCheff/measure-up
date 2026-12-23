@@ -34,6 +34,8 @@ final class AppEnvironment {
     /// With `-uiTesting`, the launch argument `-screen games|path|thing-<id>|song-setup|song-practice` opens that screen, for screenshots.
     /// The view that shows it sets it back to nil, so it opens only once.
     static var startScreen = isUITesting ? UserDefaults.standard.string(forKey: "screen") : nil
+    /// With `-uiTesting`, `-learnsWhenBack <thing>` counts the thing as learned when the learner comes back to the songbook.
+    static var learnsWhenBack = isUITesting ? UserDefaults.standard.string(forKey: "learnsWhenBack") : nil
     static let importedSongs = (isUITesting ? URL.temporaryDirectory : URL.applicationSupportDirectory).appending(path: "Imported Songs")
 
     private(set) var library = SongLibrary.loadBundled()
