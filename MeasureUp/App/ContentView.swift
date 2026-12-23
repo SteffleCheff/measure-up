@@ -18,3 +18,4 @@ struct ContentView: View {
         .tint(.textPrimary)
     }
 }
+// Temporary: starts the screenshots of this pull request.
