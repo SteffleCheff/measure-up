@@ -46,11 +46,11 @@ jobs:
 
       - name: Build for the simulator
         run: |
-          xcodebuild build -project MeasureUp.xcodeproj -scheme MeasureUp \
+          xcodebuild build-for-testing -project MeasureUp.xcodeproj -scheme MeasureUp \
             -destination "generic/platform=iOS Simulator" -derivedDataPath build/screens-app -quiet
 
       - name: Take the screenshots
-        run: tools/ci/take-screenshots.sh build/screens-app/Build/Products/Debug-iphonesimulator/MeasureUp.app build/screens
+        run: tools/ci/take-screenshots.sh build/screens-app build/screens
 
       - name: Keep them with the run
         uses: actions/upload-artifact@v4

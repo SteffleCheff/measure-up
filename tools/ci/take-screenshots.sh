@@ -1,10 +1,12 @@
 #!/bin/bash
 # Takes the screenshots of the app's screens on the newest iPhone and iPad Pro simulators, like the `screens` swamp
 # workflow, in light mode with a clean status bar.
-# Usage: tools/ci/take-screenshots.sh <MeasureUp.app> <output folder>
+# To add a screen, add a line to `screens` when a launch argument opens it, or to `test_screens` when it takes taps.
+# Usage: tools/ci/take-screenshots.sh <derived data of build-for-testing> <output folder>
 set -euo pipefail
 
-app=$1
+products=$1/Build/Products
+app=$products/Debug-iphonesimulator/MeasureUp.app
 out=$2
 mkdir -p "$out"
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
@@ -17,6 +19,14 @@ screens=(
   "games:-screen games"
   "song-setup:-screen song-setup"
   "song-practice:-screen song-practice"
+)
+
+# name of a `screenshot(app, "...")` in AppUITests, then the test that takes it
+test_screens=(
+  "onboarding-instrument:testOnboarding"
+  "onboarding-heard:testOnboarding"
+  "game-report:testPlayAChordSprintRound"
+  "song-weak-bar:testPractiseTheWeakestBarOfARun"
 )
 
 newest() {
@@ -43,6 +53,28 @@ for device in "iphone:iPhone" "ipad:iPad Pro"; do
     # A screenshot only has to show the screen once its opening animation is over; nothing is checked here.
     sleep 5
     xcrun simctl io "$udid" screenshot "$out/$label-$name.png"
+  done
+
+  only=()
+  while read -r test; do only+=("-only-testing:MeasureUpUITests/AppUITests/$test"); done \
+    < <(printf '%s\n' "${test_screens[@]#*:}" | sort -u)
+  results=$(mktemp -d)
+  # The checks judge the tests. Here a failed test only loses its own screens, and the table says so.
+  xcodebuild test-without-building -xctestrun "$(ls "$products"/*.xctestrun)" -destination "id=$udid" \
+    -parallel-testing-enabled NO -resultBundlePath "$results/tests.xcresult" "${only[@]}" -quiet \
+    || echo "::warning::A UI test for the $label screenshots failed"
+  xcrun xcresulttool export attachments --path "$results/tests.xcresult" --output-path "$results/attachments" || true
+  for entry in "${test_screens[@]}"; do
+    name=${entry%%:*}
+    # The manifest calls an attachment "<name>_<number>_<uuid>.png".
+    file=$(jq -r --arg name "$name" '
+      [.[].attachments[] | select(.suggestedHumanReadableName | test("^" + $name + "_[0-9]+_")) | .exportedFileName] | last // empty' \
+      "$results/attachments/manifest.json" || true)
+    if [ -n "$file" ]; then
+      cp "$results/attachments/$file" "$out/$label-$name.png"
+    else
+      echo "::warning::No $label screenshot of $name"
+    fi
   done
   xcrun simctl shutdown "$udid"
 done
