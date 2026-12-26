@@ -93,6 +93,7 @@ struct SongSettingsView: View {
                         .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
                         .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
                     settingsCard
+                    if Practice.exercises[score.id] == nil { PianoShortcutsView(score: score) }
                     if Practice.exercises[score.id] == nil { finishLine }
                 }
                 .padding(20)

@@ -68,6 +68,22 @@ struct NoteInputTests {
         window.isHidden = true
     }
 
+    @Test func theOpeningGestureCountsOnceIncludingNotesDuringPresentation() async throws {
+        let input = NoteInput()
+        let heard = Heard()
+        input.noteOn(36, source: .midi)
+        input.noteOff(36, source: .midi)
+        input.noteOn(60, source: .midi)
+        let first = try #require(input.lastNoteOn?.id)
+        input.noteOn(64, source: .midi)
+        let window = try show(Probe(heard: heard, firstID: first).environment(input))
+        await heard.until { heard.hasAppeared }
+        input.noteOn(67, source: .midi)
+        await heard.until { heard.notes.contains(67) }
+        #expect(heard.notes == [60, 64, 67])
+        window.isHidden = true
+    }
+
     @Test func noteOnsAfterAnIdKeepOnlyTheLast64InOrder() {
         let input = NoteInput()
         for note in 1...100 { input.noteOn(note, source: .midi) }
@@ -141,11 +157,12 @@ private final class Heard {
 
 private struct Probe: View {
     let heard: Heard
+    var firstID: Int? = nil
     @Environment(NoteInput.self) private var input
 
     var body: some View {
         Color.clear
-            .onNoteOn { heard.record($0) }
+            .onNoteOn(startingAt: firstID) { heard.record($0) }
             // On the next turn of the main queue, so every onAppear of this view, also the one of onNoteOn, has run.
             .onAppear { Task { heard.appeared() } }
     }
