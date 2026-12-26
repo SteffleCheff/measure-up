@@ -3,7 +3,7 @@ import Foundation
 /// A snapshot of one finished passage. Keep the score position and type of difficulty,
 /// never a recording. Timing judgments only exist when the learner chose a pulse.
 struct TeacherRun: Codable, Equatable {
-    enum Issue: String, Codable { case pitch, missed, early, late }
+    enum Issue: String, Codable { case pitch, missed, early, late, pause }
     let hands: String
     let tempo: Int?
     var issues: [Double: Issue] = [:]
@@ -52,8 +52,8 @@ struct TeacherRun: Codable, Equatable {
     }
 }
 
-struct TeachingDecision: Equatable {
-    enum Action: Equatable {
+struct TeachingDecision: Equatable, Codable {
+    enum Action: Equatable, Codable {
         case focus(ClosedRange<Int>, pulse: Bool), connect, continueFrom(Int), addHand, removeHints, timed, slower, repeatTake, finish
     }
     let action: Action
@@ -95,7 +95,9 @@ enum PracticeTeacher {
             let pulse = kind == .early || kind == .late
             let localBeat = (beat - score.startBeat(ofBar: bar) + 1).formatted()
             let message: String
-            if pulse {
+            if kind == .pause {
+                message = "You paused at the same change twice. Try playing through bar \(bar) in one movement."
+            } else if pulse {
                 message = "You landed \(kind.rawValue) in bar \(bar) on both takes. Try this change with the click."
             } else if score.id == PilotPiece.starter && bar == 9 && beat == score.startBeat(ofBar: 9) && settings.hands == .both {
                 message = "Try moving from the long C to D with your left thumb."
@@ -117,7 +119,7 @@ enum PracticeTeacher {
             return .init(action: .connect, title: "Play from the beginning", message: "Now join this passage to the rest of the piece.",
                          reason: "The run covered only part of the score. A connected take checks the transitions.")
         }
-        if !run.issues.isEmpty && (settings.inTime || run.issues.count > 1) {
+        if !run.issues.isEmpty && (settings.inTime || run.issues.values.filter({ $0 != .pause }).count > 1) {
             return .init(action: .repeatTake, title: "Play another take", message: "Keep going through the changes. See what feels easier this time.",
                          reason: "There were slips, but no matching pattern on consecutive comparable takes. No drill yet.")
         }

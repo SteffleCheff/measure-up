@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(MicrophoneListener.self) private var microphone
     @Environment(\.dismiss) private var dismiss
     @State private var showsBluetooth = false
+    @AppStorage("teacher.adaptHints") private var adaptHints = true
     @AppStorage("song.showsFingers") private var showsFingers = true
     @AppStorage("song.showsChords") private var showsChords = false
     @AppStorage("song.showsKeyboard") private var showsKeyboard = true
@@ -55,6 +56,17 @@ struct SettingsView: View {
                     Text("Songs")
                 } footer: {
                     Text("Without a connected piano or the microphone, the keyboard stays on screen so you can play. It also stays with falling notes.")
+                }
+                .listRowBackground(Color.surface)
+
+                Section {
+                    Toggle("Adapt key hints", systemImage: "lightbulb", isOn: $adaptHints)
+                        .accessibilityIdentifier("settings-adaptHints")
+                        .onChange(of: adaptHints) { if !adaptHints { HintPreference().save() } }
+                } header: {
+                    Text("Practice")
+                } footer: {
+                    Text("After you play two different pieces cleanly without key hints, new pieces can start with just the score. Tap Show hints during practice to restore them.")
                 }
                 .listRowBackground(Color.surface)
 

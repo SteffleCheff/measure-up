@@ -17,6 +17,16 @@ struct PracticeSettings: Hashable {
     var playsOtherHand: Bool
     var guided = false
     var recall = false
+    var withoutHints = false
+    var returnBars: ClosedRange<Int>?
+    var returnTempo: Double?
+
+    static let slowestTempo = 0.4
+
+    /// One tenth slower, rounded so repeated steps land on 0.5 and 0.4, not 0.39999.
+    static func slower(than tempo: Double) -> Double {
+        max(slowestTempo, ((tempo - 0.1) * 10).rounded() / 10)
+    }
 
     static func lesson(_ score: Score, from bar: Int, hands: Hands, inTime: Bool = false) -> Self {
         var settings = saved(for: score)
@@ -60,6 +70,7 @@ struct SongPracticeView: View {
     @AppStorage("song.showsKeyboard") private var prefersKeyboard = true
     @AppStorage("song.showsChords") private var showsChords = false
     @AppStorage("song.showsFingers") private var showsFingers = true
+    @AppStorage("teacher.adaptHints") private var adaptHints = true
     @AppStorage("song.last") private var lastSongID = ""
 
     @State private var follower: ScoreFollower
@@ -69,7 +80,7 @@ struct SongPracticeView: View {
         guard settings.guided, !settings.inTime else { return false }
         if let hideHints { return hideHints }
         // The second line repeats the opening exactly. Let a clean first pass lead into recall.
-        guard score.id == PilotPiece.starter, settings.bars.lowerBound == 1, let current = follower.current,
+        guard adaptHints, score.id == PilotPiece.starter, settings.bars.lowerBound == 1, let current = follower.current,
               (5...8).contains(score.bar(atBeat: current.start)) else { return false }
         return follower.wrongNotesByMoment.prefix(follower.currentIndex + 1).allSatisfy { $0 == 0 }
     }
@@ -81,6 +92,7 @@ struct SongPracticeView: View {
     }
     @State private var decision: TeachingDecision?
     @State private var inspecting = false
+    @State private var flow = PhraseFlow()
     @State private var traces: [TeacherTrace] = []
     @State private var inputName: String?
     @State private var heardMicrophone = false
@@ -116,7 +128,17 @@ struct SongPracticeView: View {
         let settings = settings.playable(in: score)
         self.score = score
         self.isAdjustable = isAdjustable
-        _hideHints = State(initialValue: settings.recall ? true : nil)
+        if let bars = settings.returnBars {
+            var original = settings
+            original.bars = bars
+            original.inTime = settings.returnTempo != nil
+            original.tempo = settings.returnTempo ?? settings.tempo
+            original.returnBars = nil
+            original.returnTempo = nil
+            _wholePassage = State(initialValue: original)
+        }
+        let learnedPreference = (UserDefaults.standard.object(forKey: "teacher.adaptHints") as? Bool ?? true) && settings.guided && !settings.inTime && settings.view == .sheetMusic && HintPreference.read().prefersScore
+        _hideHints = State(initialValue: settings.recall || settings.withoutHints || learnedPreference ? true : nil)
         _settings = State(initialValue: settings)
         _draft = State(initialValue: settings)
         _follower = State(initialValue: ScoreFollower(score: score, bars: settings.bars, hands: settings.hands))
@@ -160,7 +182,8 @@ struct SongPracticeView: View {
         .accessibilityIdentifier("screen-songPractice")
         .onNoteOn(startingAt: firstID) { handle($0) }
         .onRelease { shortcuts.release($0) }
-        .onChange(of: midi.sources) { shortcuts.reset() }
+        .onChange(of: adaptHints) { if !adaptHints { hideHints = false } }
+        .onChange(of: midi.sources) { shortcuts.reset(); flow.interrupt() }
         .task(id: follower.isFinished) {
             guard follower.isFinished, settings.repeats, !settings.inTime else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -267,6 +290,11 @@ struct SongPracticeView: View {
             trace("Try recall", "Returning on another day after a full run. Hints are available on request.", at: settings.bars.lowerBound)
             return
         }
+        if hideHints == true && !settings.inTime {
+            trace("Start with the score", settings.withoutHints ? "The previous recommendation was to try without key highlights." :
+                  "Two different pieces were played cleanly without key hints. Show hints to change this preference.", at: settings.bars.lowerBound)
+            return
+        }
         trace(settings.inTime ? "Stay quiet" : "Follow the learner",
               settings.inTime ? "Let the pulse run. Evaluate after the final beat." :
               "Progress moves the score on. One slip waits for recovery. Two wrong keys at one position reveal a hint.",
@@ -275,10 +303,13 @@ struct SongPracticeView: View {
 
     private func evaluate() {
         guard let pilot else { return }
-        let run = TeacherRun(settings: settings, moments: beatFollower?.moments ?? follower.moments,
+        var run = TeacherRun(settings: settings, moments: beatFollower?.moments ?? follower.moments,
                              wrong: beatFollower?.wrongNotesByMoment ?? follower.wrongNotesByMoment,
                              marks: beatFollower?.marks, microphone: heardMicrophone || (settings.inTime && microphone.isListening && inputName == nil),
                              usedHints: usedHints)
+        if !settings.inTime && !heardMicrophone {
+            for beat in flow.gaps where run.issues[beat] == nil { run.issues[beat] = .pause }
+        }
         let previous = TeacherRun.previous(for: score.id)
         let recommendation = PracticeTeacher.next(piece: pilot, settings: settings, run: run, previous: previous, focused: wholePassage != nil)
         let comparable = previous.map { $0.hands == run.hands && $0.tempo == run.tempo && $0.sufficient } ?? false
@@ -289,8 +320,28 @@ struct SongPracticeView: View {
             evidence += " · First flag at bar \(bar), beat \(local) (\(issue.rawValue))"
         }
         decision = recommendation
-        if wholePassage == nil {
+        if let original = wholePassage, recommendation.action == .connect {
+            var journal = PieceJournal.read(score.id)
+            journal.next = recommendation
+            journal.from = original.bars.lowerBound
+            journal.last = original.bars.upperBound
+            journal.tempo = original.inTime ? original.tempo : nil
+            journal.hands = original.hands.rawValue
+            journal.savedAt = .now
+            journal.restoreOriginal = true
+            journal.save(score.id)
+        } else if wholePassage == nil {
             run.save(for: score.id)
+            if adaptHints, settings.hands == .both, settings.bars == 1...score.barCount, settings.view == .sheetMusic,
+               !settings.inTime, showsKeyboard, run.issues.isEmpty, !run.usedHints {
+                var preference = HintPreference.read()
+                preference.observe(scoreID: score.id, hintsVisible: false)
+                preference.save()
+            }
+            var journal = PieceJournal.read(score.id)
+            let clean = beatFollower?.cleanBars(in: score) ?? follower.cleanBars(in: score)
+            journal.record(settings, score: score, run: run, decision: recommendation, cleanBars: clean)
+            journal.save(score.id)
             if let beat = run.repeated(after: previous), settings.bars.upperBound == score.barCount,
                settings.hands == .both || (pilot.melodyFirst && settings.hands == .right) {
                 var bookmark = pilot.memory()
@@ -320,8 +371,8 @@ struct SongPracticeView: View {
     private func accept(_ action: TeachingDecision.Action) {
         var next = settings
         next.recall = false
+        next.withoutHints = false
         var returnTo = wholePassage
-        var hide: Bool?
         switch action {
         case .repeatTake:
             if settings.inTime { startBeat() } else { restart() }
@@ -331,22 +382,22 @@ struct SongPracticeView: View {
             returnTo = settings
             next.bars = bars
             next.inTime = pulse
-            if pulse { next.tempo = Self.slower(than: tempo); next.click = true }
+            if pulse { next.tempo = PracticeSettings.slower(than: tempo); next.click = true }
         case .connect:
             if let wholePassage { next = wholePassage }
             else { next.bars = 1...score.barCount }
             returnTo = nil
         case .continueFrom(let bar): next.bars = bar...score.barCount
         case .addHand: next.hands = .both; next.playsOtherHand = false; next.inTime = false
-        case .removeHints: hide = true; next.view = .sheetMusic
+        case .removeHints: next.withoutHints = true; next.view = .sheetMusic
         case .timed: next.inTime = true; next.click = true
         case .slower:
-            if tempo > Self.slowestTempo { next.tempo = Self.slower(than: tempo) }
+            if tempo > PracticeSettings.slowestTempo { next.tempo = PracticeSettings.slower(than: tempo) }
             else { next.inTime = false }
         }
         practise(next.playable(in: score))
         wholePassage = returnTo
-        hideHints = hide
+        hideHints = next.recall || next.withoutHints ? true : nil
         if next.inTime { startBeat() } else { explainStart() }
     }
 
@@ -436,8 +487,29 @@ struct SongPracticeView: View {
                 let line = pilot.phrase(at: bar)
                 let cue = needsHelp ? lastCorrection ?? line.title : line.title
                 HStack {
-                    Text(cue).font(.subheadline.weight(.medium))
-                        .accessibilityIdentifier("pilot-cue")
+                    Menu {
+                        ForEach(pilot.phrases, id: \.bars) { section in
+                            Button("\(section.bars.lowerBound)–\(section.bars.upperBound)   \(section.title)") {
+                                saveGuidedAttempt()
+                                let plan = PiecePlan(piece: pilot, memory: pilot.memory(), selectedBar: section.bars.lowerBound)
+                                var choice = plan.settings
+                                choice.hands = score.playableHands(settings.hands, inBars: choice.bars)
+                                practise(choice)
+                                trace("Change section", "Chosen by the learner. Continue to the end without stopping.", at: section.bars.lowerBound)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if horizontalSizeClass == .regular, !needsHelp, let index = pilot.phrases.firstIndex(of: line) {
+                                Text("\(index + 1)/\(pilot.phrases.count)").font(.caption.monospacedDigit()).foregroundStyle(Color.textSecondary)
+                            }
+                            Text(cue).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                            Image(systemName: "chevron.down").font(.caption2)
+                        }.foregroundStyle(Color.textPrimary).frame(minHeight: 40)
+                    }
+                    .accessibilityLabel(cue)
+                    .accessibilityHint("Choose a section")
+                    .accessibilityIdentifier("pilot-cue")
                     Spacer()
                     Menu {
                         Button("Hear this change slowly") { listen(nearby: true) }
@@ -458,6 +530,7 @@ struct SongPracticeView: View {
                     }.accessibilityLabel("Help with this phrase").accessibilityIdentifier("teacher-help")
                     Button(hintsHidden ? "Show hints" : "Hide hints") {
                         hideHints = !hintsHidden
+                        if !hintsHidden { HintPreference().save() }
                         trace(hintsHidden ? "Hide hints" : "Restore hints", "Changed by the learner.", at: bar)
                     }
                         .font(.subheadline).foregroundStyle(Color.accent)
@@ -633,9 +706,9 @@ struct SongPracticeView: View {
                 Button("Change settings") { isAdjustable ? openSettings() : dismiss() }
                     .buttonStyle(.secondary)
                     .accessibilityIdentifier("song-changeSettings")
-            } else if !report.reachesGoal && tempo > Self.slowestTempo {
+            } else if !report.reachesGoal && tempo > PracticeSettings.slowestTempo {
                 Button("Slower", systemImage: "tortoise") {
-                    tempo = Self.slower(than: tempo)
+                    tempo = PracticeSettings.slower(than: tempo)
                     startBeat()
                 }
                 .buttonStyle(.secondary)
@@ -724,6 +797,7 @@ struct SongPracticeView: View {
 
     /// Pauses the music and opens the settings on the choices of now.
     private func openSettings() {
+        flow.interrupt()
         player.stop()
         stopBeat()
         draft = settings
@@ -734,6 +808,8 @@ struct SongPracticeView: View {
     private func applySettings() {
         guard isAdjustable, draft != settings else { return }
         saveGuidedAttempt()
+        draft.returnBars = nil
+        draft.returnTempo = nil
         draft.save(for: score)
         practise(draft)
         explainStart()
@@ -762,21 +838,16 @@ struct SongPracticeView: View {
         whole.tempo = tempo
         var part = whole
         part.bars = bars
-        if part.inTime { part.tempo = Self.slower(than: tempo) }
+        if part.inTime { part.tempo = PracticeSettings.slower(than: tempo) }
         practise(part)
         wholePassage = whole
         if part.inTime { startBeat() }
     }
 
-    static let slowestTempo = 0.4
-
-    /// One tenth slower, rounded so repeated steps land on 0.5 and 0.4, not 0.39999.
-    static func slower(than tempo: Double) -> Double {
-        max(slowestTempo, ((tempo - 0.1) * 10).rounded() / 10)
-    }
-
     /// At my pace there is no tempo to use, so the music plays at its own speed.
     private func listen(nearby: Bool = false) {
+        flow.interrupt()
+        if settings.guided && report == nil { usedHints = true }
         if nearby || needsHelp {
             trace("Demonstrate", "Learner requested a slow example with the surrounding notes.", at: score.bar(atBeat: follower.moments[follower.currentIndex].start))
             // Include the approach and the resolution, even when the change crosses a bar line.
@@ -861,6 +932,7 @@ struct SongPracticeView: View {
 
     private func clearAttempt() {
         recorded = false
+        flow = PhraseFlow()
         evidence = ""
         decision = nil
         heardMicrophone = false
@@ -945,6 +1017,12 @@ struct SongPracticeView: View {
             if let played, let pilot {
                 let bar = score.bar(atBeat: played.start)
                 if follower.currentIndex != previousIndex {
+                    if noteOn.source == .midi && follower.wrongNotesByMoment[previousIndex] == 0 {
+                        flow.match(beat: played.start, at: noteOn.time, tempo: score.tempoMap())
+                        if flow.gaps.contains(played.start) {
+                            trace("Leave space", "Longer gap than the written interval at your recent pace. Only a repeated gap earns a suggestion.", at: bar)
+                        }
+                    } else { flow.interrupt() }
                     lastCorrection = nil
                     if wasHelping { trace("Withdraw hint", "The expected notes matched. Resume the score.", at: bar) }
                     if let current = follower.current {

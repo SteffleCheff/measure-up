@@ -19,7 +19,7 @@ struct PracticeTeacherTests {
             case .early: marks[i] = .early
             case .missed: marks[i] = .missed
             case .pitch: wrong[i] = 2
-            case nil: break
+            case .pause, nil: break
             }
         }
         return TeacherRun(settings: s, moments: events, wrong: wrong, marks: s.inTime ? marks : nil, microphone: mic, usedHints: hints)
@@ -57,6 +57,15 @@ struct PracticeTeacherTests {
         #expect(PracticeTeacher.next(piece: p, settings: s, run: take(p, s), previous: run, focused: true).action == .connect)
         s.bars = 1...4
         #expect(PracticeTeacher.next(piece: p, settings: s, run: take(p, s), previous: run, focused: false).action == .continueFrom(5))
+    }
+
+    @Test func onlyRepeatedPausesLeadToFocusedPractice() throws {
+        let p = try piece()
+        let settings = PracticeSettings.lesson(p.score, from: 1, hands: .both)
+        var run = take(p, settings)
+        run.issues[32] = .pause
+        #expect(PracticeTeacher.next(piece: p, settings: settings, run: run, previous: nil, focused: false).action == .removeHints)
+        #expect(PracticeTeacher.next(piece: p, settings: settings, run: run, previous: run, focused: false).action == .focus(8...10, pulse: false))
     }
 
     @Test func compareOnlyComparableTakes() throws {
