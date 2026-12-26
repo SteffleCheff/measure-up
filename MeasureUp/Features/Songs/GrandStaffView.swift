@@ -651,3 +651,30 @@ private struct Beam {
             .background(Color.appBackground)
     }
 }
+
+/// A single, non-scrolling line from the actual score on the music stand.
+struct PhraseStaff: View {
+    let score: Score
+    let bars: ClosedRange<Int>
+    let hands: Hands
+    let cursor: Double?
+    @State private var cache = LayoutCache()
+
+    var body: some View {
+        let layout = cache.layout(for: score)
+        let bass = hands != .right && score.hasNotes(inBars: bars, hands: .left)
+        let extra = layout.extraSpaces(bars: bars)
+        let between = bass ? layout.extraSpaceBetween(bars: bars) : 0
+        let height = SystemCanvas.heightInSpaces - (bass ? 0 : 8.5) + CGFloat(extra.above + between + extra.below)
+        GeometryReader { geo in
+            let header = SystemCanvas.headerWidth(spacing: 1, showsTime: bars.lowerBound == 1, key: score.keySignature(ofBar: bars.lowerBound))
+            let weight = bars.reduce(0.0) { $0 + layout.weights[$1 - 1] }
+            let spacing = min(geo.size.height / height, (geo.size.width - 1) / (header + CGFloat(weight) + 1))
+            let staff = GrandStaffView(score: score, hands: hands, cursor: cursor, showsBass: bass)
+            SystemCanvas(staff: staff, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
+                .frame(height: spacing * height)
+                .frame(maxHeight: .infinity)
+        }
+        .accessibilityLabel("Bars \(bars.lowerBound) to \(bars.upperBound)")
+    }
+}

@@ -9,6 +9,8 @@ struct HomeView: View {
     @Environment(MIDIManager.self) private var midi
     @Environment(MicrophoneListener.self) private var microphone
     @AppStorage("song.last") private var lastSongID = ""
+    @AppStorage("practice.goal") private var goalID = ""
+    @AppStorage("practice.starter") private var starter: Bool?
     @AppStorage("today.plan") private var planRecord = ""
     @AppStorage("home.pinchShown") private var pinchShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -59,13 +61,33 @@ struct HomeView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Namespace private var zoomSpace
 
+    private var pilot: PilotPiece? {
+        let id = goalID.isEmpty && starter == true ? PilotPiece.starter : goalID
+        return library.songs.first { $0.id == id }.flatMap(PilotPiece.init(score:))
+    }
+
     var body: some View {
         let plan = todayPlan()
         let pages = [DayPage(day: day, notes: todayNotes(plan: plan))] + pastPages()
         let next = plan.first { shownResults[$0.key] == nil }
         let page = min(max(Int(daysBack.rounded()), 0), pages.count - 1)
         Group {
-            if dynamicTypeSize.isAccessibilitySize && zoom == 0 {
+            if let pilot, page == 0 {
+                PieceToday(piece: pilot, memory: pilot.memory(), zoomSpace: zoomSpace,
+                           isCovered: bookOpen || opened != nil || showsSettings || zoom != 0, begin: { settings, firstID in
+                    guard opened == nil else { return }
+                    openOnStage(.guided(pilot.score, settings, firstID))
+                }, lesson: { id in
+                    opened = .thing(id, from: "pilot-lesson")
+                })
+                .id(pilot.score.id)
+                .scaleEffect(1 + zoom * 0.18)
+                .safeAreaInset(edge: .top, spacing: 0) { header(page: pages[0], isToday: true) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+                .contentShape(Rectangle())
+                .simultaneousGesture(swipe(width: 390, lastPage: pages.count - 1))
+                .simultaneousGesture(pinch)
+            } else if dynamicTypeSize.isAccessibilitySize && zoom == 0 {
                 accessibleToday(notes: pages[0].notes, next: next)
             } else {
                 score(pages: pages, page: page, plan: plan, next: next)
@@ -86,7 +108,7 @@ struct HomeView: View {
         .sheet(isPresented: $showsSettings) { SettingsView() }
         .onNoteOn { note in
             // Only a real piano or the microphone: a tap on screen keys elsewhere never counts.
-            guard note.source != .screen, opened == nil, !bookOpen, zoom == 0, daysBack == 0 else { return }
+            guard pilot == nil, !showsSettings, note.source != .screen, opened == nil, !bookOpen, zoom == 0, daysBack == 0 else { return }
             hear(note)
         }
         // Also when an imported song moves to another stage. Reading what the songs ask for happens off the main thread.
@@ -97,6 +119,7 @@ struct HomeView: View {
             if opened == nil { shownPassed = path.learnedCount }
         }
         .onAppear {
+            if starter == nil { starter = !progress.hasPractised }
             refreshPath()
             startDay()
             clearStartScreen()
@@ -105,6 +128,11 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in startDay() }
         .onChange(of: scenePhase) { if scenePhase == .active { startDay() } }
         .onChange(of: library.songs.count) { refreshPeek() }
+        .onChange(of: goalID) {
+            refreshPeek()
+            planRecord = ""
+            startDay()
+        }
         .onChange(of: lastSongID) { refreshPeek() }
         .onChange(of: opened == nil) {
             guard opened == nil else { return }
@@ -193,12 +221,13 @@ struct HomeView: View {
                 RoundButton(title: "Settings", systemImage: "gearshape") { showsSettings = true }
                     .accessibilityIdentifier("openSettings")
             }
-            Text(page.day.dayLine(withWeekday: isToday))
-            .font(.subheadline)
-            .foregroundStyle(Color.textSecondary)
+            if pilot == nil || !isToday {
+                Text(page.day.dayLine(withWeekday: isToday))
+                    .font(.subheadline).foregroundStyle(Color.textSecondary)
+            }
             Button { openPath() } label: {
                 HStack(spacing: 6) {
-                    Text("\(passed) of \(path.map.things.count) things learned")
+                    Text(pilot == nil ? "\(passed) of \(path.map.things.count) things learned" : "Your path · Stage \(path.stage)")
                         .monospacedDigit()
                         .contentTransition(.numericText(value: Double(passed)))
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold))
@@ -226,13 +255,14 @@ struct HomeView: View {
     /// The closed songbook card's height above the bottom safe area: its two switches, its first heading and its first song.
     /// A phone on its side has no room for more than the switches.
     private var closedCardHeight: CGFloat {
+        if pilot != nil { return cardHeaderHeight + 8 }
         let songs: CGFloat = verticalSizeClass == .compact ? 0 : headingHeight + (horizontalSizeClass == .regular ? firstCardHeight : firstRowHeight)
         return cardHeaderHeight + SongsView.topRowHeight + songs
     }
 
     /// Room at the foot of today for the closed songbook card and, while a piano listens, the notes it heard.
     private var footer: some View {
-        let isListening = midi.isConnected || microphone.isListening
+        let isListening = pilot == nil && (midi.isConnected || microphone.isListening)
         return VStack(spacing: 0) {
             if isListening {
                 // The notes heard so far, in brass. The song that they start grows out of them.
@@ -265,7 +295,7 @@ struct HomeView: View {
             let bottom = proxy.safeAreaInsets.bottom
             SongbookCard(isOpen: $bookOpen, shelf: $shelf,
                          closedHeight: closedCardHeight + bottom, headerHeight: cardHeaderHeight, openHeight: proxy.size.height + bottom,
-                         statusBarHeight: proxy.safeAreaInsets.top)
+                         statusBarHeight: proxy.safeAreaInsets.top, compactCover: pilot != nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .offset(y: zoom * (closedCardHeight + bottom + 40))
                 .allowsHitTesting(zoom < 0.5)
@@ -370,11 +400,11 @@ struct HomeView: View {
     }
 
     /// Called when the songs or the results may have changed, before anything that reads the path.
-    private func refreshPath() { path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID) }
+    private func refreshPath() { path.refresh(songs: library.songs, progress: progress, lastSongID: pilot?.score.id ?? lastSongID) }
 
     /// On the first launch the staff opens a little and closes again by itself, so the learner sees it can be pinched.
     private func showPinch() async {
-        guard !pinchShown, !AppEnvironment.isUITesting, !reduceMotion, zoom == 0 else { return }
+        guard pilot == nil, !pinchShown, !AppEnvironment.isUITesting, !reduceMotion, zoom == 0 else { return }
         try? await Task.sleep(for: .seconds(1.2))
         withAnimation(.spring(duration: 0.6, bounce: 0.1)) { zoom = 0.15 }
         try? await Task.sleep(for: .seconds(0.7))
@@ -500,6 +530,7 @@ struct HomeView: View {
     // MARK: Screens
 
     private enum Opened: Identifiable {
+        case guided(Score, PracticeSettings, Int?)
         case game(GameSession, from: String)
         case song(Score, hands: Hands? = nil, from: String)
         case skill(Skill, from: String)
@@ -518,6 +549,7 @@ struct HomeView: View {
         var source: String {
             switch self {
             case .game(_, let from), .song(_, _, let from), .skill(_, let from), .thing(_, let from): from
+            case .guided: "pilot"
             case .path: HomeView.pathSource
             }
         }
@@ -542,6 +574,10 @@ struct HomeView: View {
 
     @ViewBuilder private func cover(_ opened: Opened) -> some View {
         switch opened {
+        case .guided(let score, let settings, let firstID):
+            NavigationStack {
+                SongPracticeView(score: score, settings: settings, isAdjustable: true, firstID: firstID).closeButton { self.opened = nil }
+            }
         case .game(let session, _):
             GameView(session: session)
         case .song(let score, let hands, _):

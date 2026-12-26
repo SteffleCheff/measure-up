@@ -28,7 +28,7 @@ struct ThingGuide {
     let piece: (score: Score, bars: [Int])?
     let progress: ThingProgress
 
-    init(thing: Thing, plays: [PlayRecord], songs: [MapProgress.DemandingSong], states: [Thing.ID: ThingProgress]) {
+    init(thing: Thing, plays: [PlayRecord], songs: [MapProgress.DemandingSong], states: [Thing.ID: ThingProgress], preferredSong: Score.ID? = nil) {
         let steps = LearningSteps.steps(for: thing.id)
         self.thing = thing
         how = steps?.how ?? thing.why
@@ -39,7 +39,8 @@ struct ThingGuide {
         let ranked = songs.filter { $0.demands.stage <= thing.stage + 1 && $0.demands.things.contains(thing.id) }
             .map { (song: $0, missing: SongDistance(demands: $0.demands, states: states).missing.count) }
         let nearest = ranked.min { ($0.missing, $0.song.demands.stage) < ($1.missing, $1.song.demands.stage) }?.song
-        piece = nearest.map { ($0.score, $0.demands.bars(for: thing.id)) }
+        let selected = ranked.first { $0.song.score.id == preferredSong }?.song ?? nearest
+        piece = selected.map { ($0.score, $0.demands.bars(for: thing.id)) }
         progress = states[thing.id] ?? ThingProgress()
     }
 

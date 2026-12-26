@@ -5,6 +5,12 @@ struct SongDistanceView: View {
     let id: Score.ID
     @Environment(AppEnvironment.self) private var app
     @Environment(PathModel.self) private var path
+    @Environment(PianoSound.self) private var sound
+    @Environment(\.songbookHeader) private var songbookHeader
+    @AppStorage("practice.goal") private var goalID = ""
+    @State private var preview = ScorePlayer()
+    @State private var showsRequirements: Bool?
+    @State private var bookmark = PhraseMemory()
     @State private var play: MapPlay?
     @State private var saveFailed = false
 
@@ -22,6 +28,12 @@ struct SongDistanceView: View {
         .toolbarBackground(Color.appBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .mapCover($play)
+        .onChange(of: play == nil, initial: true) { _, isVisible in
+            if isVisible, let score = path.song(id)?.score, let piece = PilotPiece(score: score) {
+                bookmark = piece.memory()
+            }
+        }
+        .onDisappear { preview.stop() }
     }
 
     private func page(_ score: Score, demands: SongDemands, distance: SongDistance) -> some View {
@@ -30,26 +42,21 @@ struct SongDistanceView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(score.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
                     if !score.composer.isEmpty { Text(score.composer).foregroundStyle(Color.textSecondary) }
-                    if score.importedAt == nil { Text(stageText(demands)).foregroundStyle(Color.textSecondary) } else { stageMenu(score, demands: demands) }
                 }
-                Text(sentence(distance)).font(.system(.title2, design: .serif)).foregroundStyle(Color.textPrimary)
-                    .accessibilityIdentifier("path-song-distance")
-                BarMap(score: score, newBars: distance.newBars)
-                if !distance.missing.isEmpty {
-                    let known = score.barCount - distance.newBars.count
-                    Text(known == 0 ? "Every bar needs something new."
-                         : "\(known) of \(score.barCount) bars are ready. The ones in brass need something new.")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.textSecondary)
+                if let piece = PilotPiece(score: score) {
+                    guided(score, piece: piece)
+                    // The path opens on the skills to learn, the songbook on the music to play.
+                    DisclosureGroup("What this song asks for", isExpanded: Binding {
+                        showsRequirements ?? (songbookHeader == nil)
+                    } set: { showsRequirements = $0 }) {
+                        requirements(score, demands: demands, distance: distance).padding(.top, 12)
+                    }
+                    .foregroundStyle(Color.textPrimary)
+                    .tint(.accent)
+                } else {
+                    requirements(score, demands: demands, distance: distance)
+                    buttons(score, distance: distance)
                 }
-                let stages = distance.missingByStage(map: path.map)
-                ForEach(stages) { missing($0, isFirst: $0.id == stages.first?.id, barCount: score.barCount) }
-                if !distance.missing.isEmpty, !distance.known.isEmpty {
-                    Text("You already know \(distance.known.count) of the \(distance.known.count + distance.missing.count) things it needs.")
-                        .foregroundStyle(Color.textSecondary)
-                        .padding(.top, 6)
-                }
-                buttons(score, distance: distance)
             }
             .padding(20)
             .frame(maxWidth: 640)
@@ -57,6 +64,111 @@ struct SongDistanceView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-path-song")
+    }
+
+    private func guided(_ score: Score, piece: PilotPiece) -> some View {
+        let phrase = piece.phrase(at: bookmark.revisit ?? bookmark.start)
+        let hands: Hands = piece.melodyFirst && !bookmark.melodyPlayed ? .right : .both
+        let chosen = goalID == score.id
+        return VStack(alignment: .leading, spacing: 16) {
+            Text(piece.reason).foregroundStyle(Color.textPrimary)
+            Button {
+                goalID = chosen ? "" : score.id
+            } label: {
+                Label(chosen ? "Remove my goal" : "Make this my goal", systemImage: chosen ? "checkmark.circle.fill" : "target")
+                    .frame(minHeight: 44)
+            }
+            .font(.headline)
+            .foregroundStyle(Color.accent)
+            .accessibilityIdentifier("path-song-goal")
+            if chosen {
+                Text("Your goal on Home").font(.subheadline).foregroundStyle(Color.textSecondary)
+            }
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(phrase.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                    Text(phrase.cue).foregroundStyle(Color.textSecondary)
+                    Button { practise(piece, from: bookmark.start) } label: {
+                        Text("Practise from bar \(bookmark.start)").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("path-song-phrase-\(phrase.bars.lowerBound)")
+                    Button {
+                        if preview.isPlaying {
+                            preview.stop()
+                        } else {
+                            preview.play(score, bars: bookmark.start...phrase.bars.upperBound, hands: hands, sound: sound)
+                        }
+                    } label: {
+                        Label(preview.isPlaying ? "Stop" : "Listen to this phrase", systemImage: preview.isPlaying ? "stop.fill" : "ear")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier("path-song-listen")
+                }
+            }
+            Button { practise(piece, from: nil) } label: {
+                Text("Play the whole song").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.secondary)
+            .accessibilityIdentifier("path-song-play")
+            DisclosureGroup("Other phrases") {
+                ForEach(piece.phrases.filter { $0.bars != phrase.bars }, id: \.bars) { other in
+                    Button { practise(piece, from: other.bars.lowerBound) } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(other.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                                Text("Bars \(other.bars.lowerBound)–\(other.bars.upperBound)").font(.subheadline)
+                                    .foregroundStyle(Color.textSecondary)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").foregroundStyle(Color.textSecondary)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(minHeight: 60)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("path-song-phrase-\(other.bars.lowerBound)")
+                    Divider()
+                }
+            }
+            .foregroundStyle(Color.textPrimary)
+            .tint(.accent)
+        }
+    }
+
+    private func practise(_ piece: PilotPiece, from bar: Int?) {
+        preview.stop()
+        let hands: Hands = bar != nil && piece.melodyFirst && !bookmark.melodyPlayed ? .right : .both
+        play = .song(piece.score, .lesson(piece.score, from: bar ?? 1, hands: hands))
+    }
+
+    private func requirements(_ score: Score, demands: SongDemands, distance: SongDistance) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if score.importedAt == nil {
+                Text(stageText(demands)).foregroundStyle(Color.textSecondary)
+            } else {
+                stageMenu(score, demands: demands)
+            }
+            Text(sentence(distance)).font(.system(.title2, design: .serif)).foregroundStyle(Color.textPrimary)
+                .accessibilityIdentifier("path-song-distance")
+            BarMap(score: score, newBars: distance.newBars)
+            if !distance.missing.isEmpty {
+                let known = score.barCount - distance.newBars.count
+                Text(known == 0 ? "Every bar needs something new."
+                     : "\(known) of \(score.barCount) bars are ready. The ones in brass need something new.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.textSecondary)
+            }
+            let stages = distance.missingByStage(map: path.map)
+            ForEach(stages) { missing($0, isFirst: $0.id == stages.first?.id, barCount: score.barCount) }
+            if !distance.missing.isEmpty, !distance.known.isEmpty {
+                Text("You already know \(distance.known.count) of the \(distance.known.count + distance.missing.count) things it needs.")
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.top, 6)
+            }
+        }
     }
 
     private func stageText(_ demands: SongDemands) -> String {

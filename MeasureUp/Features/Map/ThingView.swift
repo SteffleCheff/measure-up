@@ -12,6 +12,7 @@ struct ThingView: View {
     @Environment(MicrophoneListener.self) private var microphone
     @Environment(MIDIManager.self) private var midi
     @AppStorage("song.last") private var lastSongID = ""
+    @AppStorage("practice.goal") private var goalID = ""
     @State private var player = ScorePlayer()
     @State private var play: MapPlay?
     /// While the learner plays the phrase: which step it is for, and the notes to play.
@@ -28,7 +29,7 @@ struct ThingView: View {
     var body: some View {
         Group {
             if let thing = path.map.thing(id) {
-                let guide = ThingGuide(thing: thing, plays: progress.plays, songs: path.songs, states: path.states)
+                let guide = ThingGuide(thing: thing, plays: progress.plays, songs: path.songs, states: path.states, preferredSong: goalID)
                 page(guide)
             } else {
                 Color.clear
@@ -330,12 +331,12 @@ struct ThingView: View {
     }
 
     private func refresh() {
-        path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID)
+        path.refresh(songs: library.songs, progress: progress, lastSongID: goalID.isEmpty ? lastSongID : goalID)
         guard provesIt, path.states[id]?.isKnown == true else { return }
         provesIt = false
         if path.states[id]?.isLearned == false {
             progress.recordLearned([id])
-            path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID)
+            path.refresh(songs: library.songs, progress: progress, lastSongID: goalID.isEmpty ? lastSongID : goalID)
         }
         message = "You know it. It counts as learned."
     }

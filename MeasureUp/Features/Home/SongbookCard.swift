@@ -16,6 +16,7 @@ struct SongbookCard: View {
     let openHeight: CGFloat
     /// The status bar's height above the open card. A song or game played inside fills it with its stage too.
     let statusBarHeight: CGFloat
+    let compactCover: Bool
     /// 0 closed, 1 open, between while dragged.
     @State private var openness: CGFloat
     @State private var dragStart: CGFloat?
@@ -30,13 +31,14 @@ struct SongbookCard: View {
 
     @Namespace private var switchSpace
 
-    init(isOpen: Binding<Bool>, shelf: Binding<SongbookView.Shelf>, closedHeight: CGFloat, headerHeight: CGFloat, openHeight: CGFloat, statusBarHeight: CGFloat) {
+    init(isOpen: Binding<Bool>, shelf: Binding<SongbookView.Shelf>, closedHeight: CGFloat, headerHeight: CGFloat, openHeight: CGFloat, statusBarHeight: CGFloat, compactCover: Bool = false) {
         _isOpen = isOpen
         _shelf = shelf
         self.closedHeight = closedHeight
         self.headerHeight = headerHeight
         self.openHeight = openHeight
         self.statusBarHeight = statusBarHeight
+        self.compactCover = compactCover
         _openness = State(initialValue: isOpen.wrappedValue ? 1 : 0)
     }
 
@@ -64,7 +66,7 @@ struct SongbookCard: View {
             .accessibilityHidden(!showsOpen)
             .overlay {
                 // Only while closed: open, even a hidden frame of it would take VoiceOver's hit test.
-                if !showsOpen {
+                if !showsOpen && !compactCover {
                     // Closed, the songs under the header are the handle: a tap opens the card, a drag pulls it up.
                     // Not a Button: a button takes over the touch once it moves and the drag stops following.
                     Color.clear.contentShape(Rectangle())
@@ -83,7 +85,34 @@ struct SongbookCard: View {
             // The header itself, over its picture. It stays while the shelves switch, so its rule slides. It goes
             // at once when a song or game is pushed, and comes back once the list has slid back in under it.
             .overlay(alignment: .top) {
-                header(showsOpen: showsOpen)
+                Group {
+                    if compactCover && !showsOpen {
+                        VStack(spacing: 0) {
+                            Capsule().fill(Color.textSecondary.opacity(0.4)).frame(width: 38, height: 5)
+                                .frame(height: Self.grabberStrip)
+                            HStack {
+                                Label("Songbook", systemImage: "book").font(.cardTitle)
+                                Spacer()
+                                Image(systemName: "chevron.up").foregroundStyle(Color.accent)
+                            }
+                            .padding(.horizontal, 24)
+                            .frame(height: headerHeight - Self.grabberStrip)
+                            .accessibilityIdentifier("songbook-shelf")
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: closedHeight)
+                        .background(Color.appBackground)
+                        .contentShape(Rectangle())
+                        .gesture(drag()).onTapGesture { settle(open: true) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Songbook, all songs and games")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { settle(open: true) }
+                        .accessibilityIdentifier("openSongbook")
+                    } else {
+                        header(showsOpen: showsOpen)
+                    }
+                }
                     .opacity(isBusy ? 0 : 1)
                     .animation(isBusy ? nil : .linear(duration: 0.1).delay(0.6), value: isBusy)
                     .allowsHitTesting(!isBusy)

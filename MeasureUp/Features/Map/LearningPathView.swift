@@ -10,6 +10,7 @@ struct LearningPathView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(PathModel.self) private var path
     @AppStorage("song.last") private var lastSongID = ""
+    @AppStorage("practice.goal") private var goalID = ""
     @State private var pages: [MapPage] = []
     /// The stage picked in the strip. nil follows the learner.
     @State private var picked: Int?
@@ -80,7 +81,7 @@ struct LearningPathView: View {
     }
 
     private func refresh() {
-        withAnimation(.easeOut(duration: 0.4)) { path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID) }
+        withAnimation(.easeOut(duration: 0.4)) { path.refresh(songs: library.songs, progress: progress, lastSongID: goalID.isEmpty ? lastSongID : goalID) }
     }
 
     /// On the right the picked page takes the place of the one before, on a phone it opens over the map.
