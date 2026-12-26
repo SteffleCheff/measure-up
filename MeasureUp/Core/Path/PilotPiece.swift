@@ -11,13 +11,35 @@ struct PilotPhrase: Equatable {
 /// not a limit on how far someone can play.
 struct PilotPiece {
     static let starter = "au-clair-de-la-lune"
+    static let ids: [String] = [
+        starter, "ode-to-joy", "beethoven-symphony-7-allegretto",
+        "mozart-twinkle-theme", "mary-had-a-little-lamb"
+    ]
     let score: Score
     let phrases: [PilotPhrase]
     let reason: String
-    var melodyFirst: Bool { score.id == "ode-to-joy" }
+    var melodyFirst: Bool {
+        switch score.id {
+        case "ode-to-joy", "mozart-twinkle-theme", "mary-had-a-little-lamb": true
+        default: false
+        }
+    }
+
+    var addHandCue: String {
+        switch score.id {
+        case "ode-to-joy":
+            "Prepare the chord before you start the melody. Change it on the first beat."
+        case "mozart-twinkle-theme":
+            "Start with both Cs together. On beat two, move your left hand up an octave to middle C."
+        case "mary-had-a-little-lamb":
+            "Play C, E and G together with your left hand. Hold the chord for four beats while your right hand plays the tune."
+        default:
+            phrases[0].cue
+        }
+    }
 
     init?(score: Score) {
-        guard score.importedAt == nil, score.barCount == 16 else { return nil }
+        guard score.importedAt == nil else { return nil }
         self.score = score
         switch score.id {
         case Self.starter:
@@ -36,8 +58,37 @@ struct PilotPiece {
                 .init(title: "Keep the pulse", bars: 9...12, cue: "Listen to the quicker notes. Keep the beat steady as you play two notes in one beat.", skill: "quarters"),
                 .init(title: "Join the last line", bars: 13...16, cue: "Hold the E across the bar line. Wait for the next E before striking again.", skill: "quarters")
             ]
+        case "beethoven-symphony-7-allegretto":
+            reason = "Both hands play the same rhythm. Split beat two into two short notes every other bar."
+            phrases = [
+                .init(title: "Count the pattern", bars: 1...4, cue: "Count “one, two and” in the first bar, then “one, two” in the next. Play each note with both hands together.", skill: "eighths"),
+                .init(title: "Leave a beat silent", bars: 5...8, cue: "Step from E to F sharp on the “and” of beat two in bar 5. In bar 8, lift both hands for beat two.", skill: "rests-ties"),
+                .init(title: "Keep the rhythm as you move", bars: 9...12, cue: "Play G, G, A in the right hand while the left repeats C. Keep the two short notes even.", skill: "eighths"),
+                .init(title: "Climb to A", bars: 13...16, cue: "In bar 15, play E, F sharp, G sharp. Land on A together, then count the silent beat.", skill: "rests-ties"),
+                .init(title: "Repeat the high phrase", bars: 17...20, cue: "Listen for the same rhythm as bar 9. On beat two of bar 19, play F sharp and G sharp over two Bs.", skill: "eighths"),
+                .init(title: "Finish together", bars: 21...24, cue: "Keep the pulse through the last climb. Release both As after one beat and count the final rest.", skill: "rests-ties")
+            ]
+        case "mozart-twinkle-theme":
+            reason = "Move your right hand from high C to G and A, then walk back down to C."
+            phrases = [
+                .init(title: "Reach up to A", bars: 1...4, cue: "Start on the C an octave above middle C. Move your hand to G so your little finger can reach A.", skill: "moving-position"),
+                .init(title: "Walk back to C", bars: 5...8, cue: "Step down from F to D. In bar 7, squeeze a short E in just before the long C.", skill: "dotted-eighths"),
+                .init(title: "Shift back to G", bars: 9...12, cue: "Move up from C to G. Play each note twice as you step down to D.", skill: "moving-position"),
+                .init(title: "Change the ending", bars: 13...16, cue: "Repeat the descent. In bar 15, play a quick F just before the next bar, then step down through E to D.", skill: "dotted-eighths"),
+                .init(title: "Find the opening again", bars: 17...20, cue: "Return to high C. Look ahead to G while you play the second C.", skill: "moving-position"),
+                .init(title: "Settle on C", bars: 21...24, cue: "Play the quick E at the end of bar 23. Let the final C ring for two beats.", skill: "dotted-eighths")
+            ]
+        case "mary-had-a-little-lamb":
+            reason = "Learn the tune first, then hold one left-hand chord under each bar."
+            phrases = [
+                .init(title: "Find the tune", bars: 1...2, cue: "Start on E with your right middle finger. Play E, D, C, D, then repeat E three times.", skill: "five-fingers"),
+                .init(title: "Move from D to G", bars: 3...4, cue: "Play D three times. Then play E and reach G with your little finger.", skill: "steps-skips"),
+                .init(title: "Keep the E steady", bars: 5...6, cue: "Repeat the opening. This time play four even Es in bar 6.", skill: "quarters"),
+                .init(title: "Finish on middle C", bars: 7...8, cue: "Play D, D, E, D, then hold middle C for four beats. With both hands, change chords as you land on C.", skill: "chords-under-tune")
+            ]
         default: return nil
         }
+        guard phrases.last?.bars.upperBound == score.barCount else { return nil }
     }
 
     func phrase(at bar: Int) -> PilotPhrase {
@@ -46,8 +97,9 @@ struct PilotPiece {
 
     func memory(in defaults: UserDefaults = .standard) -> PhraseMemory {
         guard let data = defaults.data(forKey: "phrase.1." + score.id),
-              let value = try? JSONDecoder().decode(PhraseMemory.self, from: data),
+              var value = try? JSONDecoder().decode(PhraseMemory.self, from: data),
               (1...score.barCount).contains(value.start) else { return PhraseMemory() }
+        value.melodyBarCount = score.barCount
         return value
     }
 
@@ -62,8 +114,11 @@ struct PilotPiece {
 struct PhraseMemory: Codable, Equatable {
     var start = 1
     var melodyBars: Set<Int> = []
-    var melodyPlayed: Bool { melodyBars.count == 16 }
+    // Older bookmarks only store the bars played. The score supplies the total on load.
+    var melodyBarCount: Int?
+    var melodyPlayed: Bool { melodyBars.count == melodyBarCount }
     var lastVisit: Date?
+    var previousTempo: Int?
     var previousHands: String?
     var previousInTime: Bool?
     var previousMisses: Set<Double> = []
@@ -86,6 +141,7 @@ struct PhraseMemory: Codable, Equatable {
         }
         let finishedThrough = nextBar.map { $0 - 1 } ?? bar
         if piece.melodyFirst, hands == .right, firstBar <= finishedThrough {
+            melodyBarCount = score.barCount
             melodyBars.formUnion(firstBar...finishedThrough)
         }
         if let revisit {

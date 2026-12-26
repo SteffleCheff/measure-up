@@ -8,17 +8,70 @@ struct PilotPieceTests {
         return try #require(PilotPiece(score: song))
     }
 
-    @Test func onlyTheTwoBundledArrangementsHaveLessons() throws {
+    @Test func onlyTheFiveBundledArrangementsHaveLessons() throws {
         let library = SongLibrary.loadBundled()
         let pieces = library.songs.compactMap(PilotPiece.init(score:))
-        #expect(pieces.map(\.score.id).sorted() == [PilotPiece.starter, "ode-to-joy"])
+        #expect(PilotPiece.ids == [
+            PilotPiece.starter, "ode-to-joy", "beethoven-symphony-7-allegretto",
+            "mozart-twinkle-theme", "mary-had-a-little-lamb"
+        ])
+        #expect(pieces.map(\.score.id).sorted() == PilotPiece.ids.sorted())
         for piece in pieces {
             #expect(piece.phrases.flatMap(\.bars) == Array(1...piece.score.barCount))
             #expect(piece.phrases.allSatisfy { LearningMap.bundled.thing($0.skill) != nil })
+            for phrase in piece.phrases {
+                let firstBar = phrase.bars.lowerBound
+                #expect(piece.score.hasNotes(inBars: firstBar...firstBar, hands: .both))
+                if piece.melodyFirst {
+                    #expect(piece.score.hasNotes(inBars: firstBar...firstBar, hands: .right))
+                    #expect(piece.score.hasNotes(inBars: firstBar...firstBar, hands: .left))
+                }
+            }
             var imported = piece.score
             imported.importedAt = .now
             #expect(PilotPiece(score: imported) == nil)
         }
+    }
+
+    @Test func melodyProgressUsesEachArrangementLength() throws {
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        for id in ["mary-had-a-little-lamb", "mozart-twinkle-theme"] {
+            let guide = try piece(id)
+            let last = guide.score.barCount
+            #expect(guide.melodyFirst)
+            var state = PhraseMemory()
+            state.record(piece: guide, through: last - 1, hands: .right, misses: [], from: 1)
+            #expect(!state.melodyPlayed)
+            state.record(piece: guide, through: last, hands: .right, misses: [], from: last)
+            #expect(state.melodyPlayed)
+            #expect(!state.completed)
+            guide.save(state, in: preferences)
+            #expect(guide.memory(in: preferences) == state)
+            state.record(piece: guide, through: last, hands: .both, misses: [], from: 1)
+            #expect(state.completed)
+        }
+    }
+
+    @Test func oldOdeBookmarkStillUnlocksBothHands() throws {
+        let ode = try piece("ode-to-joy")
+        let name = UUID().uuidString
+        let preferences = try #require(UserDefaults(suiteName: name))
+        defer { preferences.removePersistentDomain(forName: name) }
+        let legacy = """
+        {"start":1,"melodyBars":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],"previousMisses":[],"completed":false}
+        """
+        preferences.set(Data(legacy.utf8), forKey: "phrase.1.ode-to-joy")
+        #expect(ode.memory(in: preferences).melodyPlayed)
+    }
+
+    @Test func allegrettoPairsBothHandsOnEveryNote() throws {
+        let guide = try piece("beethoven-symphony-7-allegretto")
+        #expect(!guide.melodyFirst)
+        let moments = ScoreMoment.moments(in: guide.score, bars: 1...guide.score.barCount, hands: .both)
+        #expect(moments.allSatisfy { $0.events.contains { $0.hand == .right } && $0.events.contains { $0.hand == .left } })
+        #expect(moments.prefix(5).map(\.start) == [0, 1, 1.5, 2, 3])
     }
 
     @Test func bookmarkSurvivesAVisitToAnotherSong() throws {

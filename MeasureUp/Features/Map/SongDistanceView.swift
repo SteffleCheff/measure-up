@@ -77,6 +77,7 @@ struct SongDistanceView: View {
             } label: {
                 Label(chosen ? "Remove my goal" : "Make this my goal", systemImage: chosen ? "checkmark.circle.fill" : "target")
                     .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .font(.headline)
             .foregroundStyle(Color.accent)

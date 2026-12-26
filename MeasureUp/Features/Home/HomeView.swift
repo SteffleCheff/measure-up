@@ -44,6 +44,7 @@ struct HomeView: View {
     @State private var bookOpen = SongbookView.Shelf.atStart != nil
     @State private var shelf = SongbookView.Shelf.atStart ?? .songs
     @State private var showsSettings = false
+    @State private var choosingGoal = false
     /// The note a game or song is about to grow out of. It fills with the stage colour first.
     @State private var openingSource: String?
     /// The notes home heard, to find the song they start, and when the last one came.
@@ -74,7 +75,7 @@ struct HomeView: View {
         Group {
             if let pilot, page == 0 {
                 PieceToday(piece: pilot, memory: pilot.memory(), zoomSpace: zoomSpace,
-                           isCovered: bookOpen || opened != nil || showsSettings || zoom != 0, begin: { settings, firstID in
+                           isCovered: bookOpen || opened != nil || showsSettings || choosingGoal || zoom != 0, begin: { settings, firstID in
                     guard opened == nil else { return }
                     openOnStage(.guided(pilot.score, settings, firstID))
                 }, lesson: { id in
@@ -106,9 +107,10 @@ struct HomeView: View {
             cover(opened).environment(path).environment(\.openSongbook) { openSongbook(at: $0) }.navigationTransition(.zoom(sourceID: opened.source, in: zoomSpace))
         }
         .sheet(isPresented: $showsSettings) { SettingsView() }
+        .sheet(isPresented: $choosingGoal) { goalPicker }
         .onNoteOn { note in
             // Only a real piano or the microphone: a tap on screen keys elsewhere never counts.
-            guard pilot == nil, !showsSettings, note.source != .screen, opened == nil, !bookOpen, zoom == 0, daysBack == 0 else { return }
+            guard pilot == nil, !showsSettings, !choosingGoal, note.source != .screen, opened == nil, !bookOpen, zoom == 0, daysBack == 0 else { return }
             hear(note)
         }
         // Also when an imported song moves to another stage. Reading what the songs ask for happens off the main thread.
@@ -129,6 +131,7 @@ struct HomeView: View {
         .onChange(of: scenePhase) { if scenePhase == .active { startDay() } }
         .onChange(of: library.songs.count) { refreshPeek() }
         .onChange(of: goalID) {
+            if !goalID.isEmpty { starter = false }
             refreshPeek()
             planRecord = ""
             startDay()
@@ -171,6 +174,7 @@ struct HomeView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Today").font(.screenTitle).foregroundStyle(Color.textPrimary)
+                goalButton
                 HStack(spacing: 12) {
                     RoundButton(title: "Songbook", systemImage: "book") { bookOpen = true }
                         .accessibilityIdentifier("openSongbook")
@@ -218,6 +222,7 @@ struct HomeView: View {
                 .font(.screenTitle)
                 .foregroundStyle(Color.textPrimary)
                 Spacer()
+                if isToday { goalButton }
                 RoundButton(title: "Settings", systemImage: "gearshape") { showsSettings = true }
                     .accessibilityIdentifier("openSettings")
             }
@@ -248,6 +253,62 @@ struct HomeView: View {
         .padding(.top, 8)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
+    }
+
+    private var goalButton: some View {
+        Button {
+            choosingGoal = true
+        } label: {
+            Label(goalID.isEmpty ? "Choose goal" : "Change goal", systemImage: "target")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.accent)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("home-goal")
+    }
+
+    private var goalPicker: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(PilotPiece.ids, id: \.self) { id in
+                        if let score = library.songs.first(where: { $0.id == id }),
+                           let piece = PilotPiece(score: score) {
+                            Button {
+                                goalID = id
+                                choosingGoal = false
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                                        Text(piece.reason).font(.subheadline).foregroundStyle(Color.textSecondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if goalID == id { Image(systemName: "checkmark").foregroundStyle(Color.accent) }
+                                }
+                                .multilineTextAlignment(.leading)
+                                .padding(.vertical, 12)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(goalID == id ? .isSelected : [])
+                            .accessibilityIdentifier("home-goal-\(id)")
+                            Divider()
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .background(Color.appBackground)
+            .navigationTitle("Choose a goal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { choosingGoal = false }
+                }
+            }
+        }
     }
 
     private var cardHeaderHeight: CGFloat { SongbookCard.grabberStrip + switchRowHeight }
