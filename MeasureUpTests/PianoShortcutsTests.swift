@@ -61,6 +61,28 @@ struct PianoShortcutsTests {
         }
     }
 
+    @Test func nextRequiresItsOwnAssignmentAndKeepsExistingShortcuts() {
+        let shortcuts = configured()
+        #expect(shortcuts.command(for: press(24), score: score, isPaused: true) == nil)
+        input.releaseAll()
+        shortcuts.release(input.lastRelease!)
+        defaults.set(24, forKey: PianoShortcuts.Command.next.key)
+        #expect(shortcuts.command(for: press(24), score: score, isPaused: true) == .next)
+        input.releaseAll()
+        #expect(shortcuts.command(for: press(21), score: score, isPaused: true) == .listen)
+        input.releaseAll()
+        #expect(shortcuts.command(for: press(108), score: score, isPaused: true) == .retry)
+    }
+
+    @Test func nextCannotShareEitherExistingKeyOrUseTheScoreRange() {
+        let shortcuts = configured()
+        for note in [21, 108, 55] {
+            defaults.set(note, forKey: PianoShortcuts.Command.next.key)
+            #expect(shortcuts.command(for: press(note), score: score, isPaused: true) == nil)
+            input.releaseAll()
+        }
+    }
+
     @Test func aReleaseBetweenTwoPressesInOneBatchRearmsTheKey() {
         let shortcuts = configured()
         let start = Date(timeIntervalSince1970: 100)

@@ -1,13 +1,18 @@
 import SwiftUI
 
-/// The two keys are shared across songs. Check the whole score each time, including the other hand.
+/// Shortcut keys are shared across songs. Check the whole score each time, including the other hand.
 final class PianoShortcuts {
     enum Command: String, CaseIterable {
-        case listen, retry
+        case listen, retry, next
 
-        var title: String { self == .listen ? "Listen" : "Retry" }
+        var title: String {
+            switch self {
+            case .listen: "Listen"
+            case .retry: "Retry"
+            case .next: "Next"
+            }
+        }
         var key: String { "song.pianoShortcuts.\(rawValue)" }
-        var other: Command { self == .listen ? .retry : .listen }
     }
 
     static let enabledKey = "song.pianoShortcuts.enabled"
@@ -35,10 +40,9 @@ final class PianoShortcuts {
         }
         held[note] = event.time
         guard isPaused, event.held == [note], defaults.bool(forKey: Self.enabledKey) else { return nil }
-        guard let action = Command.allCases.first(where: { defaults.object(forKey: $0.key) as? Int == note }),
-              defaults.object(forKey: action.other.key) as? Int != note,
-              Self.outsideScore(note, in: score) else { return nil }
-        return action
+        let matches = Command.allCases.filter { defaults.object(forKey: $0.key) as? Int == note }
+        guard matches.count == 1, Self.outsideScore(note, in: score) else { return nil }
+        return matches.first
     }
 
     func release(_ event: NoteInput.Release) {
@@ -58,6 +62,7 @@ struct PianoShortcutsView: View {
     @AppStorage(PianoShortcuts.enabledKey) private var enabled = false
     @AppStorage(PianoShortcuts.Command.listen.key) private var listen = -1
     @AppStorage(PianoShortcuts.Command.retry.key) private var retry = -1
+    @AppStorage(PianoShortcuts.Command.next.key) private var next = -1
     @State private var learning: Command?
     @State private var message: String?
 
@@ -95,11 +100,15 @@ struct PianoShortcutsView: View {
                 message = "Choose a key below the lowest or above the highest note in this song."
                 return
             }
-            guard event.note != key(for: learning.other) else {
-                message = "That key already controls \(learning.other.title). Choose another."
+            if let other = Command.allCases.first(where: { $0 != learning && key(for: $0) == event.note }) {
+                message = "That key already controls \(other.title). Choose another."
                 return
             }
-            if learning == .listen { listen = event.note } else { retry = event.note }
+            switch learning {
+            case .listen: listen = event.note
+            case .retry: retry = event.note
+            case .next: next = event.note
+            }
             cancel()
         }
         .onChange(of: enabled) { cancel() }
@@ -107,13 +116,24 @@ struct PianoShortcutsView: View {
         .onDisappear { cancel() }
     }
 
-    private func key(for action: Command) -> Int { action == .listen ? listen : retry }
+    private func key(for action: Command) -> Int {
+        switch action {
+        case .listen: listen
+        case .retry: retry
+        case .next: next
+        }
+    }
 
     private func row(_ action: Command) -> some View {
         let note = key(for: action)
         return HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(action.title)
+                if action == .next {
+                    Text("Follow the teacher’s recommendation after a guided run.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
+                }
                 if note >= 0 {
                     Text(PianoShortcuts.outsideScore(note, in: score) ? Note.name(note) : "\(Note.name(note)) is in this song’s range")
                         .font(.footnote)

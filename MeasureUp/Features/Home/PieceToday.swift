@@ -22,7 +22,10 @@ struct PieceToday: View {
     private var hands: Hands { piece.melodyFirst && !memory.melodyPlayed ? .right : .both }
     private var returning: Bool { selectedBar == nil && memory.lastVisit.map { !Calendar.current.isDateInToday($0) } == true }
 
+    private var recall: Bool { returning && memory.completed && memory.revisit == nil && start == 1 && !playThrough }
+
     private var focus: String {
+        if recall { return "What comes back today?" }
         if selectedBar == nil, let revisit = memory.revisit { return "Join into bar \(revisit)" }
         if selectedBar == nil, memory.completed, start == 1 { return "Play the whole piece" }
         if start == 1, piece.melodyFirst, memory.melodyPlayed { return "Add the left hand" }
@@ -30,11 +33,12 @@ struct PieceToday: View {
     }
 
     private var cue: String {
+        if recall { return "Try the opening before you listen. The score stays visible and you can bring back the hints at any time." }
         if selectedBar == nil, let revisit = memory.revisit {
             return "Bar \(revisit) took a few tries. Start at bar \(start) and carry the beat through the change."
         }
         if selectedBar == nil, memory.completed, start == 1 { return "Try a continuous take. Keep going if a note slips." }
-        if start == 1, piece.melodyFirst, memory.melodyPlayed { return "Prepare the chord before you start the melody. Change it on the first beat." }
+        if start == 1, piece.melodyFirst, memory.melodyPlayed { return piece.addHandCue }
         if returning { return "See what comes back before listening. " + phrase.cue }
         return phrase.cue
     }
@@ -45,7 +49,10 @@ struct PieceToday: View {
 
     private func launch(firstID: Int? = nil) {
         player.stop()
-        begin(.lesson(score, from: start, hands: hands, inTime: playThrough), firstID)
+        var settings = PracticeSettings.lesson(score, from: start, hands: hands, inTime: playThrough)
+        settings.recall = recall
+        if recall { settings.view = .sheetMusic }
+        begin(settings, firstID)
     }
 
     var body: some View {
@@ -66,6 +73,7 @@ struct PieceToday: View {
                         } label: {
                             Label("From bar \(start)", systemImage: "chevron.down")
                         }
+                        .accessibilityIdentifier("pilot-phrase")
                         Button(player.isPlaying ? "Stop" : "Listen", systemImage: player.isPlaying ? "stop.fill" : "ear") {
                             if player.isPlaying { player.stop() }
                             else { player.play(score, bars: start...phrase.bars.upperBound, hands: hands, sound: sound) }

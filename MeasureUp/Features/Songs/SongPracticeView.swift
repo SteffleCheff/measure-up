@@ -16,6 +16,7 @@ struct PracticeSettings: Hashable {
     /// Plays the hand the learner is not practising.
     var playsOtherHand: Bool
     var guided = false
+    var recall = false
 
     static func lesson(_ score: Score, from bar: Int, hands: Hands, inTime: Bool = false) -> Self {
         var settings = saved(for: score)
@@ -74,10 +75,17 @@ struct SongPracticeView: View {
     }
 
     private var needsHelp: Bool {
-        guard settings.guided, !settings.inTime, let current = follower.current, lastCorrection != nil else { return false }
+        guard settings.guided, !settings.inTime, follower.current != nil, lastCorrection != nil else { return false }
         let count = follower.wrongNotesByMoment[follower.currentIndex]
-        return count >= 2 || (count > 0 && earlier.previousHands == settings.hands.rawValue && earlier.previousInTime == false && earlier.previousMisses.contains(current.start))
+        return PracticeTeacher.hint(wrong: count, microphone: heardMicrophone, timed: settings.inTime)
     }
+    @State private var decision: TeachingDecision?
+    @State private var inspecting = false
+    @State private var traces: [TeacherTrace] = []
+    @State private var inputName: String?
+    @State private var heardMicrophone = false
+    @State private var usedHints = false
+    @State private var evidence = ""
     @State private var lastCorrection: String?
     @State private var recorded = false
     @State private var earlier = PhraseMemory()
@@ -108,6 +116,7 @@ struct SongPracticeView: View {
         let settings = settings.playable(in: score)
         self.score = score
         self.isAdjustable = isAdjustable
+        _hideHints = State(initialValue: settings.recall ? true : nil)
         _settings = State(initialValue: settings)
         _draft = State(initialValue: settings)
         _follower = State(initialValue: ScoreFollower(score: score, bars: settings.bars, hands: settings.hands))
@@ -121,22 +130,28 @@ struct SongPracticeView: View {
     private var showsFallingNotes: Bool { settings.view == .fallingNotes }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if showsFallingNotes { fallingNotes } else { sheet }
-            transport
-            // Landscape has no height to spare for the report, so it covers the keys there.
-            if let visibleReport, !(isOneRow && showsKeyboard) { reportCard(visibleReport) }
-            if showsKeyboard {
-                keyboard.overlay(alignment: .bottom) {
-                    if let visibleReport, isOneRow { reportCard(visibleReport) }
-                }
+        HStack(spacing: 0) {
+            practiceContent
+            if inspecting && horizontalSizeClass == .regular {
+                inspector.frame(width: 290).padding(.trailing, 10)
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { isLandscape = $0 }
         .stage()
         .navigationTitle(score.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { titleView } }
+        .toolbar {
+            ToolbarItem(placement: .principal) { titleView }
+            if pilot != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Teacher decisions", systemImage: "stethoscope") { inspecting.toggle() }
+                        .accessibilityIdentifier("teacher-toggle")
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { inspecting && horizontalSizeClass != .regular }, set: { inspecting = $0 })) {
+            inspector.padding().presentationDetents([.medium, .large])
+        }
         .settingsButton()
         .sheet(isPresented: $showsSettings, onDismiss: applySettings) {
             SongSettingsView(score: score, settings: $draft)
@@ -153,6 +168,7 @@ struct SongPracticeView: View {
         }
         .onAppear {
             earlier = pilot?.memory() ?? PhraseMemory()
+            if traces.isEmpty { explainStart() }
             // The screenshots and UI tests open a song by launch argument, with its settings open or not, and only once.
             guard isAdjustable, let screen = AppEnvironment.startScreen, screen == "song-setup" || screen == "song-practice" else { return }
             AppEnvironment.startScreen = nil
@@ -183,7 +199,159 @@ struct SongPracticeView: View {
         }
     }
 
+    private var practiceContent: some View {
+        VStack(spacing: 0) {
+            if showsFallingNotes { fallingNotes } else { sheet }
+            if let decision, let visibleReport {
+                GuidedResult(decision: decision, summary: resultSummary(visibleReport),
+                             focused: wholePassage != nil, timed: settings.inTime,
+                             accept: { accept(decision.action) },
+                             again: { accept(.repeatTake) }, changePace: {
+                                 if settings.inTime {
+                                     var free = settings
+                                     free.inTime = false
+                                     let original = wholePassage
+                                     practise(free)
+                                     wholePassage = original
+                                     explainStart()
+                                 } else { accept(.timed) }
+                             },
+                             listen: { player.isPlaying ? player.stop() : listen() },
+                             listening: player.isPlaying, connect: { accept(.connect) },
+                             finish: { dismiss() }, explain: { inspecting = true })
+            } else {
+                transport
+                if let visibleReport, !(isOneRow && showsKeyboard) { reportCard(visibleReport) }
+                if showsKeyboard {
+                    keyboard.overlay(alignment: .bottom) {
+                        if let visibleReport, isOneRow { reportCard(visibleReport) }
+                    }
+                }
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func resultSummary(_ result: RunReport) -> String {
+        if heardMicrophone { return shortPassage }
+        if let timing = result.timing {
+            return "\(timing.onTime) on time · \(timing.early) early · \(timing.late) late · \(timing.missed) missed"
+        }
+        return result.title
+    }
+
+    private var inspector: some View {
+        TeacherInspector(traces: traces, passage: passage, input: inputName ?? "Waiting for input",
+                         evidence: liveEvidence, close: { inspecting = false })
+    }
+
+    private var liveEvidence: String {
+        if !evidence.isEmpty { return evidence }
+        if settings.inTime {
+            guard let beatFollower else { return "Waiting for count-in" }
+            let t = beatFollower.summary
+            return "\(t.onTime) on time · \(t.early) early · \(t.late) late · \(t.missed) missed"
+        }
+        guard let current = follower.current else { return "Passage complete" }
+        let notes = current.notes.sorted().map { Note.name($0) }.joined(separator: " + ")
+        return "Bar \(score.bar(atBeat: current.start)) · \(notes) · \(follower.wrongNotesByMoment[follower.currentIndex]) wrong here"
+    }
+
+    private func trace(_ title: String, _ reason: String, at bar: Int) {
+        guard settings.guided else { return }
+        traces.insert(TeacherTrace(title: title, reason: reason, bar: bar), at: 0)
+        if traces.count > 40 { traces.removeLast() }
+    }
+
+    private func explainStart() {
+        if settings.recall && hideHints == true {
+            trace("Try recall", "Returning on another day after a full run. Hints are available on request.", at: settings.bars.lowerBound)
+            return
+        }
+        trace(settings.inTime ? "Stay quiet" : "Follow the learner",
+              settings.inTime ? "Let the pulse run. Evaluate after the final beat." :
+              "Progress moves the score on. One slip waits for recovery. Two wrong keys at one position reveal a hint.",
+              at: settings.bars.lowerBound)
+    }
+
+    private func evaluate() {
+        guard let pilot else { return }
+        let run = TeacherRun(settings: settings, moments: beatFollower?.moments ?? follower.moments,
+                             wrong: beatFollower?.wrongNotesByMoment ?? follower.wrongNotesByMoment,
+                             marks: beatFollower?.marks, microphone: heardMicrophone || (settings.inTime && microphone.isListening && inputName == nil),
+                             usedHints: usedHints)
+        let previous = TeacherRun.previous(for: score.id)
+        let recommendation = PracticeTeacher.next(piece: pilot, settings: settings, run: run, previous: previous, focused: wholePassage != nil)
+        let comparable = previous.map { $0.hands == run.hands && $0.tempo == run.tempo && $0.sufficient } ?? false
+        evidence = "\(run.matched)/\(run.total) matched · \(run.issues.count) flagged · " + (comparable ? "Prior take comparable" : "No comparable prior take")
+        if let beat = run.issues.keys.sorted().first, let issue = run.issues[beat] {
+            let bar = score.bar(atBeat: beat)
+            let local = (beat - score.startBeat(ofBar: bar) + 1).formatted()
+            evidence += " · First flag at bar \(bar), beat \(local) (\(issue.rawValue))"
+        }
+        decision = recommendation
+        if wholePassage == nil {
+            run.save(for: score.id)
+            if let beat = run.repeated(after: previous), settings.bars.upperBound == score.barCount,
+               settings.hands == .both || (pilot.melodyFirst && settings.hands == .right) {
+                var bookmark = pilot.memory()
+                let bar = score.bar(atBeat: beat)
+                bookmark.start = max(1, bar - 1)
+                bookmark.revisit = bar
+                pilot.save(bookmark)
+            }
+        }
+        trace(recommendation.title, recommendation.reason, at: settings.bars.upperBound)
+    }
+
+    private func isolate(_ line: PilotPhrase, hand: Hands) {
+        saveGuidedAttempt()
+        let original = settings
+        var part = settings
+        part.recall = false
+        part.hands = hand
+        part.bars = line.bars
+        part.playsOtherHand = false
+        part.repeats = false
+        practise(part)
+        wholePassage = original
+        trace("Isolate phrase", "Requested by the learner. Restore the original passage afterwards.", at: line.bars.lowerBound)
+    }
+
+    private func accept(_ action: TeachingDecision.Action) {
+        var next = settings
+        next.recall = false
+        var returnTo = wholePassage
+        var hide: Bool?
+        switch action {
+        case .repeatTake:
+            if settings.inTime { startBeat() } else { restart() }
+            return
+        case .finish: dismiss(); return
+        case .focus(let bars, let pulse):
+            returnTo = settings
+            next.bars = bars
+            next.inTime = pulse
+            if pulse { next.tempo = Self.slower(than: tempo); next.click = true }
+        case .connect:
+            if let wholePassage { next = wholePassage }
+            else { next.bars = 1...score.barCount }
+            returnTo = nil
+        case .continueFrom(let bar): next.bars = bar...score.barCount
+        case .addHand: next.hands = .both; next.playsOtherHand = false; next.inTime = false
+        case .removeHints: hide = true; next.view = .sheetMusic
+        case .timed: next.inTime = true; next.click = true
+        case .slower:
+            if tempo > Self.slowestTempo { next.tempo = Self.slower(than: tempo) }
+            else { next.inTime = false }
+        }
+        practise(next.playable(in: score))
+        wholePassage = returnTo
+        hideHints = hide
+        if next.inTime { startBeat() } else { explainStart() }
+    }
+
     private func show(_ report: RunReport) {
+        evaluate()
         withAnimation(.easeOut(duration: 0.2)) { self.report = report }
     }
 
@@ -271,7 +439,27 @@ struct SongPracticeView: View {
                     Text(cue).font(.subheadline.weight(.medium))
                         .accessibilityIdentifier("pilot-cue")
                     Spacer()
-                    Button(hintsHidden ? "Show hints" : "Hide hints") { hideHints = !hintsHidden }
+                    Menu {
+                        Button("Hear this change slowly") { listen(nearby: true) }
+                        if wholePassage == nil {
+                            Button("Practise bars \(line.bars.lowerBound)–\(line.bars.upperBound)") {
+                                isolate(line, hand: settings.hands)
+                            }
+                            if settings.hands == .both && score.hasNotes(inBars: line.bars, hands: .left) && score.hasNotes(inBars: line.bars, hands: .right) {
+                                Button("Right hand only") { isolate(line, hand: .right) }
+                                Button("Left hand only") { isolate(line, hand: .left) }
+                            }
+                        } else {
+                            Button("Back to the piece") { accept(.connect) }
+                        }
+                        Section("Playing tip") { Text(line.cue) }
+                    } label: {
+                        Image(systemName: "questionmark.circle").frame(minWidth: 40, minHeight: 40)
+                    }.accessibilityLabel("Help with this phrase").accessibilityIdentifier("teacher-help")
+                    Button(hintsHidden ? "Show hints" : "Hide hints") {
+                        hideHints = !hintsHidden
+                        trace(hintsHidden ? "Hide hints" : "Restore hints", "Changed by the learner.", at: bar)
+                    }
                         .font(.subheadline).foregroundStyle(Color.accent)
                         .accessibilityIdentifier("pilot-hints")
                 }
@@ -336,7 +524,7 @@ struct SongPracticeView: View {
     private var sheet: some View {
         GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
                        wrongNote: showsKeyboard ? nil : flashedNote, marks: marks,
-                       circledBars: Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
+                       circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
                        spacing: staffSpacing)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
             .padding(.vertical, isCompactHeight ? 4 : 10)
@@ -349,7 +537,7 @@ struct SongPracticeView: View {
 
     /// Instead of the sheet music: the notes fall onto the keys, in the same width as the keyboard below.
     private var fallingNotes: some View {
-        FallingNotesView(score: score, bars: settings.bars, focusHands: settings.hands, range: keyboardRange, showsFingers: showsFingers,
+        FallingNotesView(score: score, bars: settings.bars, focusHands: settings.hands, range: keyboardRange, showsFingers: showsFingers && !hintsHidden,
                          position: fallingPosition, timing: fallingTiming)
             .animation(fallingTiming == nil ? .easeOut(duration: 0.25) : nil, value: fallingPosition)
             .padding(.horizontal, 4)
@@ -507,7 +695,7 @@ struct SongPracticeView: View {
     }
 
     private var marks: [Double: BeatFollower.Mark] {
-        guard let beatFollower else { return [:] }
+        guard let beatFollower, !settings.guided || beatFollower.isFinished else { return [:] }
         return Dictionary(uniqueKeysWithValues: zip(beatFollower.moments, beatFollower.marks).compactMap { moment, mark in mark.map { (moment.start, $0) } })
     }
 
@@ -548,11 +736,13 @@ struct SongPracticeView: View {
         saveGuidedAttempt()
         draft.save(for: score)
         practise(draft)
+        explainStart()
     }
 
     /// Starts over with other settings, without keeping them for the song.
     private func practise(_ settings: PracticeSettings) {
         clearAttempt()
+        hideHints = nil
         player.stop()
         accompaniment.stop()
         withAnimation(.easeOut(duration: 0.2)) {
@@ -586,8 +776,9 @@ struct SongPracticeView: View {
     }
 
     /// At my pace there is no tempo to use, so the music plays at its own speed.
-    private func listen() {
-        if needsHelp {
+    private func listen(nearby: Bool = false) {
+        if nearby || needsHelp {
+            trace("Demonstrate", "Learner requested a slow example with the surrounding notes.", at: score.bar(atBeat: follower.moments[follower.currentIndex].start))
             // Include the approach and the resolution, even when the change crosses a bar line.
             let i = follower.currentIndex
             let notes = follower.moments
@@ -607,6 +798,7 @@ struct SongPracticeView: View {
         accompaniment.stop()
         withAnimation(.easeOut(duration: 0.2)) {
             follower.restart()
+            explainStart()
             flashedNote = nil
             if !settings.repeats { report = nil }
         }
@@ -614,6 +806,7 @@ struct SongPracticeView: View {
 
     private func startBeat() {
         clearAttempt()
+        explainStart()
         player.stop()
         stopBeat()
         let moments = ScoreMoment.moments(in: score, bars: settings.bars, hands: settings.hands)
@@ -668,6 +861,11 @@ struct SongPracticeView: View {
 
     private func clearAttempt() {
         recorded = false
+        evidence = ""
+        decision = nil
+        heardMicrophone = false
+        usedHints = false
+        inputName = nil
         lastCorrection = nil
         earlier = pilot?.memory() ?? PhraseMemory()
     }
@@ -695,6 +893,11 @@ struct SongPracticeView: View {
         }
         var memory = earlier
         let nextBar = settings.inTime ? nil : follower.current.map { score.bar(atBeat: $0.start) }
+        if heardMicrophone && !misses.isEmpty { return }
+        if settings.inTime && memory.previousTempo != Int((tempo * 100).rounded()) {
+            memory.previousMisses = []
+        }
+        memory.previousTempo = settings.inTime ? Int((tempo * 100).rounded()) : nil
         memory.record(piece: pilot, through: through, hands: settings.hands, misses: misses,
                       from: settings.bars.lowerBound, nextBar: nextBar, inTime: settings.inTime)
         pilot.save(memory)
@@ -707,6 +910,7 @@ struct SongPracticeView: View {
             switch command {
             case .listen: listen()
             case .retry: settings.inTime ? startBeat() : restart()
+            case .next: if let decision { accept(decision.action) }
             }
             return
         }
@@ -715,6 +919,15 @@ struct SongPracticeView: View {
         if paused, settings.guided, !settings.inTime, noteOn.source == .midi,
            follower.moments.first?.notes.contains(note) == true {
             restart()
+        }
+        guard settings.inTime ? isBeatRunning : !follower.isFinished else { return }
+        if settings.guided {
+            switch noteOn.source {
+            case .screen: inputName = "Screen"
+            case .microphone: inputName = "Microphone"; heardMicrophone = true
+            case .midi: inputName = "MIDI"
+            }
+            if !hintsHidden && (showsKeyboard || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
         }
         let wrongNote: Int?
         if settings.inTime {
@@ -725,17 +938,37 @@ struct SongPracticeView: View {
             guard !follower.isFinished else { return }
             player.stop()
             let played = follower.current
+            let wasHelping = needsHelp
+            let previousIndex = follower.currentIndex
             withAnimation(.easeOut(duration: 0.2)) { follower.noteOn(note, held: noteOn.held, at: noteOn.time) }
             wrongNote = follower.lastWrongNote
-            lastCorrection = nil
-            if let played, wrongNote == note, noteOn.source != .microphone, played.notes.count == 1, let expected = played.notes.first {
-                lastCorrection = "You played \(Note.name(note)). Try \(Note.name(expected))."
+            if let played, let pilot {
+                let bar = score.bar(atBeat: played.start)
+                if follower.currentIndex != previousIndex {
+                    lastCorrection = nil
+                    if wasHelping { trace("Withdraw hint", "The expected notes matched. Resume the score.", at: bar) }
+                    if let current = follower.current {
+                        let next = score.bar(atBeat: current.start)
+                        if pilot.phrase(at: bar) != pilot.phrase(at: next) {
+                            trace("Keep playing", hintsHidden ? "The phrase changed. Key hints are hidden for recall." : "A phrase boundary needs no confirmation.", at: next)
+                        }
+                    }
+                } else if wrongNote == note && !played.notes.contains(note) {
+                    let count = follower.wrongNotesByMoment[previousIndex]
+                    let expected = played.notes.sorted().map { Note.name($0) }.joined(separator: " + ")
+                    lastCorrection = heardMicrophone ? nil : "You played \(Note.name(note)). Try \(expected)."
+                    if count <= 2 {
+                        trace(heardMicrophone ? "Withhold judgment" : needsHelp ? "Show a hint" : "Wait for recovery",
+                              heardMicrophone ? "The microphone may have misheard the note." :
+                              "\(count) of 2 wrong keys at \(expected). " + (needsHelp ? "Show the target and offer a slow example." : "Let the learner self-correct."), at: bar)
+                    }
+                }
             }
             if let accompanyingHand, let played, follower.current != played {
                 accompanyOnwards(from: played.start, hand: accompanyingHand)
             }
         }
-        guard wrongNote == note else { return }
+        guard wrongNote == note, !(settings.guided && (settings.inTime || heardMicrophone)) else { return }
         flashedNote = note
         Haptics.tap()
         Task {
