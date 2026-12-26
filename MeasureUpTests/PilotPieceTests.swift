@@ -8,20 +8,26 @@ struct PilotPieceTests {
         return try #require(PilotPiece(score: song))
     }
 
-    @Test func onlyTheFiveBundledArrangementsHaveLessons() throws {
+    @Test func everyBundledScoreHasAGuideAndFiveAreFeatured() throws {
         let library = SongLibrary.loadBundled()
         let pieces = library.songs.compactMap(PilotPiece.init(score:))
         #expect(PilotPiece.ids == [
             PilotPiece.starter, "ode-to-joy", "beethoven-symphony-7-allegretto",
             "mozart-twinkle-theme", "mary-had-a-little-lamb"
         ])
-        #expect(pieces.map(\.score.id).sorted() == PilotPiece.ids.sorted())
+        #expect(pieces.count == 62)
+        #expect(pieces.count == library.songs.count)
+        #expect(pieces.filter(\.isFeatured).map(\.score.id).sorted() == PilotPiece.ids.sorted())
         for piece in pieces {
+            #expect(!piece.reason.isEmpty)
             #expect(piece.phrases.flatMap(\.bars) == Array(1...piece.score.barCount))
             #expect(piece.phrases.allSatisfy { LearningMap.bundled.thing($0.skill) != nil })
+            let playable = Set(piece.score.events.filter { !$0.isTied }.map { piece.score.bar(atBeat: $0.start) })
             for phrase in piece.phrases {
                 let firstBar = phrase.bars.lowerBound
-                #expect(piece.score.hasNotes(inBars: firstBar...firstBar, hands: .both))
+                #expect(!phrase.title.isEmpty && !phrase.cue.isEmpty)
+                #expect(phrase.bars.count >= 2)
+                #expect(playable.contains(firstBar))
                 if piece.melodyFirst {
                     #expect(piece.score.hasNotes(inBars: firstBar...firstBar, hands: .right))
                     #expect(piece.score.hasNotes(inBars: firstBar...firstBar, hands: .left))
@@ -31,6 +37,18 @@ struct PilotPieceTests {
             imported.importedAt = .now
             #expect(PilotPiece(score: imported) == nil)
         }
+    }
+
+    @Test func sectionsFollowReturnsAndChangesInTheScore() throws {
+        let gymnopedie = try piece("gymnopedie-1")
+        #expect(gymnopedie.phrase(at: 3).bars.lowerBound == 3)
+        #expect(gymnopedie.phrase(at: 3).cue.contains("bars 1–2"))
+        let ballade = try piece("burgmuller-ballade")
+        #expect(ballade.phrase(at: 31).bars.lowerBound == 31)
+        #expect(ballade.phrase(at: 31).skill == "key-changes")
+        let tune = try piece("haenschen-klein")
+        #expect(tune.reason.contains("right hand"))
+        #expect(!tune.melodyFirst)
     }
 
     @Test func melodyProgressUsesEachArrangementLength() throws {

@@ -7,8 +7,7 @@ struct PilotPhrase: Equatable {
     let skill: String
 }
 
-/// Hand-authored teaching notes for these particular arrangements. A phrase is a place to start,
-/// not a limit on how far someone can play.
+/// A place to start. Playing can carry on through the whole score.
 struct PilotPiece {
     static let starter = "au-clair-de-la-lune"
     static let ids: [String] = [
@@ -18,6 +17,13 @@ struct PilotPiece {
     let score: Score
     let phrases: [PilotPhrase]
     let reason: String
+    var isFeatured: Bool { Self.ids.contains(score.id) }
+
+    // Bundled scores are immutable. Reuse their sections when the practice view updates on each note.
+    private static let bundledIDs = Set((Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "Content/Scores") ?? [])
+        .map { $0.deletingPathExtension().lastPathComponent })
+    private static var guides: [String: SectionGuide] = [:]
+
     var melodyFirst: Bool {
         switch score.id {
         case "ode-to-joy", "mozart-twinkle-theme", "mary-had-a-little-lamb": true
@@ -34,12 +40,12 @@ struct PilotPiece {
         case "mary-had-a-little-lamb":
             "Play C, E and G together with your left hand. Hold the chord for four beats while your right hand plays the tune."
         default:
-            phrases[0].cue
+            Self.guides[score.id]?.leftHandCue ?? phrases[0].cue
         }
     }
 
     init?(score: Score) {
-        guard score.importedAt == nil else { return nil }
+        guard score.importedAt == nil, Self.bundledIDs.contains(score.id) else { return nil }
         self.score = score
         switch score.id {
         case Self.starter:
@@ -86,7 +92,14 @@ struct PilotPiece {
                 .init(title: "Keep the E steady", bars: 5...6, cue: "Repeat the opening. This time play four even Es in bar 6.", skill: "quarters"),
                 .init(title: "Finish on middle C", bars: 7...8, cue: "Play D, D, E, D, then hold middle C for four beats. With both hands, change chords as you land on C.", skill: "chords-under-tune")
             ]
-        default: return nil
+        default:
+            if Self.guides[score.id] == nil {
+                Self.guides[score.id] = SectionGuide(score: score)
+            }
+            guard let guide = Self.guides[score.id] else { return nil }
+            phrases = guide.sections
+            reason = guide.reason
+            return
         }
         guard phrases.last?.bars.upperBound == score.barCount else { return nil }
     }
@@ -107,6 +120,169 @@ struct PilotPiece {
         if let data = try? JSONEncoder().encode(memory) {
             defaults.set(data, forKey: "phrase.1." + score.id)
         }
+    }
+}
+
+/// Practice sections for scores without editorial phrase markings.
+private struct SectionGuide {
+    let sections: [PilotPhrase]
+    let reason: String
+    let leftHandCue: String?
+
+    init?(score: Score) {
+        let count = score.barCount
+        guard count >= 2 else { return nil }
+        let bars = Dictionary(grouping: score.events) { score.bar(atBeat: $0.start) }
+        let attacks = score.events.filter { !$0.isTied }
+        guard let opening = attacks.first, score.bar(atBeat: opening.start) == 1 else { return nil }
+        let left = attacks.first { $0.hand == .left }
+        let right = attacks.first { $0.hand == .right }
+        let first = Self.keys(opening, in: score)
+        if let left {
+            leftHandCue = "Bring in the left hand on \(Self.keys(left, in: score)) in bar \(score.bar(atBeat: left.start))."
+        } else {
+            leftHandCue = nil
+        }
+        if let left, let right, left.start == right.start {
+            reason = "Start both hands together. Play \(Self.keys(left, in: score)) on the left and \(Self.keys(right, in: score)) on the right."
+        } else if let other = opening.hand == .left ? right : left {
+            let entry = score.bar(atBeat: other.start)
+            let when = entry == 1 ? "later in the first bar" : "in bar \(entry)"
+            reason = "Start on \(first) with your \(Self.hand(opening)). Bring in the \(Self.hand(other)) \(when)."
+        } else {
+            reason = "Play the tune with your \(Self.hand(opening)). Start on \(first) and listen for the opening to return."
+        }
+
+        let changes = Dictionary(grouping: score.changes ?? []) { score.bar(atBeat: $0.start) }
+        let repeats = Self.repeats(in: score, bars: bars, count: count)
+        var result: [PilotPhrase] = []
+        var start = 1
+        while start <= count {
+            // A dense passage needs less music per task. Prefer a natural break near the target.
+            let target = (bars[start]?.count ?? 0) > 16 ? 3 : 4
+            var best = count + 1
+            var bestWeight = Int.min
+            for next in (start + 2)...min(count + 1, start + target + 2) {
+                if next == count + 1 {
+                    if next - start <= target + 1 || bestWeight < 0 { best = next }
+                    break
+                }
+                guard next < count, let events = bars[next], events.contains(where: { !$0.isTied }) else { continue }
+                let boundary = score.startBeat(ofBar: next)
+                let previous = bars[next - 1] ?? []
+                var weight = -abs(next - start - target)
+                if changes[next] != nil { weight += 6 }
+                if repeats[next] != nil { weight += 3 }
+                if previous.allSatisfy({ $0.end < boundary }) || events[0].start > boundary { weight += 4 }
+                if events.contains(where: { $0.isTied && $0.start == boundary }) { weight -= 6 }
+                if weight > bestWeight {
+                    best = next
+                    bestWeight = weight
+                }
+            }
+            let range = start...(best - 1)
+            let passage = range.flatMap { bars[$0] ?? [] }
+            let changesHere = range.flatMap { changes[$0] ?? [] }
+            result.append(Self.section(range, events: passage, score: score, changes: changesHere, repeatOf: repeats[start]))
+            start = best
+        }
+        sections = result
+    }
+
+    /// Match two complete bars in both hands, comparing beat offsets from the start of the pair.
+    private static func repeats(in score: Score, bars: [Int: [ScoreEvent]], count: Int) -> [Int: Int] {
+        var first: [[ScoreEvent]: Int] = [:]
+        var repeats: [Int: Int] = [:]
+        for bar in 1..<count {
+            let offset = score.startBeat(ofBar: bar)
+            let pattern = (bar...bar + 1).flatMap { bars[$0] ?? [] }.map {
+                ScoreEvent(start: $0.start - offset, beats: $0.beats, midi: $0.midi, hand: $0.hand, finger: nil, tie: $0.tie)
+            }
+            if let earlier = first[pattern] {
+                if earlier + 1 < bar { repeats[bar] = earlier }
+            } else {
+                first[pattern] = bar
+            }
+        }
+        return repeats
+    }
+
+    private static func hand(_ event: ScoreEvent) -> String {
+        event.hand == .left ? "left hand" : "right hand"
+    }
+
+    private static func keys(_ event: ScoreEvent, in score: Score) -> String {
+        let key = score.keySignature(ofBar: score.bar(atBeat: event.start))
+        let names = event.names ?? event.midi.map { Note.name(pitchClass: $0, flats: key.usesFlats) }
+        if names.count == 2, names[0] == names[1], abs(event.midi[0] - event.midi[1]) == 12 {
+            return "two \(names[0])s an octave apart"
+        }
+        let distinct = names.enumerated().map { index, name in
+            names.filter { $0 == name }.count > 1 ? name + String(event.midi[index] / 12 - 1) : name
+        }
+        return distinct.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
+    }
+
+    private static func section(_ bars: ClosedRange<Int>, events: [ScoreEvent], score: Score,
+                                changes: [ScoreChange], repeatOf: Int?) -> PilotPhrase {
+        let start = bars.lowerBound
+        let meters = changes.compactMap(\.timeSignature)
+        if meters.count > 1 {
+            let counts = bars.map { String(score.timeSignature(ofBar: $0)[0]) }.joined(separator: ", ")
+            return .init(title: "Count the changing meter", bars: bars, cue: "Count each bar aloud. The beat counts here are \(counts).", skill: "odd-metres")
+        }
+        if let change = changes.first(where: { $0.timeSignature != nil }), let meter = change.timeSignature {
+            let bar = score.bar(atBeat: change.start)
+            let signature = "\(meter[0])/\(meter[1])"
+            return .init(title: "Count in \(signature)", bars: bars, cue: "Count the new \(signature) meter aloud from bar \(bar).",
+                         skill: meter[0] == 5 ? "odd-metres" : "steady-beat")
+        }
+        if let change = changes.first(where: { $0.key != nil }) {
+            let bar = score.bar(atBeat: change.start)
+            return .init(title: "Read the new key", bars: bars, cue: "Compare the key signatures in bars \(bar - 1) and \(bar). Check which notes change.", skill: "key-changes")
+        }
+        if let change = changes.first(where: { $0.tempo != nil }), let tempo = change.tempo {
+            let bar = score.bar(atBeat: change.start)
+            return .init(title: "Find the new pulse", bars: bars, cue: "Listen for the change to \(tempo) beats per minute in bar \(bar).", skill: "steady-beat")
+        }
+        if let repeatOf {
+            return .init(title: "Hear the return", bars: bars, cue: "The first two bars repeat bars \(repeatOf)–\(repeatOf + 1). Try them from memory.", skill: "short-memory")
+        }
+        let attacks = events.filter { !$0.isTied }
+        if let tied = events.first(where: { $0.isTied && score.bar(atBeat: $0.start) > start }) {
+            let bar = score.bar(atBeat: tied.start)
+            return .init(title: "Hold the tie", bars: bars, cue: "Keep \(keys(tied, in: score)) held in the \(hand(tied)) at the tie in bar \(bar).", skill: "rests-ties")
+        }
+        for event in attacks {
+            let bar = score.bar(atBeat: event.start)
+            if event.midi.count >= 3 {
+                return .init(title: "Play the chord together", bars: bars, cue: "In bar \(bar), prepare \(keys(event, in: score)) in the \(hand(event)). Play them together.", skill: "first-chords")
+            }
+            if event.written.tuplet == [3, 2] {
+                return .init(title: "Count the triplets", bars: bars, cue: "Keep the \(hand(event)) triplet evenly spaced in bar \(bar).", skill: "triplets")
+            }
+            if event.beats == 0.25 {
+                return .init(title: "Count the sixteenths", bars: bars, cue: "In bar \(bar), count the short \(keys(event, in: score)) in the \(hand(event)) as one sixteenth note.", skill: "sixteenths-groups")
+            }
+        }
+        let first = attacks[0]
+        let line = attacks.filter { $0.hand == first.hand && $0.voiceNumber == first.voiceNumber }
+        if let next = line.dropFirst().first, first.midi.count == 1, next.midi.count == 1, first.beats == 0.5, next.beats == 0.5, first.end == next.start {
+            return .init(title: "Count the eighths", bars: bars, cue: "Play \(keys(first, in: score)) and \(keys(next, in: score)) evenly in the \(hand(first)) in bar \(start).", skill: "eighths")
+        }
+        for (a, b) in zip(line, line.dropFirst()) {
+            let bar = score.bar(atBeat: b.start)
+            if a.end < b.start && !events.contains(where: { $0.hand == a.hand && $0.start < b.start && $0.end > a.end }) {
+                return .init(title: "Count the rest", bars: bars, cue: "Leave space before \(keys(b, in: score)) in the \(hand(b)) in bar \(bar). Keep counting.", skill: "rests-ties")
+            }
+            if a.midi.count == 1, b.midi.count == 1, abs(a.midi[0] - b.midi[0]) >= 7 {
+                let direction = b.midi[0] > a.midi[0] ? "up" : "down"
+                return .init(title: "Prepare the leap", bars: bars, cue: "Look ahead to \(keys(b, in: score)) in bar \(bar). Move your \(hand(b)) \(direction) from \(keys(a, in: score)).", skill: "leaps")
+            }
+        }
+        let pitch = keys(first, in: score)
+        let title = start == 1 ? "Find the opening" : "Start on \(pitch)"
+        return .init(title: title, bars: bars, cue: "Find \(pitch) in the \(hand(first)) in bar \(start). Count through the next bar.", skill: "steady-beat")
     }
 }
 

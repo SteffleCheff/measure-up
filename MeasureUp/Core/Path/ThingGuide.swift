@@ -24,8 +24,10 @@ struct ThingGuide {
     let practices: [Practice]
     /// The practices already passed.
     let passed: Set<Practice.ID>
-    /// The piece to use it in, and the bars that need it. nil when no piece within reach has it.
+    /// The piece to use it in, and the bars that count towards the timed check.
     let piece: (score: Score, bars: [Int])?
+    /// A teaching example can be useful even when the score analysis has no rule for this skill.
+    let goalPassage: (piece: PilotPiece, bars: ClosedRange<Int>, cue: String?)?
     let progress: ThingProgress
 
     init(thing: Thing, plays: [PlayRecord], songs: [MapProgress.DemandingSong], states: [Thing.ID: ThingProgress], preferredSong: Score.ID? = nil) {
@@ -35,11 +37,24 @@ struct ThingGuide {
         demo = steps?.demo?.score(id: "thing-\(thing.id)", title: thing.title)
         practices = (steps?.practice ?? []).compactMap(Practice.init(key:))
         passed = Set(practices.filter { practice in plays.contains(where: practice.isPassed(by:)) }.map(\.id))
-        // The piece with the fewest other things missing, and of those the easiest. A piece far above the thing is no use yet.
+        let goal = songs.first { $0.score.id == preferredSong }
+        let goalBars = goal?.demands.bars(for: thing.id) ?? []
+        if let goal, let pilot = PilotPiece(score: goal.score) {
+            if let phrase = pilot.phrases.first(where: { $0.skill == thing.id }) {
+                goalPassage = (pilot, phrase.bars, phrase.cue)
+            } else if let first = goalBars.first {
+                goalPassage = (pilot, first...first, nil)
+            } else {
+                goalPassage = nil
+            }
+        } else {
+            goalPassage = nil
+        }
+        // An explicit goal takes priority. Otherwise choose a nearby piece with few other things missing.
         let ranked = songs.filter { $0.demands.stage <= thing.stage + 1 && $0.demands.things.contains(thing.id) }
             .map { (song: $0, missing: SongDistance(demands: $0.demands, states: states).missing.count) }
         let nearest = ranked.min { ($0.missing, $0.song.demands.stage) < ($1.missing, $1.song.demands.stage) }?.song
-        let selected = ranked.first { $0.song.score.id == preferredSong }?.song ?? nearest
+        let selected = goalBars.isEmpty ? nearest : goal
         piece = selected.map { ($0.score, $0.demands.bars(for: thing.id)) }
         progress = states[thing.id] ?? ThingProgress()
     }

@@ -67,6 +67,24 @@ struct ThingGuideTests {
         #expect(ThingGuide(thing: thing, plays: [], songs: [(PathProgressTests.duet, far)], states: [:]).use == nil, "a piece far above it is no use yet")
     }
 
+    @Test func aGoalCanBeFurtherAheadThanTheUsualPracticePiece() throws {
+        let thing = try #require(Self.map.thing("five-fingers"))
+        let score = try #require(SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter })
+        let demands = SongDemands(demands: [.init(thing: thing.id, bars: [1, 2, 3, 4])], stage: 4, stageSource: .published)
+        let guide = ThingGuide(thing: thing, plays: [], songs: [(score, demands)], states: [:], preferredSong: score.id)
+        #expect(guide.goalPassage?.bars == 1...4)
+        #expect(guide.goalPassage?.cue?.contains("middle C") == true)
+        #expect(guide.use == .use(score.id, bars: 1...4))
+    }
+
+    @Test func aTeachingExampleDoesNotCreateATimedRequirement() throws {
+        let thing = try #require(Self.map.thing("chords-under-tune"))
+        let score = try #require(SongLibrary.loadBundled().songs.first { $0.id == "mary-had-a-little-lamb" })
+        let guide = ThingGuide(thing: thing, plays: [], songs: [(score, SongDemands(score: score))], states: [:], preferredSong: score.id)
+        #expect(guide.goalPassage?.bars == 7...8)
+        #expect(guide.use == nil)
+    }
+
     @Test func aFirstTryAlwaysCountsAndALaterOneHasToBeNearlyClean() {
         #expect(ThingGuide.isGoodEnough([3, 1], for: .attempt))
         #expect(!ThingGuide.isGoodEnough([1, 0, 0, 0], for: .practise))
