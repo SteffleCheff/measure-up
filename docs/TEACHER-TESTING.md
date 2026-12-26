@@ -25,3 +25,17 @@ A recurring problem requires the same type of error at the same score position o
 The log holds up to 40 decisions during this visit. The last non-drill result and phrase bookmark for each piece stay on this device. The teacher stores no audio. Timing, movement and recall are separate questions. The panel cannot tell where you looked, which hand actually played, or what you remember.
 
 With a MIDI piano, tap the passage under the song title and turn on **MIDI shortcuts**. Assign **Next** to a single key outside the range of both hands. Release the other keys before pressing it after a run. It accepts the displayed recommendation. **Retry** repeats the take instead.
+
+## From Today to the full library
+
+Today opens on Au clair de la lune unless you chose another goal or switched to the daily plan. Your progress stays on the device. Tap **Choose goal** or **Change goal**, then **Browse the full Songbook**. Search for Für Elise, open its details and make it your goal. Return to Today and check the title. The five featured pieces have hand-written sections and cues. The other 57 use score analysis. Check whether a suggested boundary actually sounds like the end of a musical thought, especially in longer works.
+
+Tap a bar range below the score. **Listen** previews that section. Starting practice there lets you continue to the end. Tap the section name during practice to jump elsewhere. Open the linked lesson from Today or explore **Your path** to see how a skill relates to your piece.
+
+Finish a take and leave the result without accepting the suggestion. Today should offer that exercise. Open **Your playing** to review previous progress. Starting another section manually takes priority. If you stop partway through a new take, check where Today suggests resuming.
+
+## At the piano
+
+- In free practice with MIDI, play a steady opening, then pause for several seconds before the same change on two comparable takes. Check the stethoscope after each take. The first pause should leave you free to continue. The second can prompt a short exercise after the take. The teacher compares elapsed time with recent playing speed and written note spacing, including rests. Gaps of 15 seconds or longer are ignored. Expressive rubato can still look like hesitation.
+- Hide key hints and complete two different pieces cleanly at your own pace with the full score and keyboard visible. Open another piece. To bring back the highlights, tap **Show hints**. To disable this preference, turn off **Adapt key hints** in Settings.
+- In landscape, check that the primary play control is reachable on the phone and that you can read the score with the teacher panel open on iPad.

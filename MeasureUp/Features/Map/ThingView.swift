@@ -13,6 +13,8 @@ struct ThingView: View {
     @Environment(MIDIManager.self) private var midi
     @AppStorage("song.last") private var lastSongID = ""
     @AppStorage("practice.goal") private var goalID = ""
+    @AppStorage("practice.starter") private var starter: Bool?
+    private var currentID: Score.ID { goalID.isEmpty && starter == true ? PilotPiece.starter : goalID }
     @State private var player = ScorePlayer()
     @State private var play: MapPlay?
     /// While the learner plays the phrase: which step it is for, and the notes to play.
@@ -29,7 +31,7 @@ struct ThingView: View {
     var body: some View {
         Group {
             if let thing = path.map.thing(id) {
-                let guide = ThingGuide(thing: thing, plays: progress.plays, songs: path.songs, states: path.states, preferredSong: goalID)
+                let guide = ThingGuide(thing: thing, plays: progress.plays, songs: path.songs, states: path.states, preferredSong: currentID)
                 page(guide)
             } else {
                 Color.clear
@@ -54,7 +56,11 @@ struct ThingView: View {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(guide.thing.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
-                            Text("Stage \(guide.thing.stage), \(guide.thing.area.title.lowercased())").font(.subheadline).foregroundStyle(Color.textSecondary)
+                            Text("Stage \(guide.thing.stage) · \(guide.thing.area.title)")
+                                .font(.subheadline).foregroundStyle(Color.textSecondary)
+                            if let state = guide.progress.stateText {
+                                Text(state).font(.subheadline.weight(.medium)).foregroundStyle(Color.accent)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if guide.demo != nil, tryStep == nil {
@@ -65,13 +71,26 @@ struct ThingView: View {
                         }
                     }
                     Text(guide.thing.why).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
-                    Text(guide.how).foregroundStyle(Color.textPrimary).lineSpacing(3)
+                    if let passage = guide.goalPassage {
+                        goalPractice(passage.piece, bars: passage.bars, cue: passage.cue)
+                    }
+                    if guide.how != guide.thing.why {
+                        Text(guide.how).foregroundStyle(Color.textPrimary).lineSpacing(3)
+                    }
                     if let demo = guide.demo { phrase(demo, showsNames: guide.thing.stage <= 2).id(Self.phraseID) }
                     if !midi.isConnected, guide.practices.contains(where: { if case .game(.touch, _) = $0 { true } else { false } }) {
                         Label("The practice needs a connected piano. Only that tells how hard a key goes down and when the pedal moves.", systemImage: "pianokeys")
                             .font(.footnote).foregroundStyle(Color.textSecondary)
                     }
-                    steps(guide)
+                    if !guide.practices.isEmpty {
+                        exercises(guide)
+                    }
+                    DisclosureGroup("How this skill is learned") {
+                        steps(guide).padding(.top, 8)
+                    }
+                    .foregroundStyle(Color.textPrimary)
+                    .tint(.accent)
+                    .accessibilityIdentifier("thing-steps")
                 }
                 .padding(20)
                 .frame(maxWidth: 640)
@@ -79,6 +98,30 @@ struct ThingView: View {
             }
             .safeAreaInset(edge: .bottom) { if message != nil || !guide.isAtRest { footer(guide) } }
             .onChange(of: tryStep) { if tryStep != nil { withAnimation { proxy.scrollTo(Self.phraseID, anchor: .top) } } }
+        }
+    }
+
+    private func goalPractice(_ piece: PilotPiece, bars: ClosedRange<Int>, cue: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let location = bars.count == 1 ? "Bar \(bars.lowerBound)" : "Bars \(bars.lowerBound)–\(bars.upperBound)"
+            Text("\(piece.score.title) · \(location)").font(.headline).foregroundStyle(Color.textPrimary)
+            if let cue { Text(cue).foregroundStyle(Color.textSecondary) }
+            Button {
+                stopPlaying()
+                message = nil
+                var settings = PiecePlan(piece: piece, memory: piece.memory(), selectedBar: bars.lowerBound).settings
+                // A melody-first piece still needs both hands when practising its accompaniment.
+                if ["first-chords", "both-staves", "chords-under-tune", "inversions-accompany"].contains(id) {
+                    settings.hands = .both
+                }
+                play = .song(piece.score, settings)
+            } label: {
+                Label("Practise from bar \(bars.lowerBound)", systemImage: "chevron.right")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.accent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("thing-goal-practice")
         }
     }
 
@@ -134,7 +177,34 @@ struct ThingView: View {
         Dictionary(shown(demo).compactMap { event in event.finger.flatMap { finger in event.midi.first.map { ($0, finger) } } }) { first, _ in first }
     }
 
-    // MARK: The five steps
+    // MARK: Practice and progress
+
+    private func exercises(_ guide: ThingGuide) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Practise \(guide.thing.nameInSentence)")
+                .font(.headline).foregroundStyle(Color.textPrimary)
+                .padding(.bottom, 6)
+            ForEach(guide.practices) { practice in
+                Button { start(.practise(practice), guide: guide) } label: {
+                    HStack {
+                        Text(practice.title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        if guide.passed.contains(practice.id) {
+                            Label("Passed", systemImage: "checkmark").foregroundStyle(Color.textSecondary)
+                        } else {
+                            Image(systemName: "chevron.right").fontWeight(.semibold).foregroundStyle(Color.textSecondary).accessibilityHidden(true)
+                        }
+                    }
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("practice-\(practice.id)")
+                Divider()
+            }
+        }
+    }
 
     private func steps(_ guide: ThingGuide) -> some View {
         VStack(spacing: 0) {
@@ -150,27 +220,6 @@ struct ThingView: View {
                     .accessibilityIdentifier("thing-use")
                 } else {
                     MapRow(look: look, title: step.title, detail: detail(step, guide: guide), isStrong: isNext)
-                }
-                if step == .practise {
-                    ForEach(guide.practices) { practice in
-                        Button { start(.practise(practice), guide: guide) } label: {
-                            HStack {
-                                Text(practice.title).foregroundStyle(Color.textPrimary).multilineTextAlignment(.leading)
-                                Spacer(minLength: 8)
-                                if guide.passed.contains(practice.id) {
-                                    Label("Passed", systemImage: "checkmark").foregroundStyle(Color.textSecondary)
-                                } else {
-                                    Image(systemName: "chevron.right").fontWeight(.semibold).foregroundStyle(Color.textSecondary).accessibilityHidden(true)
-                                }
-                            }
-                            .font(.subheadline)
-                            .padding(.leading, 38)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("practice-\(practice.id)")
-                    }
                 }
                 if step != .show { Divider() }
             }
@@ -241,7 +290,7 @@ struct ThingView: View {
         case .hear: player.isPlaying ? nil : "Hear it"
         case .play(let step): step == .attempt ? "Try it" : step == .show ? "Show it again" : "Play it without mistakes"
         case .practise: guide.progress.isKnown ? "Show it again" : "Practise it"
-        case .use: "Use it in \(guide.piece?.score.title ?? "a piece")"
+        case .use(_, let bars): "Play \(SongDistance.text(for: Array(bars), of: guide.piece?.score.barCount ?? 0).lowercased()) in time"
         case .confirm(let step):
             switch step {
             case .see: "I have read it"
@@ -275,6 +324,7 @@ struct ThingView: View {
             var settings = PracticeSettings.saved(for: song)
             // In time, because only a run in time shows that the thing holds in a piece.
             settings.bars = bars
+            settings.hands = .both
             settings.inTime = true
             settings.tempo = max(settings.tempo, PathTuning.songTempo)
             play = .song(song, settings)
@@ -331,12 +381,12 @@ struct ThingView: View {
     }
 
     private func refresh() {
-        path.refresh(songs: library.songs, progress: progress, lastSongID: goalID.isEmpty ? lastSongID : goalID)
+        path.refresh(songs: library.songs, progress: progress, lastSongID: currentID.isEmpty ? lastSongID : currentID)
         guard provesIt, path.states[id]?.isKnown == true else { return }
         provesIt = false
         if path.states[id]?.isLearned == false {
             progress.recordLearned([id])
-            path.refresh(songs: library.songs, progress: progress, lastSongID: goalID.isEmpty ? lastSongID : goalID)
+            path.refresh(songs: library.songs, progress: progress, lastSongID: currentID.isEmpty ? lastSongID : currentID)
         }
         message = "You know it. It counts as learned."
     }

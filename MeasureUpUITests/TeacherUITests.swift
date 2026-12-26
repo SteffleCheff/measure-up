@@ -73,6 +73,31 @@ final class TeacherUITests: XCTestCase {
         XCTAssertTrue(passage.label.contains("1 to 8"))
     }
 
+    func testProgressSheetAndSavedNextStep() {
+        let app = start()
+        let elements = app.descendants(matching: .any)
+        app.buttons["section-13"].tap()
+        XCTAssertTrue(elements["pilot-focus"].firstMatch.label.contains("Bring back"))
+        app.buttons["pilot-start"].tap()
+        play(opening, in: app)
+        let next = app.buttons["teacher-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertEqual(next.label, "Play from the beginning")
+        app.buttons["Finish for today"].tap()
+        let journal = app.buttons["piece-journal"]
+        XCTAssertTrue(journal.waitForExistence(timeout: 5))
+        XCTAssertEqual(elements["pilot-focus"].firstMatch.label, "Play from the beginning")
+        capture("studio-return", app)
+        if !journal.isHittable { app.swipeUp() }
+        journal.tap()
+        XCTAssertTrue(app.staticTexts["Full score"].waitForExistence(timeout: 5))
+        capture("studio-journal", app)
+        app.buttons["Done"].tap()
+        app.buttons["pilot-start"].tap()
+        XCTAssertTrue(app.buttons["song-settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["song-settings"].label.contains("1 to 16"))
+    }
+
     func testFinishAndRemoveHints() {
         let app = start()
         app.buttons["pilot-start"].tap()
@@ -104,8 +129,7 @@ final class TeacherUITests: XCTestCase {
 
     func testRepeatedChangeAndReconnect() {
         let app = start()
-        app.buttons["pilot-phrase"].tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bring back the melody'")).firstMatch.tap()
+        app.buttons["section-13"].tap()
         app.buttons["pilot-start"].tap()
         let next = app.buttons["teacher-next"]
         play([62] + opening, in: app)

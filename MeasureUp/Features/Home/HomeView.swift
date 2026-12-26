@@ -11,6 +11,7 @@ struct HomeView: View {
     @AppStorage("song.last") private var lastSongID = ""
     @AppStorage("practice.goal") private var goalID = ""
     @AppStorage("practice.starter") private var starter: Bool?
+    @AppStorage("practice.pieceHomeIntroduced") private var pieceHomeIntroduced = false
     @AppStorage("today.plan") private var planRecord = ""
     @AppStorage("home.pinchShown") private var pinchShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -121,7 +122,12 @@ struct HomeView: View {
             if opened == nil { shownPassed = path.learnedCount }
         }
         .onAppear {
-            if starter == nil { starter = !progress.hasPractised }
+            // The first pilot hid the piece for anyone who had practised before.
+            // Offer the same opening to everyone, retaining an explicit goal and all history.
+            if !pieceHomeIntroduced {
+                starter = goalID.isEmpty
+                pieceHomeIntroduced = true
+            }
             refreshPath()
             startDay()
             clearStartScreen()
@@ -216,12 +222,31 @@ struct HomeView: View {
 
     private func header(page: DayPage, isToday: Bool) -> some View {
         let passed = shownPassed ?? path.learnedCount
+        let compact = verticalSizeClass == .compact && pilot != nil && isToday && !dynamicTypeSize.isAccessibilitySize
+        let pathButton = Button { openPath() } label: {
+            HStack(spacing: 6) {
+                Text(pilot == nil ? "\(passed) of \(path.map.things.count) things learned" : "Your path · Stage \(path.stage)")
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(passed)))
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .overlay(Capsule().strokeBorder(Color.divider))
+            .matchedTransitionSource(id: Self.pathSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
+        }
+        .accessibilityLabel("Your path, \(passed) of \(path.map.things.count) things learned")
+        .accessibilityIdentifier("home-path")
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(Color.textPrimary)
+        .frame(minHeight: 44)
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(page.title).id(page.title).transition(.opacity)
                 .font(.screenTitle)
                 .foregroundStyle(Color.textPrimary)
                 Spacer()
+                if compact { pathButton }
                 if isToday { goalButton }
                 RoundButton(title: "Settings", systemImage: "gearshape") { showsSettings = true }
                     .accessibilityIdentifier("openSettings")
@@ -230,23 +255,7 @@ struct HomeView: View {
                 Text(page.day.dayLine(withWeekday: isToday))
                     .font(.subheadline).foregroundStyle(Color.textSecondary)
             }
-            Button { openPath() } label: {
-                HStack(spacing: 6) {
-                    Text(pilot == nil ? "\(passed) of \(path.map.things.count) things learned" : "Your path · Stage \(path.stage)")
-                        .monospacedDigit()
-                        .contentTransition(.numericText(value: Double(passed)))
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .overlay(Capsule().strokeBorder(Color.divider))
-                .matchedTransitionSource(id: Self.pathSource, in: zoomSpace) { $0.clipShape(RoundedRectangle(cornerRadius: 16)) }
-            }
-            .accessibilityLabel("Your path, \(passed) of \(path.map.things.count) things learned")
-            .accessibilityIdentifier("home-path")
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Color.textPrimary)
-            .frame(minHeight: 44)
+            if !compact { pathButton }
         }
         .animation(.easeInOut(duration: 0.2), value: page.title)
         .padding(.horizontal, 20)
@@ -272,6 +281,19 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let score = library.songs.first(where: { $0.id == lastSongID && $0.importedAt == nil }),
+                       !PilotPiece.ids.contains(score.id), score.id != goalID {
+                        Button {
+                            goalID = score.id
+                            choosingGoal = false
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Last played").font(.eyebrow).foregroundStyle(Color.accent)
+                                Text(score.title).font(.cardTitle)
+                            }.padding(.vertical, 12)
+                        }.buttonStyle(.plain)
+                        Divider()
+                    }
                     ForEach(PilotPiece.ids, id: \.self) { id in
                         if let score = library.songs.first(where: { $0.id == id }),
                            let piece = PilotPiece(score: score) {
@@ -296,6 +318,23 @@ struct HomeView: View {
                             .accessibilityIdentifier("home-goal-\(id)")
                             Divider()
                         }
+                    }
+                    Button {
+                        choosingGoal = false
+                        songbookPlace.endSearch()
+                        songbookPlace.pages = NavigationPath()
+                        songbookPlace.look = .titles
+                        shelf = .songs
+                        bookOpen = true
+                    } label: {
+                        Label("Browse the full Songbook", systemImage: "book").frame(minHeight: 48)
+                    }.accessibilityIdentifier("browse-goals")
+                    if pilot != nil {
+                        Button("Use the daily plan instead") {
+                            starter = false
+                            goalID = ""
+                            choosingGoal = false
+                        }.frame(minHeight: 44).foregroundStyle(Color.textSecondary)
                     }
                 }
                 .padding(.horizontal, 20)

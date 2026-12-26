@@ -11,6 +11,7 @@ struct SongDistanceView: View {
     @State private var preview = ScorePlayer()
     @State private var showsRequirements: Bool?
     @State private var bookmark = PhraseMemory()
+    @State private var journal = PieceJournal()
     @State private var play: MapPlay?
     @State private var saveFailed = false
 
@@ -31,6 +32,7 @@ struct SongDistanceView: View {
         .onChange(of: play == nil, initial: true) { _, isVisible in
             if isVisible, let score = path.song(id)?.score, let piece = PilotPiece(score: score) {
                 bookmark = piece.memory()
+                journal = PieceJournal.read(score.id)
             }
         }
         .onDisappear { preview.stop() }
@@ -44,7 +46,7 @@ struct SongDistanceView: View {
                     if !score.composer.isEmpty { Text(score.composer).foregroundStyle(Color.textSecondary) }
                 }
                 if let piece = PilotPiece(score: score) {
-                    guided(score, piece: piece)
+                    guided(piece, demands: demands)
                     // The path opens on the skills to learn, the songbook on the music to play.
                     DisclosureGroup("What this song asks for", isExpanded: Binding {
                         showsRequirements ?? (songbookHeader == nil)
@@ -66,83 +68,117 @@ struct SongDistanceView: View {
         .accessibilityIdentifier("screen-path-song")
     }
 
-    private func guided(_ score: Score, piece: PilotPiece) -> some View {
-        let phrase = piece.phrase(at: bookmark.revisit ?? bookmark.start)
-        let hands: Hands = piece.melodyFirst && !bookmark.melodyPlayed ? .right : .both
-        let chosen = goalID == score.id
-        return VStack(alignment: .leading, spacing: 16) {
-            Text(piece.reason).foregroundStyle(Color.textPrimary)
-            Button {
-                goalID = chosen ? "" : score.id
-            } label: {
-                Label(chosen ? "Remove my goal" : "Make this my goal", systemImage: chosen ? "checkmark.circle.fill" : "target")
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .font(.headline)
-            .foregroundStyle(Color.accent)
-            .accessibilityIdentifier("path-song-goal")
-            if chosen {
-                Text("Your goal on Home").font(.subheadline).foregroundStyle(Color.textSecondary)
-            }
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(phrase.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                    Text(phrase.cue).foregroundStyle(Color.textSecondary)
-                    Button { practise(piece, from: bookmark.start) } label: {
-                        Text("Practise from bar \(bookmark.start)").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.primary)
-                    .accessibilityIdentifier("path-song-phrase-\(phrase.bars.lowerBound)")
-                    Button {
-                        if preview.isPlaying {
-                            preview.stop()
-                        } else {
-                            preview.play(score, bars: bookmark.start...phrase.bars.upperBound, hands: hands, sound: sound)
-                        }
-                    } label: {
-                        Label(preview.isPlaying ? "Stop" : "Listen to this phrase", systemImage: preview.isPlaying ? "stop.fill" : "ear")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.secondary)
-                    .accessibilityIdentifier("path-song-listen")
+    private func guided(_ piece: PilotPiece, demands: SongDemands) -> some View {
+        let plan = PiecePlan(piece: piece, memory: bookmark, journal: journal)
+        let chosen = goalID == piece.score.id
+        return VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(piece.reason).foregroundStyle(Color.textPrimary)
+                Button { goalID = chosen ? "" : piece.score.id } label: {
+                    Text(chosen ? "Remove my goal" : "Make this my goal")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .font(.headline)
+                .foregroundStyle(Color.accent)
+                .accessibilityIdentifier("path-song-goal")
+                if chosen {
+                    Text("Your goal on Home").font(.subheadline).foregroundStyle(Color.textSecondary)
                 }
             }
-            Button { practise(piece, from: nil) } label: {
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("From bar \(plan.start)").font(.eyebrow).foregroundStyle(Color.accent)
+                Text(plan.title).font(.system(.title2, design: .serif).weight(.semibold))
+                Text(plan.cue).foregroundStyle(Color.textSecondary)
+                Button { practise(piece.score, settings: plan.settings) } label: {
+                    Text(plan.actionTitle).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.primary)
+                .accessibilityIdentifier("path-song-phrase-\(plan.phrase.bars.lowerBound)")
+                Button {
+                    if preview.isPlaying {
+                        preview.stop()
+                    } else {
+                        preview.play(piece.score, bars: plan.previewBars, hands: plan.hands, sound: sound)
+                    }
+                } label: {
+                    Text(preview.isPlaying ? "Stop" : piece.isFeatured ? "Listen to this phrase" : "Listen to this section").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.secondary)
+                .accessibilityIdentifier("path-song-listen")
+            }
+            .padding(16)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+
+            Button { practise(piece.score, settings: .lesson(piece.score, from: 1, hands: .both)) } label: {
                 Text("Play the whole song").frame(maxWidth: .infinity)
             }
             .buttonStyle(.secondary)
             .accessibilityIdentifier("path-song-play")
-            DisclosureGroup("Other phrases") {
-                ForEach(piece.phrases.filter { $0.bars != phrase.bars }, id: \.bars) { other in
-                    Button { practise(piece, from: other.bars.lowerBound) } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(other.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                                Text("Bars \(other.bars.lowerBound)–\(other.bars.upperBound)").font(.subheadline)
-                                    .foregroundStyle(Color.textSecondary)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").foregroundStyle(Color.textSecondary)
+
+            skills(piece, demands: demands)
+            sections(piece, plan: plan)
+        }
+        .foregroundStyle(Color.textPrimary)
+    }
+
+    private func sections(_ piece: PilotPiece, plan: PiecePlan) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            Text("Sections").font(.cardTitle).accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 6)
+            ForEach(piece.phrases, id: \.bars) { phrase in
+                let current = phrase.bars == plan.phrase.bars
+                Button {
+                    let settings = current ? plan.settings : PiecePlan(
+                        piece: piece, memory: bookmark, selectedBar: phrase.bars.lowerBound
+                    ).settings
+                    practise(piece.score, settings: settings)
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(phrase.title).fontWeight(current ? .semibold : .regular)
+                            let bars = phrase.bars
+                            Text(bars.count == 1 ? "Bar \(bars.lowerBound)" : "Bars \(bars.lowerBound)–\(bars.upperBound)")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(Color.textSecondary)
                         }
-                        .multilineTextAlignment(.leading)
-                        .frame(minHeight: 60)
-                        .contentShape(Rectangle())
+                        Spacer(minLength: 0)
+                        if current {
+                            Text("Here").font(.eyebrow).foregroundStyle(Color.accent)
+                        } else if phrase.bars.allSatisfy(journal.clean.contains) {
+                            Text("Clean").font(.subheadline).foregroundStyle(Color.textSecondary)
+                        } else if phrase.bars.allSatisfy(journal.covered.contains) {
+                            Text("Played").font(.subheadline).foregroundStyle(Color.textSecondary)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("path-song-phrase-\(other.bars.lowerBound)")
-                    Divider()
+                    .multilineTextAlignment(.leading)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 54)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(current ? "path-song-current" : "path-song-phrase-\(phrase.bars.lowerBound)")
+                Divider()
             }
-            .foregroundStyle(Color.textPrimary)
-            .tint(.accent)
         }
     }
 
-    private func practise(_ piece: PilotPiece, from bar: Int?) {
+    private func skills(_ piece: PilotPiece, demands: SongDemands) -> some View {
+        let ids = piece.isFeatured ? piece.phrases.map(\.skill) : demands.things
+        let names = path.map.things.filter { ids.contains($0.id) }.map(\.title)
+        return VStack(alignment: .leading, spacing: 6) {
+            if !names.isEmpty {
+                Text("What you’ll practise").font(.cardTitle).accessibilityAddTraits(.isHeader)
+                Text(names.prefix(3).joined(separator: " · "))
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
+    }
+
+    private func practise(_ score: Score, settings: PracticeSettings) {
         preview.stop()
-        let hands: Hands = bar != nil && piece.melodyFirst && !bookmark.melodyPlayed ? .right : .both
-        play = .song(piece.score, .lesson(piece.score, from: bar ?? 1, hands: hands))
+        play = .song(score, settings)
     }
 
     private func requirements(_ score: Score, demands: SongDemands, distance: SongDistance) -> some View {
@@ -274,6 +310,7 @@ struct SongDistanceView: View {
     }
 
     private func open(_ score: Score, bars: ClosedRange<Int>) {
+        preview.stop()
         var settings = PracticeSettings.saved(for: score)
         settings.bars = bars
         play = .song(score, settings)

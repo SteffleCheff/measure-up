@@ -6,10 +6,13 @@ struct SongsView: View {
     @Environment(AppEnvironment.self) private var app
     @Environment(PathModel.self) private var path
     @Environment(ProgressStore.self) private var progress
+    @Environment(PianoSound.self) private var sound
+    @Environment(\.songbookHeader) private var songbookHeader
     @Environment(SongbookPlace.self) private var place
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var preview = ScorePlayer()
     @State private var isPickingPDF = false
     @State private var isEnteringLink = false
     @State private var link = ""
@@ -107,6 +110,10 @@ struct SongsView: View {
             stopEditing()
             place.endSearch()
         }
+        .onChange(of: songbookHeader?.isOpen) { if songbookHeader?.isOpen == false { preview.stop() } }
+        .onChange(of: place.look) { preview.stop() }
+        .onChange(of: place.isSearching) { preview.stop() }
+        .onDisappear { preview.stop() }
         .task(id: place.pages.isEmpty) { if place.pages.isEmpty { await catchUp() } }
         // While a song is practised the songbook gives it the whole screen and cannot be pulled down.
         .preference(key: SongbookBusyKey.self, value: !place.pages.isEmpty)
@@ -181,12 +188,17 @@ struct SongsView: View {
         }
     }
 
-    /// Guided songs always offer the choice of a phrase, the whole song or a goal.
+    /// Keep a shortcut to saved practice on the ready shelf. Browsing a bundled piece opens its sections.
     private func open(_ item: SongShelves.Item) {
-        if item.isReady, PilotPiece(score: item.score) == nil { push(item.id) } else { push(MapPage.song(item.id)) }
+        if item.isReady, item.id != goalID, !PilotPiece.ids.contains(item.id) {
+            push(item.id)
+        } else {
+            push(MapPage.song(item.id))
+        }
     }
 
     private func push(_ page: some Hashable) {
+        preview.stop()
         isSearchFocused = false
         held = path.shelves
         ink = 0
@@ -330,16 +342,17 @@ struct SongsView: View {
     private var forYou: some View {
         let shelves = held ?? path.shelves
         let firstSongs = goalID.isEmpty && path.learnedCount == 0
-        let starting = guidedItems(in: shelves).filter { firstSongs || $0.id == goalID }
+        let starting = firstSongs ? Array(guidedItems(in: shelves).prefix(2)) : shelves.all.filter { $0.id == goalID }
         let featured = Set(starting.map(\.id))
         let allReady = shelves.ready.filter { !featured.contains($0.id) }
         let ready = showsAllReady ? allReady : Array(allReady.prefix(Self.readyCount))
         let near = shelves.near.filter { !featured.contains($0.id) }
         let laterCount = shelves.all.count - starting.count - allReady.count - near.count
         return VStack(alignment: .leading, spacing: 0) {
-            if !starting.isEmpty {
-                heading(goalID.isEmpty ? "Start with a song" : "Your goal", offersGuided: !firstSongs)
-                ForEach(starting) { item in guidedRow(item, showsReason: true, showsStage: false) }
+            if let item = starting.first, let piece = PilotPiece(score: item.score) {
+                heading(firstSongs ? "Start here" : "Your goal", offersGuided: true)
+                recommendation(item, piece: piece)
+                ForEach(starting.dropFirst()) { other in guidedRow(other, showsReason: false, showsStage: false) }
             }
             if isWide {
                 if !ready.isEmpty {
@@ -405,6 +418,40 @@ struct SongsView: View {
         }
     }
 
+    private func recommendation(_ item: SongShelves.Item, piece: PilotPiece) -> some View {
+        let plan = PiecePlan(piece: piece, memory: piece.memory())
+        return HStack(spacing: 12) {
+            Button { push(MapPage.song(item.id)) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                    Text(item.id == goalID ? plan.title : piece.reason)
+                        .font(.subheadline).foregroundStyle(Color.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("song-\(item.id)")
+            Button {
+                if preview.isPlaying {
+                    preview.stop()
+                } else {
+                    preview.play(item.score, bars: plan.previewBars, hands: plan.hands, sound: sound)
+                }
+            } label: {
+                Text(preview.isPlaying ? "Stop" : "Listen")
+                    .font(.eyebrow).foregroundStyle(Color.accent)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("songs-listen")
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { RowLine() }
+        .onDisappear { preview.stop() }
+    }
+
     private var guidedSongs: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -422,7 +469,7 @@ struct SongsView: View {
     }
 
     private func guidedRow(_ item: SongShelves.Item, showsReason: Bool, showsStage: Bool) -> some View {
-        Button { open(item) } label: {
+        Button { push(MapPage.song(item.id)) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
@@ -435,11 +482,10 @@ struct SongsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !showsReason {
-                    Text(item.id == goalID ? "Your goal" : "By phrase")
+                    Text(item.id == goalID ? "Your goal" : item.stateText)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.accent)
                 }
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.textSecondary)
             }
             .multilineTextAlignment(.leading)
             .padding(.vertical, 10)
@@ -462,7 +508,7 @@ struct SongsView: View {
         // On paper, over the songs it passes.
         .background(movingUp.contains(item.id) ? Color.appBackground : .clear)
         .geometryGroup()
-        .contextMenu { importActions(item) }
+        .contextMenu { rowActions(item) }
         .zIndex(movingUp.contains(item.id) ? 1 : 0)
     }
 
@@ -477,7 +523,7 @@ struct SongsView: View {
             .geometryGroup()
             // By the top edge: the two looks of a song differ in height, and its title should not jump.
             .matchedGeometryEffect(id: item.id, in: songSpace, properties: .position, anchor: .topLeading)
-            .contextMenu { importActions(item) }
+            .contextMenu { rowActions(item) }
             // One look takes over from the other at once: fading, both would show, a little apart.
             .transition(movingUp.contains(item.id) ? .asymmetric(insertion: .identity, removal: .opacity.animation(nil)) : .opacity)
     }
@@ -618,13 +664,23 @@ struct SongsView: View {
     private func plainList(_ songs: [SongShelves.Item], showsStage: Bool) -> some View {
         LazyVGrid(columns: columns(2), spacing: 0) {
             ForEach(songs) { item in
-                if PilotPiece(score: item.score) != nil {
+                if item.score.importedAt == nil {
                     guidedRow(item, showsReason: false, showsStage: showsStage)
+                        .contextMenu { practiceActions(item) }
                 } else {
                     PlainSongRow(item: item, showsStage: showsStage) { open(item) }.contextMenu { importActions(item) }
                 }
             }
         }
+    }
+
+    @ViewBuilder private func rowActions(_ item: SongShelves.Item) -> some View {
+        if item.score.importedAt == nil { practiceActions(item) } else { importActions(item) }
+    }
+
+    @ViewBuilder private func practiceActions(_ item: SongShelves.Item) -> some View {
+        if item.isReady { Button("Practise", systemImage: "pianokeys") { push(item.id) } }
+        Button("Sections and goal") { push(MapPage.song(item.id)) }
     }
 
     @ViewBuilder private func importActions(_ item: SongShelves.Item) -> some View {
@@ -770,4 +826,3 @@ struct SongsView: View {
         .accessibilityIdentifier("select-\(item.id)")
     }
 }
-

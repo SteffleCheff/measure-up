@@ -1,139 +1,234 @@
 import SwiftUI
 
-/// The highlighted phrase tells the learner where to begin. Playing can carry on to the end.
+/// The score is a window onto a continuous performance. A section is a place to begin.
 struct PieceToday: View {
     let piece: PilotPiece
     let memory: PhraseMemory
     let zoomSpace: Namespace.ID
     let isCovered: Bool
     let begin: (PracticeSettings, Int?) -> Void
-    @Environment(MIDIManager.self) private var midi
     let lesson: (String) -> Void
-
+    @Environment(MIDIManager.self) private var midi
     @Environment(PianoSound.self) private var sound
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var type
     @State private var player = ScorePlayer()
     @State private var selectedBar: Int?
-    @State private var playThrough = false
+    @State private var timeOverride: Bool?
+    @State private var showJournal = false
 
     private var score: Score { piece.score }
-    private var start: Int { selectedBar ?? memory.start }
-    private var phrase: PilotPhrase { piece.phrase(at: selectedBar ?? memory.revisit ?? start) }
-    private var hands: Hands { piece.melodyFirst && !memory.melodyPlayed ? .right : .both }
-    private var returning: Bool { selectedBar == nil && memory.lastVisit.map { !Calendar.current.isDateInToday($0) } == true }
-
-    private var recall: Bool { returning && memory.completed && memory.revisit == nil && start == 1 && !playThrough }
-
-    private var focus: String {
-        if recall { return "What comes back today?" }
-        if selectedBar == nil, let revisit = memory.revisit { return "Join into bar \(revisit)" }
-        if selectedBar == nil, memory.completed, start == 1 { return "Play the whole piece" }
-        if start == 1, piece.melodyFirst, memory.melodyPlayed { return "Add the left hand" }
-        return phrase.title
-    }
-
-    private var cue: String {
-        if recall { return "Try the opening before you listen. The score stays visible and you can bring back the hints at any time." }
-        if selectedBar == nil, let revisit = memory.revisit {
-            return "Bar \(revisit) took a few tries. Start at bar \(start) and carry the beat through the change."
-        }
-        if selectedBar == nil, memory.completed, start == 1 { return "Try a continuous take. Keep going if a note slips." }
-        if start == 1, piece.melodyFirst, memory.melodyPlayed { return piece.addHandCue }
-        if returning { return "See what comes back before listening. " + phrase.cue }
-        return phrase.cue
-    }
-
-    private var opening: ScoreMoment? {
-        ScoreMoment.moments(in: score, bars: start...phrase.bars.upperBound, hands: hands).first
-    }
-
-    private func launch(firstID: Int? = nil) {
+    private var wide: Bool { sizeClass == .regular }
+    private var plan: PiecePlan { PiecePlan(piece: piece, memory: memory, selectedBar: selectedBar) }
+    private func select(_ bar: Int?) {
         player.stop()
-        var settings = PracticeSettings.lesson(score, from: start, hands: hands, inTime: playThrough)
-        settings.recall = recall
-        if recall { settings.view = .sheetMusic }
+        selectedBar = bar
+        timeOverride = nil
+    }
+
+    private func launch(_ plan: PiecePlan, firstID: Int? = nil) {
+        player.stop()
+        var settings = plan.settings
+        if let timeOverride {
+            settings.inTime = timeOverride
+            settings.click = true
+            settings.recall = false
+            settings.withoutHints = false
+        }
         begin(settings, firstID)
     }
 
     var body: some View {
+        let plan = plan
+        let journal = PieceJournal.read(score.id)
+        let timed = timeOverride ?? plan.settings.inTime
+        let preview = plan.previewBars
+        let opening = ScoreMoment.moments(in: score, bars: preview, hands: plan.hands).first
         GeometryReader { geo in
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 10)
-                    Text(score.title).font(.system(.largeTitle, design: .serif).weight(.medium))
-                        .multilineTextAlignment(.center).accessibilityIdentifier("pilot-title")
-                    HStack(spacing: 16) {
-                        Menu {
-                            ForEach(piece.phrases, id: \.bars.lowerBound) { p in
-                                Button("\(p.bars.lowerBound)–\(p.bars.upperBound)   \(p.title)") {
-                                    player.stop()
-                                    selectedBar = p.bars.lowerBound
-                                }
-                            }
-                        } label: {
-                            Label("From bar \(start)", systemImage: "chevron.down")
+            let short = geo.size.width > 500 && geo.size.height < 410 && !type.isAccessibilitySize
+            let columnWidth = short ? (geo.size.width - 72) / 2 : geo.size.width
+            let introduction = VStack(spacing: 0) {
+                Text(score.title).font(.system(short ? .title2 : wide ? .largeTitle : .title, design: .serif).weight(.semibold))
+                    .multilineTextAlignment(.center).accessibilityIdentifier("pilot-title")
+                Text(score.composer).font(.subheadline).foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.center).padding(.top, 5)
+                notation(plan, preview: preview, width: columnWidth, short: short)
+                    .matchedTransitionSource(id: "pilot", in: zoomSpace)
+                HStack {
+                    Menu {
+                        Button("Teacher’s suggestion") { select(nil) }
+                        ForEach(piece.phrases, id: \.bars.lowerBound) { p in
+                            Button("\(p.bars.lowerBound)–\(p.bars.upperBound)   \(p.title)") { select(p.bars.lowerBound) }
                         }
-                        .accessibilityIdentifier("pilot-phrase")
-                        Button(player.isPlaying ? "Stop" : "Listen", systemImage: player.isPlaying ? "stop.fill" : "ear") {
-                            if player.isPlaying { player.stop() }
-                            else { player.play(score, bars: start...phrase.bars.upperBound, hands: hands, sound: sound) }
-                        }
-                        .accessibilityIdentifier("pilot-listen")
-                    }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.accent).frame(minHeight: 44)
-                    let width = sizeClass == .regular ? 4 : 2
-                    let playingBar = player.current.map { score.bar(atBeat: $0.start) } ?? start
-                    let first = start + max(0, playingBar - start) / width * width
-                    PhraseStaff(score: score, bars: first...min(score.barCount, first + width - 1), hands: hands, cursor: player.current?.start)
-                        .frame(height: sizeClass == .regular ? 220 : 155)
-                        .matchedTransitionSource(id: "pilot", in: zoomSpace)
-                    Color.clear.frame(height: sizeClass == .regular ? 32 : 12)
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(focus).font(.system(.title2, design: .serif).weight(.semibold))
-                            .accessibilityIdentifier("pilot-focus")
-                        Text(cue).foregroundStyle(Color.textSecondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(TodayItem.thing(phrase.skill).title)
-                    .accessibilityIdentifier("home-next")
-                    .padding(.bottom, 16)
-                    if midi.isConnected, !playThrough, let first = opening?.notes.min() {
-                        Text("Or play \(Note.name(first)) to begin").font(.footnote).foregroundStyle(Color.textSecondary).padding(.bottom, 8)
-                    }
-                    Button {
-                        launch()
                     } label: {
-                        Text(playThrough ? "Play through in time" : start == 1 ? "Play at my pace" : "Play from bar \(start)").frame(maxWidth: .infinity)
+                        Label("From bar \(plan.start)", systemImage: "chevron.down")
                     }
-                    .buttonStyle(.primary).accessibilityIdentifier("pilot-start")
-                    HStack {
-                        let name = TodayItem.thing(phrase.skill).title
-                        Button { player.stop(); lesson(phrase.skill) } label: {
-                            Label(name, systemImage: "book.closed")
+                    .accessibilityIdentifier("pilot-phrase")
+                    Spacer()
+                    Button(player.isPlaying ? "Stop" : "Listen", systemImage: player.isPlaying ? "stop.fill" : "ear") {
+                        if player.isPlaying { player.stop() }
+                        else { player.play(score, bars: preview, hands: plan.hands, sound: sound) }
+                    }.accessibilityIdentifier("pilot-listen")
+                }
+                .font(.subheadline.weight(.medium)).foregroundStyle(Color.accent).frame(minHeight: 44)
+                sectionStrip(plan, journal: journal, width: columnWidth)
+            }
+            let controls = VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(plan.title).font(.system(.title2, design: .serif).weight(.semibold))
+                        .accessibilityIdentifier("pilot-focus")
+                    Text(plan.cue).foregroundStyle(Color.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(TodayItem.thing(plan.phrase.skill).title)
+                .accessibilityIdentifier("home-next")
+                .padding(.top, 12).padding(.bottom, 16)
+                if midi.isConnected, !timed, let first = opening?.notes.min() {
+                    Text("Or play \(Note.name(first)) to begin").font(.footnote).foregroundStyle(Color.textSecondary).padding(.bottom, 8)
+                }
+                Button { launch(plan) } label: {
+                    Text(timeOverride == nil ? plan.actionTitle : timed ? "Play with count-in" : "Play at my pace").frame(maxWidth: .infinity)
+                }.buttonStyle(.primary).accessibilityIdentifier("pilot-start")
+                HStack {
+                    let name = TodayItem.thing(plan.phrase.skill).title
+                    Button { player.stop(); lesson(plan.phrase.skill) } label: {
+                        Label(name, systemImage: "book.closed").multilineTextAlignment(.leading)
+                    }
+                    .accessibilityLabel(name + ", open lesson").accessibilityIdentifier("today-thing:" + plan.phrase.skill)
+                    .matchedTransitionSource(id: "pilot-lesson", in: zoomSpace)
+                    Spacer()
+                    Button(timed ? "At my pace" : "In time", systemImage: timed ? "hand.raised" : "metronome") {
+                        timeOverride = timed == plan.settings.inTime ? !timed : nil
+                    }
+                }
+                .font(.subheadline.weight(.medium)).foregroundStyle(Color.accent).frame(minHeight: 48)
+                if journal.savedAt != nil || memory.lastVisit != nil {
+                    Button("Your playing", systemImage: "clock.arrow.circlepath") { player.stop(); showJournal = true }
+                        .font(.subheadline).foregroundStyle(Color.textSecondary).frame(minHeight: 44)
+                        .accessibilityIdentifier("piece-journal")
+                }
+            }
+            ScrollView {
+                Group {
+                    if short {
+                        HStack(spacing: 28) {
+                            introduction.frame(maxWidth: .infinity)
+                            controls.frame(maxWidth: .infinity)
                         }
-                        .accessibilityLabel(name + ", open lesson").accessibilityIdentifier("today-thing:" + phrase.skill)
-                        .matchedTransitionSource(id: "pilot-lesson", in: zoomSpace)
-                        Spacer()
-                        Button(playThrough ? "At my pace" : "In time", systemImage: playThrough ? "hand.raised" : "metronome") { playThrough.toggle() }
+                    } else {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 10)
+                            introduction
+                            controls
+                            Spacer(minLength: 8)
+                        }
                     }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.accent).frame(minHeight: 48)
-                    Spacer(minLength: 4)
                 }
                 .foregroundStyle(Color.textPrimary)
-                .frame(maxWidth: 660, minHeight: geo.size.height)
+                .frame(maxWidth: short ? .infinity : 680, minHeight: geo.size.height)
                 .padding(.horizontal, 22)
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        .sheet(isPresented: $showJournal) {
+            PieceReview(piece: piece, memory: memory, journal: journal) { bar in
+                showJournal = false
+                select(bar)
+            }
+        }
         .onNoteOn { note in
-            guard note.source == .midi, !isCovered, !playThrough, !player.isPlaying,
+            guard note.source == .midi, !isCovered, !showJournal, !timed, !player.isPlaying,
                   opening?.notes.contains(note.note) == true else { return }
-            launch(firstID: note.id)
+            launch(plan, firstID: note.id)
         }
         .onChange(of: isCovered) { if isCovered { player.stop() } }
-        .onChange(of: memory) { selectedBar = nil }
+        .onChange(of: memory) { select(nil) }
         .onDisappear { player.stop() }
+    }
+
+    private func notation(_ plan: PiecePlan, preview: ClosedRange<Int>, width: CGFloat, short: Bool) -> some View {
+        let window = width > 620 ? 4 : 2
+        let bar = player.current.map { score.bar(atBeat: $0.start) } ?? plan.start
+        let first = min(preview.upperBound, plan.start + max(0, bar - plan.start) / window * window)
+        let last = min(preview.upperBound, first + window - 1)
+        let dense = score.events(inBars: first...last, hands: plan.hands).count > window * 9
+        let compact = dense ? max(1, window / 2) : window
+        let start = min(last, first + max(0, bar - first) / compact * compact)
+        return PhraseStaff(score: score, bars: start...min(last, start + compact - 1), hands: plan.hands, cursor: player.current?.start)
+            .frame(height: short ? 84 : wide ? 205 : 145)
+    }
+
+    /// Keep section starts visible. Long scores use a moving window with the full list in the menu.
+    private func sectionStrip(_ plan: PiecePlan, journal: PieceJournal, width: CGFloat) -> some View {
+        let count = piece.phrases.count
+        let current = piece.phrases.firstIndex(of: plan.phrase) ?? 0
+        let capacity = min(count, max(2, Int((min(width, 724) - 44) / (type.isAccessibilitySize ? 140 : 72))))
+        let first = min(max(0, current - capacity / 2), count - capacity)
+        return HStack(spacing: 5) {
+            ForEach(first..<(first + capacity), id: \.self) { i in
+                let section = piece.phrases[i]
+                let selected = i == current
+                let played = section.bars.allSatisfy { journal.covered.contains($0) || memory.melodyBars.contains($0) }
+                Button { select(section.bars.lowerBound) } label: {
+                    VStack(spacing: 7) {
+                        Capsule().fill(selected ? Color.accent : played ? Color.playedNote : Color.divider).frame(height: selected ? 4 : 2)
+                        Text("\(section.bars.lowerBound)–\(section.bars.upperBound)")
+                            .monospacedDigit().font(.footnote.weight(selected ? .bold : .regular))
+                            .foregroundStyle(selected ? Color.accent : Color.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                .accessibilityLabel("\(section.title), bars \(section.bars.lowerBound) to \(section.bars.upperBound)")
+                .accessibilityValue(played ? "Played" : "")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("section-\(section.bars.lowerBound)")
+            }
+        }
+    }
+}
+
+private struct PieceReview: View {
+    let piece: PilotPiece
+    let memory: PhraseMemory
+    let journal: PieceJournal
+    let select: (Int) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(piece.score.title) {
+                    if let day = memory.lastVisit ?? journal.savedAt {
+                        LabeledContent("Last played", value: day.formatted(date: .abbreviated, time: .omitted))
+                    }
+                    if !memory.melodyBars.isEmpty { LabeledContent("Melody", value: "\(memory.melodyBars.count) of \(piece.score.barCount) bars") }
+                    if !journal.covered.isEmpty { LabeledContent("Full score", value: "\(journal.covered.count) bars played") }
+                    if memory.completed { Label("Played from start to finish", systemImage: "checkmark") }
+                    if journal.playedWithoutHints { Label("Full clean take without key hints", systemImage: "checkmark") }
+                    if let tempo = journal.bestPulse { LabeledContent("Clean take on the beat", value: "\(tempo)% tempo") }
+                    if journal.recalled { Label("Played without hints on a later day", systemImage: "checkmark") }
+                }
+                Section("Where to start") {
+                    ForEach(piece.phrases, id: \.bars.lowerBound) { line in
+                        Button { select(line.bars.lowerBound) } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(line.title).font(.cardTitle)
+                                    Text("Bars \(line.bars.lowerBound)–\(line.bars.upperBound)").font(.subheadline).foregroundStyle(Color.textSecondary)
+                                }
+                                Spacer()
+                                if let bar = memory.revisit, line.bars.contains(bar) { Text("Revisit").foregroundStyle(Color.accent) }
+                                else if line.bars.allSatisfy(journal.clean.contains) { Image(systemName: "checkmark").accessibilityLabel("Each bar played cleanly") }
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden).background(Color.homePaper).foregroundStyle(Color.textPrimary)
+            .navigationTitle("Your playing").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }
