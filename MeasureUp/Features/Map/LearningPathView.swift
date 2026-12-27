@@ -10,7 +10,6 @@ struct LearningPathView: View {
     @Environment(PathModel.self) private var path
     @AppStorage("song.last") private var lastSongID = ""
     @AppStorage("practice.goal") private var goalID = ""
-    @AppStorage("practice.starter") private var starter: Bool?
     @State private var showsSkills = false
     @State private var pages: [MapPage] = []
     /// The stage picked in the strip. nil follows the learner.
@@ -34,7 +33,7 @@ struct LearningPathView: View {
     nonisolated private static let pageWidth: CGFloat = 680
 
     private var stage: Int { picked ?? path.stage }
-    private var currentID: Score.ID { goalID.isEmpty && starter == true ? PilotPiece.starter : goalID }
+    private var currentID: Score.ID { goalID }
     private var goal: MapProgress.DemandingSong? { path.song(currentID) }
 
     private var next: Thing? {
@@ -147,11 +146,11 @@ struct LearningPathView: View {
             }
         }
         .background(Color.appBackground.ignoresSafeArea())
-        .navigationTitle("Your path")
+        .navigationTitle("Lessons")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text("\(path.learnedCount) of \(path.map.things.count) skills learned")
+                Text("Lessons · \(path.learnedCount) skills learned")
                     .font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color.textPrimary)
                     .accessibilityIdentifier("path-count")
             }

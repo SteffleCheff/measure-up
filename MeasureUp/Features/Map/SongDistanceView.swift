@@ -1,13 +1,15 @@
 import SwiftUI
 
-/// How far the learner is from a song: the bars that need something new, what that is, and what can be played already.
+/// The same piece page from every shelf and the learning path.
 struct SongDistanceView: View {
     let id: Score.ID
     @Environment(AppEnvironment.self) private var app
     @Environment(PathModel.self) private var path
     @Environment(PianoSound.self) private var sound
     @Environment(\.songbookHeader) private var songbookHeader
+    @Environment(\.closeSongbook) private var closeSongbook
     @AppStorage("practice.goal") private var goalID = ""
+    @AppStorage("song.favourites") private var favourites = SongFavourites()
     @State private var preview = ScorePlayer()
     @State private var showsRequirements: Bool?
     @State private var bookmark = PhraseMemory()
@@ -35,6 +37,7 @@ struct SongDistanceView: View {
                 journal = PieceJournal.read(score.id)
             }
         }
+        .onChange(of: goalID) { preview.stop() }
         .onDisappear { preview.stop() }
     }
 
@@ -44,10 +47,13 @@ struct SongDistanceView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(score.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
                     if !score.composer.isEmpty { Text(score.composer).foregroundStyle(Color.textSecondary) }
+                    if score.importedAt == nil {
+                        Text("\(stageText(demands)) · \(score.barCount) bars · \(score.tempo) bpm")
+                            .font(.subheadline).foregroundStyle(Color.textSecondary)
+                    }
                 }
                 if let piece = PilotPiece(score: score) {
                     guided(piece, demands: demands)
-                    // The path opens on the skills to learn, the songbook on the music to play.
                     DisclosureGroup("What this song asks for", isExpanded: Binding {
                         showsRequirements ?? (songbookHeader == nil)
                     } set: { showsRequirements = $0 }) {
@@ -56,6 +62,7 @@ struct SongDistanceView: View {
                     .foregroundStyle(Color.textPrimary)
                     .tint(.accent)
                 } else {
+                    favouriteButton
                     requirements(score, demands: demands, distance: distance)
                     buttons(score, distance: distance)
                 }
@@ -70,57 +77,111 @@ struct SongDistanceView: View {
 
     private func guided(_ piece: PilotPiece, demands: SongDemands) -> some View {
         let plan = PiecePlan(piece: piece, memory: bookmark, journal: journal)
-        let chosen = goalID == piece.score.id
-        return VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(piece.reason).foregroundStyle(Color.textPrimary)
-                Button { goalID = chosen ? "" : piece.score.id } label: {
-                    Text(chosen ? "Remove my goal" : "Make this my goal")
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        let chosen = goalID == id
+        return VStack(alignment: .leading, spacing: 16) {
+            Button {
+                if preview.isPlaying {
+                    preview.stop()
+                } else {
+                    preview.play(piece.score, bars: 1...piece.score.barCount, hands: .both, sound: sound)
                 }
-                .font(.headline)
-                .foregroundStyle(Color.accent)
-                .accessibilityIdentifier("path-song-goal")
+            } label: {
+                Label(preview.isPlaying ? "Stop" : "Listen", systemImage: preview.isPlaying ? "stop.fill" : "speaker.wave.2")
+                    .font(.headline)
+                    .foregroundStyle(Color.accent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("path-song-listen")
+
+            VStack(spacing: 10) {
                 if chosen {
-                    Text("Your goal on Home").font(.subheadline).foregroundStyle(Color.textSecondary)
+                    Button { practise(piece.score, settings: plan.settings) } label: {
+                        Text(plan.actionTitle).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("path-song-phrase-\(plan.phrase.bars.lowerBound)")
+                } else {
+                    Button { goalID = id } label: {
+                        Text("Learn this piece").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("path-song-goal")
                 }
+                Button { practise(piece.score, settings: .playThrough(piece.score)) } label: {
+                    Text("Just play").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.secondary)
+                .accessibilityIdentifier("path-song-play")
             }
 
-            VStack(alignment: .leading, spacing: 10) {
+            if chosen {
+                goalActions
+            } else {
+                Text("Learning this piece makes it your goal on Home.")
+                    .font(.subheadline).foregroundStyle(Color.textSecondary)
+            }
+            favouriteButton
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
                 Text("From bar \(plan.start)").font(.eyebrow).foregroundStyle(Color.accent)
                 Text(plan.title).font(.system(.title2, design: .serif).weight(.semibold))
                 Text(plan.cue).foregroundStyle(Color.textSecondary)
-                Button { practise(piece.score, settings: plan.settings) } label: {
-                    Text(plan.actionTitle).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.primary)
-                .accessibilityIdentifier("path-song-phrase-\(plan.phrase.bars.lowerBound)")
-                Button {
-                    if preview.isPlaying {
-                        preview.stop()
-                    } else {
-                        preview.play(piece.score, bars: plan.previewBars, hands: plan.hands, sound: sound)
-                    }
-                } label: {
-                    Text(preview.isPlaying ? "Stop" : piece.isFeatured ? "Listen to this phrase" : "Listen to this section").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.secondary)
-                .accessibilityIdentifier("path-song-listen")
             }
-            .padding(16)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
-
-            Button { practise(piece.score, settings: .lesson(piece.score, from: 1, hands: .both)) } label: {
-                Text("Play the whole song").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.secondary)
-            .accessibilityIdentifier("path-song-play")
-
             skills(piece, demands: demands)
             sections(piece, plan: plan)
         }
         .foregroundStyle(Color.textPrimary)
+    }
+
+    private var goalActions: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Your goal on Home").font(.subheadline).foregroundStyle(Color.textSecondary)
+            HStack {
+                if let closeSongbook {
+                    Button("Go to Home", action: closeSongbook)
+                        .font(.headline)
+                        .foregroundStyle(Color.accent)
+                        .accessibilityIdentifier("path-song-home")
+                    Spacer()
+                }
+                Button("Remove goal") { goalID = "" }
+                    .foregroundStyle(Color.textSecondary)
+                    .accessibilityIdentifier("path-song-removeGoal")
+            }
+            .frame(minHeight: 44)
+        }
+    }
+
+    private var favouriteButton: some View {
+        let starred = favourites.ids.contains(id)
+        return Button {
+            if starred {
+                favourites.ids.remove(id)
+            } else {
+                favourites.ids.insert(id)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: starred ? "star.fill" : "star")
+                    .font(.title3)
+                    .foregroundStyle(Color.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(starred ? "Remove from favourites" : "Add to favourites")
+                        .font(.subheadline.weight(.medium))
+                    Text(starred ? "At the top of For you" : "Keep this piece at the top of For you")
+                        .font(.footnote).foregroundStyle(Color.textSecondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.textPrimary)
+        .accessibilityIdentifier("path-song-favourite")
     }
 
     private func sections(_ piece: PilotPiece, plan: PiecePlan) -> some View {
@@ -183,9 +244,7 @@ struct SongDistanceView: View {
 
     private func requirements(_ score: Score, demands: SongDemands, distance: SongDistance) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            if score.importedAt == nil {
-                Text(stageText(demands)).foregroundStyle(Color.textSecondary)
-            } else {
+            if score.importedAt != nil {
                 stageMenu(score, demands: demands)
             }
             Text(sentence(distance)).font(.system(.title2, design: .serif)).foregroundStyle(Color.textPrimary)

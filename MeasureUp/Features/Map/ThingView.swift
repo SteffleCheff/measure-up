@@ -13,8 +13,7 @@ struct ThingView: View {
     @Environment(MIDIManager.self) private var midi
     @AppStorage("song.last") private var lastSongID = ""
     @AppStorage("practice.goal") private var goalID = ""
-    @AppStorage("practice.starter") private var starter: Bool?
-    private var currentID: Score.ID { goalID.isEmpty && starter == true ? PilotPiece.starter : goalID }
+    private var currentID: Score.ID { goalID }
     @State private var player = ScorePlayer()
     @State private var play: MapPlay?
     /// While the learner plays the phrase: which step it is for, and the notes to play.

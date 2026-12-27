@@ -1,18 +1,32 @@
 import SwiftUI
 
-/// The learner's goal or a choice of first songs, followed by the songs within reach.
+extension EnvironmentValues {
+    @Entry var closeSongbook: (() -> Void)? = nil
+}
+
+/// Keep stable score IDs, independent of the goal and the practice history.
+struct SongFavourites: RawRepresentable {
+    var ids: Set<Score.ID> = []
+
+    init() {}
+
+    init(rawValue: String) {
+        ids = Set(rawValue.components(separatedBy: "\n").filter { !$0.isEmpty })
+    }
+
+    var rawValue: String { ids.sorted().joined(separator: "\n") }
+}
+
+/// Favourites, the learner's goal or a choice of first songs, then the songs within reach.
 struct SongsView: View {
     @Environment(\.library) private var library
     @Environment(AppEnvironment.self) private var app
     @Environment(PathModel.self) private var path
     @Environment(ProgressStore.self) private var progress
-    @Environment(PianoSound.self) private var sound
-    @Environment(\.songbookHeader) private var songbookHeader
     @Environment(SongbookPlace.self) private var place
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var preview = ScorePlayer()
     @State private var isPickingPDF = false
     @State private var isEnteringLink = false
     @State private var link = ""
@@ -40,6 +54,7 @@ struct SongsView: View {
     @Namespace private var songSpace
     @AppStorage("song.last") private var lastSongID = ""
     @AppStorage("practice.goal") private var goalID = ""
+    @AppStorage("song.favourites") private var favourites = SongFavourites()
 
     /// How many ready songs show before "Show all": two rows of cards, and on a phone "Nearly there" stays close.
     private static let readyCount = 6
@@ -110,10 +125,6 @@ struct SongsView: View {
             stopEditing()
             place.endSearch()
         }
-        .onChange(of: songbookHeader?.isOpen) { if songbookHeader?.isOpen == false { preview.stop() } }
-        .onChange(of: place.look) { preview.stop() }
-        .onChange(of: place.isSearching) { preview.stop() }
-        .onDisappear { preview.stop() }
         .task(id: place.pages.isEmpty) { if place.pages.isEmpty { await catchUp() } }
         // While a song is practised the songbook gives it the whole screen and cannot be pulled down.
         .preference(key: SongbookBusyKey.self, value: !place.pages.isEmpty)
@@ -188,17 +199,11 @@ struct SongsView: View {
         }
     }
 
-    /// Keep a shortcut to saved practice on the ready shelf. Browsing a bundled piece opens its sections.
     private func open(_ item: SongShelves.Item) {
-        if item.isReady, item.id != goalID, !PilotPiece.ids.contains(item.id) {
-            push(item.id)
-        } else {
-            push(MapPage.song(item.id))
-        }
+        push(MapPage.song(item.id))
     }
 
     private func push(_ page: some Hashable) {
-        preview.stop()
         isSearchFocused = false
         held = path.shelves
         ink = 0
@@ -342,21 +347,29 @@ struct SongsView: View {
     private var forYou: some View {
         let shelves = held ?? path.shelves
         let firstSongs = goalID.isEmpty && path.learnedCount == 0
-        let starting = firstSongs ? Array(guidedItems(in: shelves).prefix(2)) : shelves.all.filter { $0.id == goalID }
-        let featured = Set(starting.map(\.id))
+        let starred = shelves.all.filter { favourites.ids.contains($0.id) }
+        let recommendations = firstSongs ? Array(guidedItems(in: shelves).prefix(2)) : shelves.all.filter { $0.id == goalID }
+        let starting = recommendations.filter { !favourites.ids.contains($0.id) }
+        let featured = Set(starred.map(\.id) + starting.map(\.id))
         let allReady = shelves.ready.filter { !featured.contains($0.id) }
         let ready = showsAllReady ? allReady : Array(allReady.prefix(Self.readyCount))
         let near = shelves.near.filter { !featured.contains($0.id) }
-        let laterCount = shelves.all.count - starting.count - allReady.count - near.count
+        let laterCount = shelves.all.count - featured.count - allReady.count - near.count
         return VStack(alignment: .leading, spacing: 0) {
+            if !starred.isEmpty {
+                heading("Favourites", offersGuided: true, identifier: "songs-favourites")
+                plainList(starred, showsStage: true)
+            }
             if let item = starting.first, let piece = PilotPiece(score: item.score) {
-                heading(firstSongs ? "Start here" : "Your goal", offersGuided: true)
+                heading(firstSongs ? "Start here" : "Your goal", offersGuided: starred.isEmpty)
                 recommendation(item, piece: piece)
-                ForEach(starting.dropFirst()) { other in guidedRow(other, showsReason: false, showsStage: false) }
+                ForEach(starting.dropFirst()) { other in
+                    PlainSongRow(item: other, showsStage: false) { open(other) }
+                }
             }
             if isWide {
                 if !ready.isEmpty {
-                    readyHeading(offersGuided: starting.isEmpty).padding(.bottom, 10)
+                    readyHeading(offersGuided: featured.isEmpty).padding(.bottom, 10)
                     LazyVGrid(columns: columns(3), spacing: 16) {
                         ForEach(ready) { item in movingCard(item) { ReadySongCard(item: item) { open(item) } } }
                     }
@@ -365,7 +378,7 @@ struct SongsView: View {
                     if allReady.count > Self.readyCount { allReadyLine(allReady.count) }
                 }
                 if !near.isEmpty {
-                    nearHeading(shelves, count: near.count, offersGuided: starting.isEmpty && ready.isEmpty).padding(.bottom, 10)
+                    nearHeading(shelves, count: near.count, offersGuided: featured.isEmpty && ready.isEmpty).padding(.bottom, 10)
                     LazyVGrid(columns: columns(3), alignment: .leading, spacing: 16) {
                         ForEach(near) { item in movingCard(item) { nearRow(item) } }
                     }
@@ -373,9 +386,9 @@ struct SongsView: View {
             } else {
                 ForEach(ForYouLine.lines(ready: ready, near: near, foldsReady: allReady.count > Self.readyCount)) { line in
                     switch line {
-                    case .readyHeading: readyHeading(offersGuided: starting.isEmpty)
+                    case .readyHeading: readyHeading(offersGuided: featured.isEmpty)
                     case .allReady: allReadyLine(allReady.count)
-                    case .nearHeading: nearHeading(shelves, count: near.count, offersGuided: starting.isEmpty && ready.isEmpty)
+                    case .nearHeading: nearHeading(shelves, count: near.count, offersGuided: featured.isEmpty && ready.isEmpty)
                     case .song(let item, let isReady): row(item, isReady: isReady)
                     }
                 }
@@ -420,43 +433,29 @@ struct SongsView: View {
 
     private func recommendation(_ item: SongShelves.Item, piece: PilotPiece) -> some View {
         let plan = PiecePlan(piece: piece, memory: piece.memory())
-        return HStack(spacing: 12) {
-            Button { push(MapPage.song(item.id)) } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                    Text(item.id == goalID ? plan.title : piece.reason)
-                        .font(.subheadline).foregroundStyle(Color.textSecondary)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
+        return Button { open(item) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
+                Text(item.id == goalID ? plan.title : piece.reason)
+                    .font(.subheadline).foregroundStyle(Color.textSecondary)
             }
-            .accessibilityIdentifier("song-\(item.id)")
-            Button {
-                if preview.isPlaying {
-                    preview.stop()
-                } else {
-                    preview.play(item.score, bars: plan.previewBars, hands: plan.hands, sound: sound)
-                }
-            } label: {
-                Text(preview.isPlaying ? "Stop" : "Listen")
-                    .font(.eyebrow).foregroundStyle(Color.accent)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("songs-listen")
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("song-\(item.id)")
         .buttonStyle(.plain)
         .overlay(alignment: .bottom) { RowLine() }
-        .onDisappear { preview.stop() }
     }
 
     private var guidedSongs: some View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(guidedItems(in: path.shelves)) { item in
-                    guidedRow(item, showsReason: true, showsStage: false)
+                    if let piece = PilotPiece(score: item.score) {
+                        recommendation(item, piece: piece)
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -466,35 +465,6 @@ struct SongsView: View {
         .background(Color.appBackground.ignoresSafeArea())
         .navigationTitle("Guided songs")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func guidedRow(_ item: SongShelves.Item, showsReason: Bool, showsStage: Bool) -> some View {
-        Button { push(MapPage.song(item.id)) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.score.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                    if showsReason, let piece = PilotPiece(score: item.score) {
-                        Text(piece.reason).font(.subheadline).foregroundStyle(Color.textSecondary)
-                    } else {
-                        Text(showsStage ? "\(item.artist), \(item.stageText.lowercased())" : item.artist)
-                            .font(.subheadline).foregroundStyle(Color.textSecondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !showsReason {
-                    Text(item.id == goalID ? "Your goal" : item.stateText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accent)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .padding(.vertical, 10)
-            .frame(minHeight: 64)
-            .overlay(alignment: .bottom) { RowLine() }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("song-\(item.id)")
     }
 
     private func row(_ item: SongShelves.Item, isReady: Bool) -> some View {
@@ -508,7 +478,7 @@ struct SongsView: View {
         // On paper, over the songs it passes.
         .background(movingUp.contains(item.id) ? Color.appBackground : .clear)
         .geometryGroup()
-        .contextMenu { rowActions(item) }
+        .contextMenu { importActions(item) }
         .zIndex(movingUp.contains(item.id) ? 1 : 0)
     }
 
@@ -523,7 +493,7 @@ struct SongsView: View {
             .geometryGroup()
             // By the top edge: the two looks of a song differ in height, and its title should not jump.
             .matchedGeometryEffect(id: item.id, in: songSpace, properties: .position, anchor: .topLeading)
-            .contextMenu { rowActions(item) }
+            .contextMenu { importActions(item) }
             // One look takes over from the other at once: fading, both would show, a little apart.
             .transition(movingUp.contains(item.id) ? .asymmetric(insertion: .identity, removal: .opacity.animation(nil)) : .opacity)
     }
@@ -664,23 +634,11 @@ struct SongsView: View {
     private func plainList(_ songs: [SongShelves.Item], showsStage: Bool) -> some View {
         LazyVGrid(columns: columns(2), spacing: 0) {
             ForEach(songs) { item in
-                if item.score.importedAt == nil {
-                    guidedRow(item, showsReason: false, showsStage: showsStage)
-                        .contextMenu { practiceActions(item) }
-                } else {
-                    PlainSongRow(item: item, showsStage: showsStage) { open(item) }.contextMenu { importActions(item) }
-                }
+                PlainSongRow(item: item, showsStage: showsStage, isGoal: item.id == goalID,
+                             isFavourite: favourites.ids.contains(item.id)) { open(item) }
+                    .contextMenu { importActions(item) }
             }
         }
-    }
-
-    @ViewBuilder private func rowActions(_ item: SongShelves.Item) -> some View {
-        if item.score.importedAt == nil { practiceActions(item) } else { importActions(item) }
-    }
-
-    @ViewBuilder private func practiceActions(_ item: SongShelves.Item) -> some View {
-        if item.isReady { Button("Practise", systemImage: "pianokeys") { push(item.id) } }
-        Button("Sections and goal") { push(MapPage.song(item.id)) }
     }
 
     @ViewBuilder private func importActions(_ item: SongShelves.Item) -> some View {
