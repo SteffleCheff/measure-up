@@ -6,7 +6,7 @@ import Synchronization
 /// staff lines, bar lines, stems, beams and ties. A scan has none of these, so it fails like every PDF it cannot
 /// read fully: a song with wrong notes is worse than no song.
 ///
-/// The music fonts it knows: Opus (Finale songbooks) and the SMuFL fonts (MuseScore, Dorico).
+/// The music fonts it knows: Opus (Sibelius, Finale songbooks), Maestro (older Finale versions) and the SMuFL fonts (MuseScore, Dorico).
 /// shortcut: repeats, grace notes and lyrics are not read. The music is played once as written.
 nonisolated enum SheetMusicPDF {
     struct ReadError: LocalizedError, Equatable {
@@ -148,7 +148,7 @@ nonisolated enum SheetMusicPDF {
                 // Where voices crowd together, the notes of one beat can stand further apart than usual, and those of
                 // two beats closer together. A bar that does not come out full is read again with other distances.
                 let readings = { (items: [Item], byDistance: Bool) in
-                    [(0.8, 1.9), (0.8, 2.8), (1.9, 1.9), (1.9, 2.8), (0.25, 1.9)].lazy.compactMap {
+                    [(0.8, 1.9), (0.8, 2.8), (1.9, 1.9), (1.9, 2.8), (0.25, 1.9), (1.5, 1.9), (0.8, 1.3)].lazy.compactMap {
                         onsets(of: items, barLength: barLength, gap: system.gap, together: $0.0, voicesTogether: $0.1, byDistance: byDistance)
                     }
                 }
@@ -182,7 +182,19 @@ nonisolated enum SheetMusicPDF {
                 }
                 // A note can have its dot past the head of another voice drawn beside it.
                 let dottedBeside = bar.map { Item(staff: $0.staff, x: $0.x, beats: $0.besideBeats ?? $0.beats, notes: $0.notes, isStemUp: $0.isStemUp, tuplet: $0.tuplet) }
-                if full == nil, let reading = readings(dottedBeside, false).first(where: isFull) { (bar, full) = (dottedBeside, reading) }
+                // Another voice can make the bar full without it, so the voice of the note has to come out full too.
+                let voicesAreFull = { (items: [Item], times: [Double]) in
+                    bar.indices.filter { bar[$0].besideBeats != nil }.allSatisfy { index in
+                        items.indices.contains {
+                            items[$0].staff == items[index].staff && items[$0].isStemUp == items[index].isStemUp
+                                && abs(times[$0] + (items[$0].beats ?? barLength) - barLength) < 0.001
+                        }
+                    }
+                }
+                if full.map({ !voicesAreFull(bar, $0.0) }) ?? true,
+                   let reading = readings(dottedBeside, false).first(where: { isFull($0) && (full == nil || voicesAreFull(dottedBeside, $0.0)) }) {
+                    (bar, full) = (dottedBeside, reading)
+                }
                 // Where a voice hides its rests, no note ends where the next one starts. Then the spacing tells.
                 if full == nil, let reading = readings(bar, true).first(where: isFull) { full = reading }
                 guard let (times, readLength) = full ?? strict.flatMap({ $0.1 > barLength ? readings(bar, false).first { $0.1 < barLength } : nil }) ?? strict else {
@@ -310,6 +322,9 @@ nonisolated enum SheetMusicPDF {
                       let low = item.notes.map(\.diatonic).min(), let high = item.notes.map(\.diatonic).max(),
                       let otherLow = other.notes.map(\.diatonic).min(), let otherHigh = other.notes.map(\.diatonic).max() else { return false }
                 return low <= otherHigh + 1 && otherLow <= high + 1
+            } && !column.contains { other in
+                // The voice of the note already has one in this beat, so this is its next one.
+                other.staff == item.staff && other.isStemUp != nil && other.isStemUp == item.isStemUp && item.x - other.x > gap * voicesTogether
             }
             // A note right above or below another starts with it, also with one drawn beside its voice. On its own staff
             // it stands right above the notes of the beat.
@@ -354,9 +369,24 @@ nonisolated enum SheetMusicPDF {
     /// with stems up as the upper voice and the others as the lower one.
     static func voices(_ notes: [TimedNote]) -> [(voice: Int?, notes: [TimedNote])] {
         let overlap = { (a: TimedNote, b: TimedNote) in a.start < b.end - BeatGrid.tolerance && b.start < a.end - BeatGrid.tolerance }
-        guard notes.contains(where: { note in notes.contains { $0.start > note.start && overlap($0, note) } }) else { return [(nil, notes)] }
-        // A whole note has no stem. It goes to the voice it does not overlap, the lower one when both are taken.
+        // A tied note that starts with a new one of the other voice goes on in its own voice.
+        let isSplitByTie = { (a: TimedNote, b: TimedNote) in a.start == b.start && a.tied && !b.tied && a.isStemUp != nil && b.isStemUp != nil && a.isStemUp != b.isStemUp }
+        guard notes.contains(where: { note in notes.contains { $0.start > note.start && overlap($0, note) || isSplitByTie($0, note) } }) else { return [(nil, notes)] }
         var upper = notes.filter { $0.isStemUp == true }, lower = notes.filter { $0.isStemUp == false }
+        // Some scores draw the stems of both voices the same way. Then a note held while others move is a voice of its own.
+        if upper.count == notes.count || lower.count == notes.count {
+            let isHeld = { (note: TimedNote) in notes.contains { $0.start > note.start && overlap($0, note) } }
+            let held = notes.filter(isHeld), moving = notes.filter { !isHeld($0) }
+            let isOneChord = Set(held.map(\.start)).count == 1 && Set(held.map(\.end)).count == 1
+            if isOneChord, let lowest = held.map(\.note.midi).min(), let highest = moving.map(\.note.midi).max(), lowest > highest {
+                return [(nil, held), (2, moving)]
+            }
+            if isOneChord, let highest = held.map(\.note.midi).max(), let lowest = moving.map(\.note.midi).min(), highest < lowest {
+                return [(nil, moving), (2, held)]
+            }
+            return [(nil, notes)]
+        }
+        // A whole note has no stem. It goes to the voice it does not overlap, the lower one when both are taken.
         for note in notes where note.isStemUp == nil {
             if upper.contains(where: { overlap($0, note) }) { lower.append(note) } else { upper.append(note) }
         }
@@ -494,7 +524,7 @@ nonisolated enum Symbol: Equatable {
 
     init?(_ glyph: PDFPageContent.Glyph) {
         guard !glyph.font.contains("Text"), !glyph.font.contains("Chord") else { return nil }
-        let symbol = glyph.font.hasPrefix("Opus") ? Self.opus[glyph.text] : Self.smufl[glyph.text]
+        let symbol = glyph.font.hasPrefix("Opus") ? Self.opus[glyph.text] : glyph.font.hasPrefix("Maestro") ? Self.maestro[glyph.text] : Self.smufl[glyph.text]
         guard let symbol else { return nil }
         // OpusSpecialStd has no rests. Sibelius draws a breath mark with its "≈", the text of a sixteenth rest in OpusStd.
         if case .rest = symbol, glyph.font.hasPrefix("OpusSpecial") { return nil }
@@ -512,6 +542,10 @@ nonisolated enum Symbol: Equatable {
         ">": .sign(.accent), ".": .sign(.staccato), "-": .sign(.tenuto), "U": .sign(.fermata), "u": .sign(.fermata),
         "Ÿ": .sign(.trill), "T": .sign(.turn), "m": .sign(.mordent), "M": .sign(.mordent), "°": .sign(.pedal), "*": .pedalUp,
     ].merging((0...9).map { (String($0), .digit($0)) }) { first, _ in first }
+
+    /// Maestro has the letters of Opus, but no diamond heads there: its "~" is a piece of the wavy line of a trill. Its "." is
+    /// the dot of a longer note and a staccato alike, see `PageMusic.withStaccatos`.
+    static let maestro = opus.filter { !["‚", "O", "~", "™"].contains($0.key) }.merging([".": .dot]) { _, own in own }
 
     /// Code points from the SMuFL specification, https://w3c.github.io/smufl/latest/
     static let smufl: [String: Symbol] = [
@@ -647,6 +681,7 @@ nonisolated struct PageMusic {
                 return Mark(symbol: symbol, x: glyph.origin.x, y: glyph.origin.y, width: width, size: glyph.size)
             }
         }
+        if content.glyphs.contains(where: { $0.font.hasPrefix("Maestro") }) { marks = Self.withStaccatos(marks, gap: staves[0].gap) }
         // Grace notes are smaller. Clef changes and some rests are smaller too, but they count.
         let sizes = marks.filter { if case .head = $0.symbol { true } else { false } }.map(\.size).sorted()
         if !sizes.isEmpty {
@@ -708,6 +743,35 @@ nonisolated struct PageMusic {
             }
         }
         self.systems = systems
+    }
+
+    /// The marks of a font with one sign for the dot of a longer note and for a staccato. A dot right of a head or a rest at
+    /// its height makes it longer. Every other dot is a staccato, over or under a head or at the end of its stem.
+    static func withStaccatos(_ marks: [Mark], gap: CGFloat) -> [Mark] {
+        let heads = marks.filter { if case .head = $0.symbol { true } else { false } }
+        let rests = marks.filter { if case .rest = $0.symbol { true } else { false } }
+        return marks.map { mark in
+            guard mark.symbol == .dot else { return mark }
+            /// How far the dot stands right of the nearest head or rest at its height, or of the head of another voice drawn beside it.
+            func distance(from owners: [Mark], height: CGFloat) -> CGFloat? {
+                var distances: [CGFloat] = []
+                for owner in owners where abs(owner.y - mark.y) < gap * height {
+                    let right = owner.x + owner.width
+                    distances.append(mark.x - right)
+                    for head in heads where head.x > owner.x + owner.width * 0.5 && head.x < right + gap && abs(head.y - owner.y) < gap * 4 {
+                        distances.append(mark.x - head.x - head.width)
+                    }
+                }
+                return distances.filter { $0 > -gap * 0.2 && $0 < gap * 1.6 }.min()
+            }
+            let isInLine = heads.contains { head in
+                let offset: CGFloat = mark.x + mark.width / 2 - head.x - head.width / 2
+                return abs(offset) < gap * 0.35 && (gap * 0.7..<gap * 2.5).contains(abs(mark.y - head.y))
+            }
+            // Where notes stand close together, a staccato can be right of the head before it too, but further away than its own dot.
+            if let distance = distance(from: heads, height: 0.7) ?? distance(from: rests, height: 1.2), !isInLine || distance < gap * 0.7 { return mark }
+            return Mark(symbol: .sign(.staccato), x: mark.x, y: mark.y, width: mark.width, size: mark.size)
+        }
     }
 
     /// Five long horizontal lines with even space between them, top to bottom.
@@ -978,7 +1042,10 @@ nonisolated struct SystemMusic {
                     let midi = 12 * (diatonic / 7 + 1) + [0, 2, 4, 5, 7, 9, 11][diatonic % 7] + alteration
                     let tieStart = curves.contains { curve in
                         let start = curve.points.min { $0.x < $1.x }!
-                        return start.x > head.x + head.width * 0.3 && start.x < head.x + head.width + gap * 1.2 && abs(start.y - head.y) < gap * 1.2
+                        // The tie of an inner note of a chord can start after its dot.
+                        let end = dots.filter { $0.x > head.x + head.width && $0.x < head.x + head.width + gap && abs($0.y - head.y) < gap * 0.7 }
+                            .map { $0.x + $0.width }.max() ?? head.x + head.width
+                        return start.x > head.x + head.width * 0.3 && start.x < end + gap * 1.2 && abs(start.y - head.y) < gap * 1.2
                             && !item.heads.contains { $0.y != head.y && abs(start.y - $0.y) < abs(start.y - head.y) }
                     }
                     let octaves = octaveLines.first { $0.staff == staffIndex && $0.xs.contains(head.x) }?.octaves ?? 0
@@ -1138,7 +1205,8 @@ nonisolated struct SystemMusic {
     static func octaveLines(in words: [Word], paths: [PDFPageContent.Path], staves: [Staff]) -> [(staff: Int, xs: ClosedRange<CGFloat>, octaves: Int)] {
         words.compactMap { word in
             // SMuFL has whole signs for these words, from E510 on.
-            let signs: [Character: String] = ["\u{E510}": "8", "\u{E511}": "8va", "\u{E512}": "8va", "\u{E513}": "8vb", "\u{E51C}": "8vb",
+            // Maestro has one for "8va".
+            let signs: [Character: String] = ["√": "8va", "\u{E510}": "8", "\u{E511}": "8va", "\u{E512}": "8va", "\u{E513}": "8vb", "\u{E51C}": "8vb",
                                               "\u{E514}": "15", "\u{E515}": "15ma", "\u{E516}": "15ma", "\u{E517}": "15mb", "\u{E51D}": "15mb"]
             let text = word.text.filter { !"()\u{E51A}\u{E51B}".contains($0) }.map { signs[$0] ?? String($0) }.joined().lowercased()
             guard ["8", "8va", "8vb", "8ba", "15", "15ma", "15mb"].contains(text) else { return nil }
@@ -1196,7 +1264,13 @@ nonisolated struct SystemMusic {
                 && head.y > stem.minY - gap * 0.6 && head.y < stem.maxY + gap * 0.6
                 && max(stem.maxY - head.y, head.y - stem.minY) > gap * 1.5
         }.min { index, other in
-            func distance(_ stem: CGRect) -> CGFloat { min(abs(stem.midX - head.x), abs(stem.midX - head.x - head.width)) }
+            // Where two voices stand side by side, the stems of both can touch the head. Its own goes up from its right
+            // edge or down from its left edge.
+            func distance(_ stem: CGRect) -> CGFloat {
+                let left = abs(stem.midX - head.x), right = abs(stem.midX - head.x - head.width)
+                let isStemUp = head.y - stem.minY < stem.maxY - head.y
+                return min(left, right) + (isStemUp == (right < left) ? 0 : gap * 0.3)
+            }
             return distance(stems[index].bounds) < distance(stems[other].bounds)
         }
     }
