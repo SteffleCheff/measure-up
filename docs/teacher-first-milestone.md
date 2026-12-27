@@ -55,7 +55,7 @@ Microphone notes can arrive out of order, so sort by time. If a take has both MI
 **Offer:** passage, start or join, date offered, date declined.
 
 - **Place:** `Application Support/Teacher/au-clair-de-la-lune.json`. UI tests use a temporary folder, as imported songs do (`MeasureUpApp.swift:39`).
-- **Size and deletion:** about 2 KB per take. Keep the newest 50 takes with at least one press, whatever bars they reached, about 100 KB, with at most 300 presses each. The inspector gets a "Delete recorded takes" button. No audio is stored.
+- **Size and deletion:** about 2 KB per take. Keep 50 takes with at least one press, about 100 KB, with at most 300 presses each. When there are more, the oldest take without an attempt goes first (one that reached neither passage, an exercise, practice in time or with one hand), then the oldest of the rest. So short takes of the opening do not push out the ones needed for the check on a later day. The inspector gets a "Delete recorded takes" button. No audio is stored.
 - **Existing progress:** the database and the saved keys (`phrase.1.*`, `teacher.last.*`, `teacher.journal.*`) keep their format. The new file starts empty. New fields in `PieceJournal` must be optional: if decoding fails, the journal silently starts empty (`PiecePlan.swift:19-22`).
 
 ## 3. The rules
@@ -170,7 +170,7 @@ One PR each, into `feat/new-path` until that branch is merged.
 | PR | Scope | Accepted when |
 |---|---|---|
 | **1. Record** | Take, file, the line in `handle`, saving on finish, restart, leave and background | Tests show that ignored presses are stored, the 50-take limit works, and old progress still loads. The follower tests pass unchanged. |
-| **2. Understand** | `PassageTeacher` rules and test takes. Once the rules can tell whether a take reached bar 9 or 13, decide whether takes that reached neither are dropped first, so short takes of the opening do not push out the ones needed for the check on a later day. No visible change. | Every test take that needs no offer history gives the expected result. |
+| **2. Understand** | `PassageTeacher` rules and test takes. Takes without an attempt are dropped first. No visible change. | Every test take that needs no offer history gives the expected result. |
 | **3. Inspector** | Results and reasons for both passages, including silence and "would offer", and the number of recovered attempts at each passage. Also after "Play the whole piece" when the developer switch is on. Copy and delete buttons. | Each take shows one reason per passage it reached. With the switch off, all screens are the same as before. |
 | *Piano test 1* | Section 7 | You agree with the results, or we change the values and add your takes as tests. |
 | **4. Offer and check** | Section 4 changes, texts, "Not now", check in the piece, later visit | All test takes pass. UI tests cover accept and decline on iPhone and iPad. |

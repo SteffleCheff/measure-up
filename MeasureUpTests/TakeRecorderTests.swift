@@ -6,8 +6,10 @@ struct TakeRecorderTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
     private let input = NoteInput()
 
+    private let score = SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter }!
+
     private func recorder() -> TakeRecorder {
-        var recorder = TakeRecorder()
+        var recorder = TakeRecorder(score: score)
         recorder.file = .temporaryDirectory.appending(path: "\(UUID().uuidString)/takes.json")
         return recorder
     }
@@ -28,7 +30,6 @@ struct TakeRecorderTests {
     }
 
     @Test func keepsThePressesTheFollowerIgnores() throws {
-        let score = try #require(SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter })
         let follower = ScoreFollower(score: score, bars: 1...16, hands: .right)
         var recorder = recorder()
         // A wrong key, then the right one too fast to count.
@@ -108,6 +109,23 @@ struct TakeRecorderTests {
         recorder.end(.left, usedHints: false)
         #expect(recorder.takes().last?.presses.count == 300)
         #expect(recorder.takes().last?.presses.last?.note == 299)
+    }
+
+    @Test func dropsTakesThatReachedNeitherPassageFirst() {
+        var recorder = recorder()
+        let toBar9 = ScoreMoment.moments(in: score, bars: 1...9, hands: .both).flatMap(\.notes)
+        func play(_ notes: [Int], at start: Double) {
+            for (i, note) in notes.enumerated() { record(press(note, after: start + Double(i) / 100), in: &recorder) }
+            recorder.end(.left, usedHints: false)
+        }
+        play(toBar9, at: 0)
+        for i in 1...TakeRecorder.keptTakes { play([60], at: Double(i * 10)) }
+        #expect(recorder.takes().count == 50)
+        #expect(recorder.takes().first?.presses.count == toBar9.count)
+        #expect(recorder.takes()[1].date == start.addingTimeInterval(20))
+        for i in 1...TakeRecorder.keptTakes { play(toBar9, at: Double(1000 + i * 10)) }
+        // All of them reached bar 9 now, so the oldest went.
+        #expect(recorder.takes().first?.date == start.addingTimeInterval(1010))
     }
 
     @Test func aMissingOrDamagedFileLeavesProgressAlone() throws {

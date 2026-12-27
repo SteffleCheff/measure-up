@@ -104,7 +104,7 @@ struct SongPracticeView: View {
     @State private var lastCorrection: String?
     @State private var recorded = false
     @State private var earlier = PhraseMemory()
-    @State private var recorder = TakeRecorder()
+    @State private var recorder: TakeRecorder
 
     private var pilot: PilotPiece? { settings.guided ? PilotPiece(score: score) : nil }
     @State private var player = ScorePlayer()
@@ -148,6 +148,7 @@ struct SongPracticeView: View {
         _draft = State(initialValue: settings)
         _follower = State(initialValue: ScoreFollower(score: score, bars: settings.bars, hands: settings.hands))
         _tempo = State(initialValue: settings.tempo)
+        _recorder = State(initialValue: TakeRecorder(score: score))
     }
 
     private var canInspect: Bool { showInspector }
