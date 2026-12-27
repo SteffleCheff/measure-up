@@ -1,0 +1,93 @@
+import Foundation
+
+/// Every key the learner pressed between starting the piece and finishing, restarting or leaving it.
+/// New fields must be optional: a file that does not decode counts as empty.
+struct Take: Codable, Equatable {
+    enum Ending: String, Codable { case finished, restarted, left, background }
+
+    struct Press: Codable, Equatable {
+        let note: Int
+        /// Milliseconds from the start of the take. Negative: pressed before it.
+        let time: Int
+        let source: NoteInput.Source
+    }
+
+    static let keptPresses = 300
+
+    let scoreID: String
+    let date: Date
+    let bars: ClosedRange<Int>
+    let hands: Hands
+    /// Share of the score tempo. None: at the learner's own pace.
+    let tempo: Double?
+    let isExercise: Bool
+    var usedHints = false
+    var ended = Ending.left
+    /// When the learner paused to listen, to change settings or to leave the app, in milliseconds from the start.
+    var interruptions: [Int] = []
+    var presses: [Press] = []
+
+    func milliseconds(at moment: Date) -> Int { Int((moment.timeIntervalSince(date) * 1000).rounded()) }
+
+    mutating func add(_ noteOn: NoteInput.NoteOn) {
+        guard presses.count < Self.keptPresses else { return }
+        presses.append(Press(note: noteOn.note, time: milliseconds(at: noteOn.time), source: noteOn.source))
+    }
+}
+
+/// Holds the open take and keeps the takes of the teacher piece in one local file.
+struct TakeRecorder {
+    static let standardFile = AppEnvironment.isUITesting
+        ? UserDefaults.standard.string(forKey: "takesFile").map { URL(filePath: $0) }
+            ?? .temporaryDirectory.appending(path: "Teacher/au-clair-de-la-lune.json")
+        : .applicationSupportDirectory.appending(path: "Teacher/au-clair-de-la-lune.json")
+    static let keptTakes = 50
+    /// Keys kept by `NoteInput` this long before a take starts belong to it: a wrong first key shows a hard start.
+    static let leadIn: TimeInterval = 5
+
+    var file = standardFile
+    private(set) var take: Take?
+
+    /// `new` is the take to open if none is open. Its date is the time of `noteOn`.
+    mutating func record(_ noteOn: NoteInput.NoteOn, from input: NoteInput, opening new: Take) {
+        if take == nil {
+            var new = new
+            for earlier in input.takeLeadIn()
+            where earlier.id < noteOn.id && noteOn.time.timeIntervalSince(earlier.time) <= Self.leadIn {
+                new.add(earlier)
+            }
+            take = new
+        }
+        take?.add(noteOn)
+    }
+
+    mutating func interrupt(at moment: Date = .now) {
+        guard let take else { return }
+        self.take?.interruptions.append(take.milliseconds(at: moment))
+    }
+
+    /// Saves the open take and closes it. In the background it stays open, as the learner may come back and play on:
+    /// the next save then replaces it.
+    mutating func end(_ ending: Take.Ending, usedHints: Bool) {
+        if ending == .background { interrupt() }
+        guard var ended = take else { return }
+        ended.ended = ending
+        ended.usedHints = usedHints
+        // The microphone can report notes out of order.
+        ended.presses.sort { $0.time < $1.time }
+        save(ended)
+        if ending != .background { take = nil }
+    }
+
+    /// Empty when the file is missing or damaged.
+    func takes() -> [Take] {
+        (try? JSONDecoder().decode([Take].self, from: Data(contentsOf: file))) ?? []
+    }
+
+    private func save(_ take: Take) {
+        let kept = (takes().filter { $0.date != take.date } + [take]).suffix(Self.keptTakes)
+        // A take that cannot be written is lost. Practice goes on.
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(Array(kept)).write(to: file, options: .atomic)
+    }
+}

@@ -4,7 +4,7 @@ import Observation
 /// The one note stream of the app. MIDI, the microphone and the on-screen keyboard all feed it, so features never care where notes come from.
 @Observable
 final class NoteInput {
-    enum Source: Sendable { case midi, microphone, screen }
+    enum Source: String, Sendable, Codable { case midi, microphone, screen }
 
     struct NoteOn: Equatable, Sendable {
         let id: Int
@@ -32,6 +32,8 @@ final class NoteInput {
     /// Changes on every note-on. To react to every note, also when several arrive at once, use `.onNoteOn`.
     private(set) var lastNoteOn: NoteOn?
     @ObservationIgnored private var recentNoteOns: [NoteOn] = []
+    /// Keys pressed where a take of the teacher piece starts from: Home and the result card of the piece.
+    @ObservationIgnored private var leadIn: [NoteOn] = []
     private(set) var isPedalDown = false
     /// Changes on every note-off and pedal change. To react to every one, use `.onRelease`.
     private(set) var lastRelease: Release?
@@ -53,6 +55,16 @@ final class NoteInput {
     /// Note-ons with an id above `id`, oldest first. Keeps the last 64.
     func noteOns(after id: Int) -> [NoteOn] {
         recentNoteOns.filter { $0.id > id }
+    }
+
+    func keepForTake(_ noteOn: NoteOn) {
+        leadIn = leadIn.suffix(Self.keptNoteOns - 1) + [noteOn]
+    }
+
+    /// The keys kept for a take, which then belong to that take only.
+    func takeLeadIn() -> [NoteOn] {
+        defer { leadIn = [] }
+        return leadIn
     }
 
     func noteOff(_ note: Int, source: Source = .screen, at time: Date = .now) {

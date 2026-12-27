@@ -279,7 +279,7 @@ nonisolated struct WrittenLength: Hashable, Sendable {
 }
 
 /// Which hands play: the notes of one hand, or of both.
-nonisolated enum Hands: String, Sendable {
+nonisolated enum Hands: String, Sendable, Codable {
     case right = "R"
     case left = "L"
     case both

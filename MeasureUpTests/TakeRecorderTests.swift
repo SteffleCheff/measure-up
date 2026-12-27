@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+@testable import MeasureUp
+
+struct TakeRecorderTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    private let input = NoteInput()
+
+    private func recorder() -> TakeRecorder {
+        var recorder = TakeRecorder()
+        recorder.file = .temporaryDirectory.appending(path: "\(UUID().uuidString)/takes.json")
+        return recorder
+    }
+
+    private func press(_ note: Int, after seconds: TimeInterval, source: NoteInput.Source = .midi) -> NoteInput.NoteOn {
+        input.noteOn(note, source: source, at: start.addingTimeInterval(seconds))
+        return input.lastNoteOn!
+    }
+
+    /// A key pressed on Home or on the result card.
+    private func pressBefore(_ note: Int, after seconds: TimeInterval) {
+        input.keepForTake(press(note, after: seconds))
+    }
+
+    private func record(_ noteOn: NoteInput.NoteOn, in recorder: inout TakeRecorder) {
+        recorder.record(noteOn, from: input, opening: Take(
+            scoreID: PilotPiece.starter, date: noteOn.time, bars: 1...16, hands: .both, tempo: nil, isExercise: false))
+    }
+
+    @Test func keepsThePressesTheFollowerIgnores() throws {
+        let score = try #require(SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter })
+        let follower = ScoreFollower(score: score, bars: 1...16, hands: .right)
+        var recorder = recorder()
+        // A wrong key, then the right one too fast to count.
+        for noteOn in [press(62, after: 0), press(60, after: 0.1)] {
+            record(noteOn, in: &recorder)
+            follower.noteOn(noteOn.note, at: noteOn.time)
+        }
+        #expect(follower.currentIndex == 0)
+        recorder.end(.left, usedHints: true)
+        let take = try #require(recorder.takes().first)
+        #expect(take.presses == [.init(note: 62, time: 0, source: .midi), .init(note: 60, time: 100, source: .midi)])
+        #expect(take.usedHints)
+    }
+
+    @Test func takesThePressesOfTheFiveSecondsBeforeTheStartOnlyOnce() {
+        var recorder = recorder()
+        pressBefore(50, after: -6)
+        pressBefore(62, after: -5)
+        record(press(60, after: 0), in: &recorder)
+        recorder.end(.restarted, usedHints: false)
+        record(press(64, after: 1), in: &recorder)
+        recorder.end(.restarted, usedHints: false)
+        #expect(recorder.takes().map { $0.presses.map(\.time) } == [[-5000, 0], [0]])
+    }
+
+    @Test func keysFromOtherScreensAreNotPartOfATake() {
+        var recorder = recorder()
+        // The end of another piece, then a wrong first key on Home.
+        _ = press(64, after: -3)
+        _ = press(62, after: -2)
+        pressBefore(59, after: -1)
+        record(press(60, after: 0), in: &recorder)
+        recorder.end(.left, usedHints: false)
+        #expect(recorder.takes().first?.presses.map(\.note) == [59, 60])
+    }
+
+    @Test func aLateMicrophoneNoteIsStoredInTimeOrder() {
+        var recorder = recorder()
+        record(press(60, after: 1, source: .microphone), in: &recorder)
+        record(press(62, after: 0.8, source: .microphone), in: &recorder)
+        recorder.end(.left, usedHints: false)
+        #expect(recorder.takes().first?.presses.map(\.time) == [-200, 0])
+        #expect(recorder.takes().first?.presses.map(\.note) == [62, 60])
+    }
+
+    @Test(arguments: [Take.Ending.finished, .restarted, .left])
+    func savesEachEndingOnce(ending: Take.Ending) {
+        var recorder = recorder()
+        record(press(60, after: 0), in: &recorder)
+        recorder.end(ending, usedHints: false)
+        recorder.end(.left, usedHints: false)
+        #expect(recorder.takes().map(\.ended) == [ending])
+    }
+
+    @Test func aTakeSavedInTheBackgroundIsReplacedWhenItGoesOn() {
+        var recorder = recorder()
+        record(press(60, after: 0), in: &recorder)
+        recorder.end(.background, usedHints: false)
+        #expect(recorder.takes().map(\.ended) == [.background])
+        record(press(62, after: 30), in: &recorder)
+        recorder.end(.finished, usedHints: false)
+        let takes = recorder.takes()
+        #expect(takes.map(\.ended) == [.finished])
+        #expect(takes.first?.presses.map(\.note) == [60, 62])
+        #expect(takes.first?.interruptions.count == 1)
+    }
+
+    @Test func keepsTheNewestTakesAndTheFirstPresses() {
+        var recorder = recorder()
+        for i in 0..<(TakeRecorder.keptTakes + 2) {
+            record(press(i, after: Double(i)), in: &recorder)
+            recorder.end(.restarted, usedHints: false)
+        }
+        #expect(recorder.takes().count == 50)
+        #expect(recorder.takes().first?.presses.first?.note == 2)
+        for i in 0..<(Take.keptPresses + 1) { record(press(i, after: 100 + Double(i)), in: &recorder) }
+        recorder.end(.left, usedHints: false)
+        #expect(recorder.takes().last?.presses.count == 300)
+        #expect(recorder.takes().last?.presses.last?.note == 299)
+    }
+
+    @Test func aMissingOrDamagedFileLeavesProgressAlone() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var journal = PieceJournal()
+        journal.covered = [1, 2]
+        journal.save(PilotPiece.starter, in: defaults)
+        var recorder = recorder()
+        #expect(recorder.takes().isEmpty)
+        try FileManager.default.createDirectory(at: recorder.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: recorder.file)
+        #expect(recorder.takes().isEmpty)
+        record(press(60, after: 0), in: &recorder)
+        recorder.end(.left, usedHints: false)
+        #expect(recorder.takes().count == 1)
+        #expect(PieceJournal.read(PilotPiece.starter, in: defaults) == journal)
+    }
+}
