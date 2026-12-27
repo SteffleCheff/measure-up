@@ -221,23 +221,38 @@ nonisolated enum ScoreNotation {
         return min(1, max(0.7, room / (widest * 0.75)))
     }
 
-    /// Breaks bars (1-based) into lines that fit `room` staff spaces. A line always holds at least one bar.
-    /// Four-bar phrases stay together: a line of four or more bars ends on a multiple of four.
-    /// A bar in `breaks` starts a new line, so a new key or time signature can be drawn at its start.
-    static func lines(weights: [Double], room: Double, breaks: Set<Int> = []) -> [ClosedRange<Int>] {
-        var lines: [ClosedRange<Int>] = []
-        var first = 1
-        while first <= weights.count {
-            var last = first, used = weights[first - 1]
-            while last < weights.count, !breaks.contains(last + 1), used + weights[last] <= room {
+    /// Breaks bars (1-based) into lines that fit `room` staff spaces, including the header at each start.
+    /// Work backwards so an extra bar on this line can't strand a single bar on the next one.
+    static func lines(weights: [Double], room: Double, breaks: Set<Int> = [], barsPerLine: Int? = nil,
+                      header: (Int) -> Double = { _ in 0 }) -> [ClosedRange<Int>] {
+        guard !weights.isEmpty else { return [1...1] }
+        typealias Cost = (singleBars: Int, lines: Int, phraseBreaks: Int)
+        var costs: [Cost] = Array(repeating: (0, 0, 0), count: weights.count + 1)
+        var ends = Array(repeating: 0, count: weights.count)
+        for first in weights.indices.reversed() {
+            var used = header(first + 1)
+            for last in first..<weights.count {
+                if last > first && (breaks.contains(last + 1) || last - first >= (barsPerLine ?? weights.count)) { break }
                 used += weights[last]
-                last += 1
+                // A bar wider than the page still gets a line of its own.
+                if last > first && used > room { break }
+                let rest = costs[last + 1]
+                let phraseBreak = last + 1 == weights.count || breaks.contains(last + 2) || (last + 1).isMultiple(of: 4) ? 0 : 1
+                let cost: Cost = (rest.singleBars + (first == last ? 1 : 0), rest.lines + 1, rest.phraseBreaks + phraseBreak)
+                // Prefer a full line when two arrangements are otherwise equally good.
+                if last == first || cost <= costs[first] {
+                    costs[first] = cost
+                    ends[first] = last + 1
+                }
             }
-            if last - first + 1 >= 4, last < weights.count, !breaks.contains(last + 1), last / 4 * 4 >= first { last = last / 4 * 4 }
-            lines.append(first...last)
-            first = last + 1
         }
-        return lines.isEmpty ? [1...1] : lines
+        var lines: [ClosedRange<Int>] = []
+        var first = 0
+        while first < weights.count {
+            lines.append((first + 1)...ends[first])
+            first = ends[first]
+        }
+        return lines
     }
 
     /// How far a beam rises from its first stem to its last, in spaces: a quarter of the interval in steps,
@@ -340,6 +355,37 @@ nonisolated enum ScoreNotation {
 
 /// Everything a score needs to be drawn, prepared once: the drawing asks for it on every frame.
 nonisolated struct ScoreLayout {
+    struct System {
+        let bars: ClosedRange<Int>
+        let spacing: CGFloat
+    }
+
+    /// The distance from the left edge to the music, in staff spaces. Only the first line
+    /// and a change of meter need the time signature. A key signature repeats on every line.
+    func headerSpaces(before bar: Int) -> Double {
+        let signs = abs(ScoreNotation.signatureCount(of: score.keySignature(ofBar: bar)))
+        return (showsTime(before: bar) ? 10 : 7) + Double(signs)
+    }
+
+    func showsTime(before bar: Int) -> Bool {
+        bar == 1 || score.timeSignature(ofBar: bar) != score.timeSignature(ofBar: bar - 1)
+    }
+
+    /// Allow a small adjustment to fit a fuller line. An unusually dense bar can shrink
+    /// further on its own without making every other line of the piece smaller.
+    func systems(width: CGFloat, spacing: CGFloat, barsPerLine: Int? = nil) -> [System] {
+        let available = Double(width - 1)
+        let minimum = min(spacing, max(6, spacing * 0.75))
+        let room = available / Double(minimum)
+        let lines = ScoreNotation.lines(weights: weights, room: room, breaks: score.changeBars,
+                                        barsPerLine: barsPerLine, header: headerSpaces)
+        return lines.map { bars in
+            let weight = weights[(bars.lowerBound - 1)..<bars.upperBound].reduce(0, +)
+            let fit = CGFloat(available / (headerSpaces(before: bars.lowerBound) + weight))
+            return System(bars: bars, spacing: min(spacing, max(spacing * 0.56, fit)))
+        }
+    }
+
     struct Rest: Equatable {
         let start: Double
         /// How long it lasts.
