@@ -20,7 +20,9 @@ Tap the **stethoscope** in practice. The panel stays beside the score on a full-
 
 ## What to look for
 
-A recurring problem requires the same type of error at the same score position on consecutive comparable completed takes. The hands and tempo must match. At least 80% of expected onsets must match before a timed take can support a targeted suggestion. The first matching position wins. An isolated drill does not replace the previous full take. Microphone runs with unclear matches are excluded from this comparison.
+One take is enough when one section clearly went worst: at least half of its notes or chords, and at least two, were wrong or missed. The app then suggests that whole section, also when an earlier slip was repeated. In time, a section that went wrong can pull the take below 80%. The suggestion still comes when at least 80% of the notes in the other sections were right.
+
+Otherwise a problem has to come back. A recurring problem requires the same type of error at the same score position on consecutive comparable completed takes. The hands and tempo must match. At least 80% of expected onsets must match before a timed take can support a suggestion for a recurring problem. Among several recurring problems, the one in the section with the most trouble wins. An isolated drill does not replace the previous full take. Microphone runs with unclear matches are excluded from this comparison.
 
 The log holds up to 40 decisions during this visit. The last non-drill result and phrase bookmark for each piece stay on this device. The teacher stores no audio. Timing, movement and recall are separate questions. The panel cannot tell where you looked, which hand actually played, or what you remember.
 

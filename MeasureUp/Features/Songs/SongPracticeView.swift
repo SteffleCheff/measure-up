@@ -215,12 +215,12 @@ struct SongPracticeView: View {
         .onChange(of: follower.isFinished) { _, isFinished in
             guard isFinished, !settings.inTime else { return }
             recordRun(cleanBars: follower.cleanBars(in: score), tempo: nil)
-            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score)))
+            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection))
         }
         .onChange(of: beatFollower?.isFinished == true) { _, isFinished in
             guard isFinished, let beatFollower else { return }
             recordRun(cleanBars: beatFollower.cleanBars(in: score), tempo: tempo)
-            show(RunReport(bars: settings.bars, mistakes: beatFollower.mistakes(in: score), timing: beatFollower.summary))
+            show(RunReport(bars: settings.bars, mistakes: beatFollower.mistakes(in: score), timing: beatFollower.summary, worstSection: worstSection))
         }
     }
 
@@ -306,12 +306,21 @@ struct SongPracticeView: View {
               at: settings.bars.lowerBound)
     }
 
+    private var finishedRun: TeacherRun {
+        TeacherRun(settings: settings, moments: beatFollower?.moments ?? follower.moments,
+                   wrong: beatFollower?.wrongNotesByMoment ?? follower.wrongNotesByMoment,
+                   marks: beatFollower?.marks, microphone: heardMicrophone || (microphone.isListening && inputName == nil),
+                   usedHints: usedHints)
+    }
+
+    /// The section of the finished run to practise, also when the song is played without the teacher.
+    private var worstSection: ClosedRange<Int>? {
+        PilotPiece(score: score).flatMap { PracticeTeacher.worstSection(piece: $0, hands: settings.hands, run: finishedRun) }?.phrase.bars
+    }
+
     private func evaluate() {
         guard let pilot else { return }
-        var run = TeacherRun(settings: settings, moments: beatFollower?.moments ?? follower.moments,
-                             wrong: beatFollower?.wrongNotesByMoment ?? follower.wrongNotesByMoment,
-                             marks: beatFollower?.marks, microphone: heardMicrophone || (settings.inTime && microphone.isListening && inputName == nil),
-                             usedHints: usedHints)
+        var run = finishedRun
         if !settings.inTime && !heardMicrophone {
             for beat in flow.gaps where run.issues[beat] == nil { run.issues[beat] = .pause }
         }
@@ -347,10 +356,9 @@ struct SongPracticeView: View {
             let clean = beatFollower?.cleanBars(in: score) ?? follower.cleanBars(in: score)
             journal.record(settings, score: score, run: run, decision: recommendation, cleanBars: clean)
             journal.save(score.id)
-            if let beat = run.repeated(after: previous), settings.bars.upperBound == score.barCount,
+            if let bar = PracticeTeacher.revisitBar(piece: pilot, hands: settings.hands, run: run, previous: previous), settings.bars.upperBound == score.barCount,
                settings.hands == .both || (pilot.melodyFirst && settings.hands == .right) {
                 var bookmark = pilot.memory()
-                let bar = score.bar(atBeat: beat)
                 bookmark.start = max(1, bar - 1)
                 bookmark.revisit = bar
                 pilot.save(bookmark)

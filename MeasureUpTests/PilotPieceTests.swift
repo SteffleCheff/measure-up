@@ -140,4 +140,12 @@ struct PilotPieceTests {
         state.record(piece: ode, through: 16, hands: .both, misses: [], from: 1)
         #expect(state.completed)
     }
+
+    @Test func theBookmarkReturnsToTheRepeatedMissInTheWorstSection() throws {
+        let lune = try #require(PilotPiece(score: SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter }!))
+        var state = PhraseMemory()
+        for _ in 1...2 { state.record(piece: lune, through: 14, hands: .both, misses: [3, 32, 36, 40], from: 1, nextBar: 15) }
+        #expect(state.revisit == 9)
+        #expect(state.start == 8)
+    }
 }
