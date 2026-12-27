@@ -54,6 +54,7 @@ struct SongPracticeView: View {
     /// Whether the learner can change the settings. A skill test keeps the settings of its test.
     let isAdjustable: Bool
     private let firstID: Int?
+    private var onSave: ((PhraseMemory) -> Void)?
     @State private var settings: PracticeSettings
     /// The choices the settings edit, taken over when they close.
     @State private var draft: PracticeSettings
@@ -67,7 +68,7 @@ struct SongPracticeView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("song.showsKeyboard") private var prefersKeyboard = true
+    @AppStorage("teacher.showInspector") private var showInspector = false
     @AppStorage("song.showsChords") private var showsChords = false
     @AppStorage("song.showsFingers") private var showsFingers = true
     @AppStorage("teacher.adaptHints") private var adaptHints = true
@@ -76,6 +77,7 @@ struct SongPracticeView: View {
     @State private var follower: ScoreFollower
     @State private var shortcuts = PianoShortcuts()
     @State private var hideHints: Bool?
+    @State private var showNoteNames = false
     private var hintsHidden: Bool {
         guard settings.guided, !settings.inTime else { return false }
         if let hideHints { return hideHints }
@@ -122,7 +124,8 @@ struct SongPracticeView: View {
         self.init(score: score, settings: .saved(for: score), isAdjustable: true)
     }
 
-    init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false, firstID: Int? = nil) {
+    init(score: Score, settings: PracticeSettings, isAdjustable: Bool = false, firstID: Int? = nil, onSave: ((PhraseMemory) -> Void)? = nil) {
+        self.onSave = onSave
         self.firstID = firstID
         // Choices kept from before, or bars picked for another hand, may leave the hand without notes.
         let settings = settings.playable(in: score)
@@ -145,10 +148,8 @@ struct SongPracticeView: View {
         _tempo = State(initialValue: settings.tempo)
     }
 
-    /// The on-screen keyboard is the only input without a MIDI piano, so it can only be hidden with one.
-    /// Falling notes need the keys they fall onto.
-    /// Without a piano or the microphone the screen keys are the only way to play, so they stay whatever the setting.
-    private var showsKeyboard: Bool { prefersKeyboard || !(midi.isConnected || microphone.isListening) || showsFallingNotes }
+    private var canInspect: Bool { showInspector }
+    private var hasPianoInput: Bool { midi.isConnected || microphone.isListening }
     private var showsFallingNotes: Bool { settings.view == .fallingNotes }
 
     var body: some View {
@@ -164,7 +165,7 @@ struct SongPracticeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { titleView }
-            if pilot != nil {
+            if pilot != nil && canInspect {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Teacher decisions", systemImage: "stethoscope") { inspecting.toggle() }
                         .accessibilityIdentifier("teacher-toggle")
@@ -183,6 +184,7 @@ struct SongPracticeView: View {
         .onNoteOn(startingAt: firstID) { handle($0) }
         .onRelease { shortcuts.release($0) }
         .onChange(of: adaptHints) { if !adaptHints { hideHints = false } }
+        .onChange(of: canInspect) { if !canInspect { inspecting = false } }
         .onChange(of: midi.sources) { shortcuts.reset(); flow.interrupt() }
         .task(id: follower.isFinished) {
             guard follower.isFinished, settings.repeats, !settings.inTime else { return }
@@ -224,8 +226,8 @@ struct SongPracticeView: View {
 
     private var practiceContent: some View {
         VStack(spacing: 0) {
-            if showsFallingNotes { fallingNotes } else { sheet }
             if let decision, let visibleReport {
+                if showsFallingNotes { fallingNotes } else { sheet }
                 GuidedResult(decision: decision, summary: resultSummary(visibleReport),
                              focused: wholePassage != nil, timed: settings.inTime,
                              accept: { accept(decision.action) },
@@ -241,15 +243,18 @@ struct SongPracticeView: View {
                              },
                              listen: { player.isPlaying ? player.stop() : listen() },
                              listening: player.isPlaying, connect: { accept(.connect) },
-                             finish: { dismiss() }, explain: { inspecting = true })
-            } else {
+                             finish: { dismiss() }, explain: canInspect ? { inspecting = true } : nil)
+            } else if showsFallingNotes {
                 transport
-                if let visibleReport, !(isOneRow && showsKeyboard) { reportCard(visibleReport) }
-                if showsKeyboard {
-                    keyboard.overlay(alignment: .bottom) {
-                        if let visibleReport, isOneRow { reportCard(visibleReport) }
-                    }
+                fallingNotes
+                keyboard.overlay(alignment: .bottom) {
+                    if let visibleReport, isOneRow { reportCard(visibleReport) }
                 }
+                if let visibleReport, !isOneRow { reportCard(visibleReport) }
+            } else {
+                sheet
+                transport
+                if let visibleReport { reportCard(visibleReport) }
             }
         }.frame(maxWidth: .infinity)
     }
@@ -333,7 +338,7 @@ struct SongPracticeView: View {
         } else if wholePassage == nil {
             run.save(for: score.id)
             if adaptHints, settings.hands == .both, settings.bars == 1...score.barCount, settings.view == .sheetMusic,
-               !settings.inTime, showsKeyboard, run.issues.isEmpty, !run.usedHints {
+               !settings.inTime, run.issues.isEmpty, !run.usedHints {
                 var preference = HintPreference.read()
                 preference.observe(scoreID: score.id, hintsVisible: false)
                 preference.save()
@@ -389,7 +394,9 @@ struct SongPracticeView: View {
             returnTo = nil
         case .continueFrom(let bar): next.bars = bar...score.barCount
         case .addHand: next.hands = .both; next.playsOtherHand = false; next.inTime = false
-        case .removeHints: next.withoutHints = true; next.view = .sheetMusic
+        case .removeHints:
+            next.withoutHints = true
+            if hasPianoInput && inputName != "Screen" { next.view = .sheetMusic }
         case .timed: next.inTime = true; next.click = true
         case .slower:
             if tempo > PracticeSettings.slowestTempo { next.tempo = PracticeSettings.slower(than: tempo) }
@@ -477,67 +484,10 @@ struct SongPracticeView: View {
         }
     }
 
-    /// The buttons that play, between the music and the keys, where the hands already are. At my pace Listen and
-    /// Restart sit at the two ends; in time the count-in fills the middle. With the microphone on, the last note it
-    /// heard shows above them, so the learner sees it hears the piano.
+    /// Keep a single row of controls on a phone in landscape so a full system fits above them.
     private var transport: some View {
         VStack(spacing: 6) {
-            if let pilot, !settings.inTime, report == nil, let current = follower.current {
-                let bar = score.bar(atBeat: current.start)
-                let line = pilot.phrase(at: bar)
-                let cue = needsHelp ? lastCorrection ?? line.title : line.title
-                HStack {
-                    Menu {
-                        ForEach(pilot.phrases, id: \.bars) { section in
-                            Button("\(section.bars.lowerBound)–\(section.bars.upperBound)   \(section.title)") {
-                                saveGuidedAttempt()
-                                let plan = PiecePlan(piece: pilot, memory: pilot.memory(), selectedBar: section.bars.lowerBound)
-                                var choice = plan.settings
-                                choice.hands = score.playableHands(settings.hands, inBars: choice.bars)
-                                practise(choice)
-                                trace("Change section", "Chosen by the learner. Continue to the end without stopping.", at: section.bars.lowerBound)
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            if horizontalSizeClass == .regular, !needsHelp, let index = pilot.phrases.firstIndex(of: line) {
-                                Text("\(index + 1)/\(pilot.phrases.count)").font(.caption.monospacedDigit()).foregroundStyle(Color.textSecondary)
-                            }
-                            Text(cue).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                            Image(systemName: "chevron.down").font(.caption2)
-                        }.foregroundStyle(Color.textPrimary).frame(minHeight: 40)
-                    }
-                    .accessibilityLabel(cue)
-                    .accessibilityHint("Choose a section")
-                    .accessibilityIdentifier("pilot-cue")
-                    Spacer()
-                    Menu {
-                        Button("Hear this change slowly") { listen(nearby: true) }
-                        if wholePassage == nil {
-                            Button("Practise bars \(line.bars.lowerBound)–\(line.bars.upperBound)") {
-                                isolate(line, hand: settings.hands)
-                            }
-                            if settings.hands == .both && score.hasNotes(inBars: line.bars, hands: .left) && score.hasNotes(inBars: line.bars, hands: .right) {
-                                Button("Right hand only") { isolate(line, hand: .right) }
-                                Button("Left hand only") { isolate(line, hand: .left) }
-                            }
-                        } else {
-                            Button("Back to the piece") { accept(.connect) }
-                        }
-                        Section("Playing tip") { Text(line.cue) }
-                    } label: {
-                        Image(systemName: "questionmark.circle").frame(minWidth: 40, minHeight: 40)
-                    }.accessibilityLabel("Help with this phrase").accessibilityIdentifier("teacher-help")
-                    Button(hintsHidden ? "Show hints" : "Hide hints") {
-                        hideHints = !hintsHidden
-                        if !hintsHidden { HintPreference().save() }
-                        trace(hintsHidden ? "Hide hints" : "Restore hints", "Changed by the learner.", at: bar)
-                    }
-                        .font(.subheadline).foregroundStyle(Color.accent)
-                        .accessibilityIdentifier("pilot-hints")
-                }
-                .frame(maxWidth: 640)
-            }
+            if !isCompactHeight { phraseControls }
             if microphone.isListening {
                 let heard = input.lastNoteOn.flatMap { $0.source == .microphone ? Note.name($0.note) : nil }
                 Label(heard.map { "Heard \($0)" } ?? "Play a note", systemImage: "mic.fill")
@@ -554,14 +504,14 @@ struct SongPracticeView: View {
                     .lineLimit(isCompactHeight ? 1 : 2)
                     .accessibilityIdentifier("song-lastRun")
             }
-            HStack(spacing: 10) {
-                // In time on an iPhone the count-in needs the width, so Listen shows as its icon.
-                if settings.inTime && horizontalSizeClass == .compact && !isOneRow {
-                    listenButton.labelStyle(.iconOnly)
-                } else {
-                    listenButton.labelStyle(.titleAndIcon)
-                }
+            if settings.inTime && !isCompactHeight && horizontalSizeClass == .compact {
+                viewButton
+            }
+            HStack(spacing: 8) {
+                if isCompactHeight { phraseControls }
+                listenButton
                 if settings.inTime {
+                    if isCompactHeight || horizontalSizeClass == .regular { viewButton }
                     Button { isBeatRunning ? stopBeat() : startBeat() } label: {
                         Label(isBeatRunning ? "Stop" : "Start with count-in", systemImage: isBeatRunning ? "stop.fill" : "metronome")
                             .frame(maxWidth: .infinity)
@@ -570,35 +520,144 @@ struct SongPracticeView: View {
                     .accessibilityIdentifier("song-beat")
                 } else {
                     Spacer(minLength: 0)
-                    Button("Restart", systemImage: "arrow.counterclockwise") { restart() }
-                        .buttonStyle(.secondary)
-                        .accessibilityIdentifier("song-restart")
+                    viewButton
+                    Spacer(minLength: 0)
+                    Button { restart() } label: {
+                        transportLabel("Restart", icon: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.secondary)
+                    .accessibilityIdentifier("song-restart")
                 }
             }
-            .frame(maxWidth: 640)
+            .frame(maxWidth: isCompactHeight ? .infinity : 640)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, isCompactHeight ? 12 : 16)
-        // The sheet music keeps a margin under it, the falling notes run down to the keys.
-        .padding(.top, showsFallingNotes ? 10 : 0)
         .padding(.bottom, isCompactHeight ? 6 : 10)
     }
 
+    @ViewBuilder private var phraseControls: some View {
+        if let pilot, !settings.inTime, report == nil, let current = follower.current {
+            let bar = score.bar(atBeat: current.start)
+            let line = pilot.phrase(at: bar)
+            let cue = phraseCue(line, current: current)
+            HStack {
+                Menu {
+                    ForEach(pilot.phrases, id: \.bars) { section in
+                        Button("\(section.bars.lowerBound)–\(section.bars.upperBound)   \(section.title)") {
+                            saveGuidedAttempt()
+                            let plan = PiecePlan(piece: pilot, memory: pilot.memory(), selectedBar: section.bars.lowerBound)
+                            var choice = plan.settings
+                            choice.hands = score.playableHands(settings.hands, inBars: choice.bars)
+                            choice.view = settings.view
+                            practise(choice)
+                            trace("Change section", "Chosen by the learner. Continue to the end without stopping.", at: section.bars.lowerBound)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if horizontalSizeClass == .regular, !needsHelp, let index = pilot.phrases.firstIndex(of: line) {
+                            Text("\(index + 1)/\(pilot.phrases.count)").font(.caption.monospacedDigit()).foregroundStyle(Color.textSecondary)
+                        }
+                        Text(cue).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                            .lineLimit(isCompactHeight ? 1 : 2)
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }.foregroundStyle(Color.textPrimary).frame(minHeight: 40)
+                }
+                .accessibilityLabel(cue)
+                .accessibilityHint("Choose a section")
+                .accessibilityIdentifier("pilot-cue")
+                Spacer()
+                Menu {
+                    Button("Hear this change slowly") { listen(nearby: true) }
+                    if !showsFallingNotes && !showNoteNames {
+                        Button("Show note names") {
+                            hideHints = false
+                            showNoteNames = true
+                        }
+                    }
+                    if wholePassage == nil {
+                        Button("Practise bars \(line.bars.lowerBound)–\(line.bars.upperBound)") {
+                            isolate(line, hand: settings.hands)
+                        }
+                        if settings.hands == .both && score.hasNotes(inBars: line.bars, hands: .left) && score.hasNotes(inBars: line.bars, hands: .right) {
+                            Button("Right hand only") { isolate(line, hand: .right) }
+                            Button("Left hand only") { isolate(line, hand: .left) }
+                        }
+                    } else {
+                        Button("Back to the piece") { accept(.connect) }
+                    }
+                    Section("Playing tip") { Text(line.cue) }
+                } label: {
+                    Image(systemName: "questionmark.circle").frame(minWidth: 40, minHeight: 40)
+                }
+                .accessibilityLabel("Help with this phrase")
+                .accessibilityIdentifier("teacher-help")
+                Button(hintsHidden ? "Show hints" : "Hide hints") {
+                    hideHints = !hintsHidden
+                    showNoteNames = !hintsHidden
+                    if !hintsHidden { HintPreference().save() }
+                    trace(hintsHidden ? "Hide hints" : "Restore hints", "Changed by the learner.", at: bar)
+                }
+                .font(.subheadline).foregroundStyle(Color.accent)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("pilot-hints")
+            }
+            .frame(maxWidth: isCompactHeight ? .infinity : 640)
+        }
+    }
+
+    private func phraseCue(_ line: PilotPhrase, current: ScoreMoment) -> String {
+        if needsHelp, let lastCorrection { return lastCorrection }
+        guard showNoteNames && !hintsHidden && !showsFallingNotes else { return line.title }
+        let flats = score.keySignature(ofBar: score.bar(atBeat: current.start)).usesFlats
+        let names = current.notes.sorted().map { Note.name($0, flats: flats) }
+        return "Play " + names.joined(separator: " + ")
+    }
+
+    /// A change of display keeps the current note, including during a demonstration.
+    private var viewButton: some View {
+        Button {
+            switchView(to: showsFallingNotes ? .sheetMusic : .fallingNotes)
+        } label: {
+            Label(showsFallingNotes ? "Sheet music" : "Play on screen", systemImage: showsFallingNotes ? "music.note.list" : "pianokeys")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Color.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier(showsFallingNotes ? "song-sheetMusic" : "song-screenKeys")
+        .accessibilityHint(showsFallingNotes ? "Show the score" : "Switch to falling notes and the on-screen keys")
+    }
+
     private var listenButton: some View {
-        Button(player.isPlaying ? "Stop" : needsHelp ? "Hear change" : "Listen", systemImage: player.isPlaying ? "stop.fill" : "ear") {
+        Button {
             player.isPlaying ? player.stop() : listen()
+        } label: {
+            transportLabel(player.isPlaying ? "Stop" : needsHelp ? "Hear change" : "Listen", icon: player.isPlaying ? "stop.fill" : "ear")
         }
         .buttonStyle(.secondary)
         .disabled(isBeatRunning)
         .accessibilityIdentifier("song-listen")
     }
 
+    @ViewBuilder private func transportLabel(_ title: String, icon: String) -> some View {
+        if settings.inTime || isCompactHeight {
+            Label(title, systemImage: icon).labelStyle(.iconOnly)
+        } else if horizontalSizeClass == .compact && !isLandscape {
+            Label(title, systemImage: icon).labelStyle(.titleOnly)
+        } else {
+            Label(title, systemImage: icon)
+        }
+    }
+
     /// The sheet music on a page of its own.
     private var sheet: some View {
         GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
-                       wrongNote: showsKeyboard ? nil : flashedNote, marks: marks,
+                       wrongNote: flashedNote, marks: marks,
                        circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
-                       spacing: staffSpacing)
+                       spacing: staffSpacing, barsPerLine: isCompactHeight ? 4 : horizontalSizeClass == .regular ? (isLandscape ? 6 : 4) : 3)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
             .padding(.vertical, isCompactHeight ? 4 : 10)
             .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
@@ -635,13 +694,9 @@ struct SongPracticeView: View {
         return follower.current?.start ?? score.startBeat(ofBar: settings.bars.upperBound + 1)
     }
 
-    /// A phone upright under the sheet music shows only the keys of the passage, so they stay big enough to tap.
-    /// Otherwise the keys cover the whole song with both hands, like a piano, so falling notes of both hands fit.
+    /// Cover the full song so the notes of both hands line up with their keys.
     private var keyboardRange: ClosedRange<Int> {
-        if horizontalSizeClass == .compact && !isLandscape && !showsFallingNotes {
-            return PianoKeyboardView.compactRange(covering: score.events(inBars: settings.bars, hands: settings.hands).flatMap(\.midi))
-        }
-        return PianoKeyboardView.wideRange(covering: score.events.flatMap(\.midi))
+        PianoKeyboardView.wideRange(covering: score.events.flatMap(\.midi))
     }
 
     private var keyboard: some View {
@@ -807,6 +862,13 @@ struct SongPracticeView: View {
     /// New choices are kept for the song and start the passage again with them. The same choices leave the practice as it was.
     private func applySettings() {
         guard isAdjustable, draft != settings else { return }
+        var displayOnly = settings
+        displayOnly.view = draft.view
+        if displayOnly == draft {
+            draft.save(for: score)
+            switchView(to: draft.view)
+            return
+        }
         saveGuidedAttempt()
         draft.returnBars = nil
         draft.returnTempo = nil
@@ -815,10 +877,17 @@ struct SongPracticeView: View {
         explainStart()
     }
 
+    private func switchView(to view: SongView) {
+        settings.view = view
+        wholePassage?.view = view
+        flow.interrupt()
+    }
+
     /// Starts over with other settings, without keeping them for the song.
     private func practise(_ settings: PracticeSettings) {
         clearAttempt()
         hideHints = nil
+        showNoteNames = false
         player.stop()
         accompaniment.stop()
         withAnimation(.easeOut(duration: 0.2)) {
@@ -973,6 +1042,7 @@ struct SongPracticeView: View {
         memory.record(piece: pilot, through: through, hands: settings.hands, misses: misses,
                       from: settings.bars.lowerBound, nextBar: nextBar, inTime: settings.inTime)
         pilot.save(memory)
+        onSave?(memory)
         recorded = true
     }
 
@@ -999,7 +1069,7 @@ struct SongPracticeView: View {
             case .microphone: inputName = "Microphone"; heardMicrophone = true
             case .midi: inputName = "MIDI"
             }
-            if !hintsHidden && (showsKeyboard || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
+            if !hintsHidden && (showsFallingNotes || showNoteNames || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
         }
         let wrongNote: Int?
         if settings.inTime {

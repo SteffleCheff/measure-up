@@ -56,7 +56,7 @@ struct GuidedResult: View {
     let listening: Bool
     let connect: () -> Void
     let finish: () -> Void
-    let explain: () -> Void
+    let explain: (() -> Void)?
     @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
@@ -75,7 +75,7 @@ struct GuidedResult: View {
                         Button(timed ? "Play at my pace" : "Try with the beat", action: changePace)
                     }
                     Button(listening ? "Stop listening" : "Listen", action: listen)
-                    Button("Why this suggestion?", action: explain)
+                    if let explain { Button("Why this suggestion?", action: explain) }
                     if decision.action != .finish { Button("Finish for today", action: finish) }
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
