@@ -138,8 +138,7 @@ final class TeacherUITests: XCTestCase {
         XCTAssertFalse(next.exists)
     }
 
-    func testRepeatedChangeAndReconnect() {
-        let app = start()
+    private func openLastLine(_ app: XCUIApplication) {
         app.buttons["home-progress"].tapWhenStill()
         let ending = app.buttons["section-13"]
         if !ending.isHittable { app.swipeUp() }
@@ -147,20 +146,52 @@ final class TeacherUITests: XCTestCase {
         XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: uiTimeout))
         app.buttons["pilot-start"].tapWhenStill()
         app.buttons["song-screenKeys"].tapWhenStill()
+    }
+
+    /// Gets stuck twice at the start of bar 13, then plays the last line after one wrong key.
+    private func reachTheOffer(_ app: XCUIApplication) {
+        openLastLine(app)
+        for _ in 1...2 {
+            play([65, 67], in: app)
+            app.buttons["song-restart"].tapWhenStill()
+        }
+        play([62] + opening, in: app)
+        XCTAssertTrue(app.buttons["teacher-next"].waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(app.buttons["teacher-next"].label, "Practise bars 13 through 14")
+        XCTAssertEqual(app.staticTexts["teacher-message"].label, "Hear the tune return. Start bar 13 on middle C.")
+    }
+
+    func testRepeatedChangeAndReconnect() {
+        let app = start()
+        reachTheOffer(app)
+        capture("teacher-offer", app)
         let next = app.buttons["teacher-next"]
-        play([62] + opening, in: app)
-        XCTAssertTrue(next.waitForExistence(timeout: uiTimeout))
-        XCTAssertEqual(next.label, "Play from the beginning")
-        app.buttons["song-playAgain"].tapWhenStill()
-        play([62] + opening, in: app)
-        XCTAssertTrue(next.waitForExistence(timeout: uiTimeout))
-        XCTAssertEqual(next.label, "Practise bars 12–14")
-        capture("teacher-focus", app)
         next.tapWhenStill()
-        play([55,60,60,60,62,64,62], in: app)
+        play([60, 60, 60, 62, 64, 62], in: app)
         XCTAssertTrue(next.waitForExistence(timeout: uiTimeout))
         XCTAssertEqual(next.label, "Back to the piece")
+        XCTAssertEqual(app.staticTexts["teacher-message"].label, "Try it in the piece.")
         next.tapWhenStill()
         XCTAssertTrue(app.buttons["song-settings"].label.contains("13 to 16"))
+    }
+
+    func testDecliningTheOfferShowsTheOrdinaryNextStep() {
+        let app = start()
+        openLastLine(app)
+        // Stuck on the first two Cs, both times. The older rule would answer "Not now" with bars 12 to 14.
+        let stuck = [65, 60, 65] + opening.dropFirst()
+        play(stuck, in: app)
+        XCTAssertTrue(app.buttons["teacher-next"].waitForExistence(timeout: uiTimeout))
+        app.buttons["song-playAgain"].tapWhenStill()
+        play(stuck, in: app)
+        XCTAssertTrue(app.buttons["teacher-decline"].waitForExistence(timeout: uiTimeout))
+        app.buttons["teacher-decline"].tapWhenStill()
+        let next = app.buttons["teacher-next"]
+        XCTAssertEqual(next.label, "Play from the beginning")
+        XCTAssertFalse(app.buttons["teacher-decline"].exists)
+        capture("teacher-declined", app)
+        app.buttons["Finish for today"].tapWhenStill()
+        XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(app.descendants(matching: .any)["pilot-focus"].firstMatch.label, "Play from the beginning")
     }
 }

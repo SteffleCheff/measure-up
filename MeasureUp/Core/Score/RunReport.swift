@@ -25,16 +25,20 @@ struct RunReport: Equatable {
 
     /// `mistakes` has every bar with notes, see `ScoreMoment.mistakes`.
     /// `worstSection` is the section the practice teacher picks for this run. It goes before the weakest bars of the whole passage.
-    init(bars: ClosedRange<Int>, mistakes: [Int: Int], timing: BeatFollower.Summary? = nil, worstSection: ClosedRange<Int>? = nil) {
+    /// `declined` are the bars not to suggest today. The sentence still says how they went.
+    init(bars: ClosedRange<Int>, mistakes: [Int: Int], timing: BeatFollower.Summary? = nil, worstSection: ClosedRange<Int>? = nil,
+         declined: [ClosedRange<Int>] = []) {
         barCount = mistakes.count
         barsWithMistakes = mistakes.filter { $0.value > 0 }.keys.sorted()
         cleanBars = barCount - barsWithMistakes.count
         self.timing = timing
 
         // The first bar wins a tie.
-        let worst = mistakes.filter { $0.value >= Self.weakMistakes && worstSection?.contains($0.key) != false }
+        let ranked = mistakes.filter { $0.value >= Self.weakMistakes && worstSection?.contains($0.key) != false }
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
-            .prefix(2).map(\.key)
+            .map(\.key)
+        let worst = Array(ranked.prefix(2))
+        let open = Array(ranked.filter { !PassageTeacher.isDeclined($0...$0, by: declined) }.prefix(2))
         if let worstSection {
             weakBars = worst.sorted()
             let practice = worstSection.clamped(to: bars)
@@ -42,22 +46,26 @@ struct RunReport: Equatable {
             return
         }
         let isAllThrough = timing != nil && cleanBars * 2 < barCount
-        guard let weakest = worst.first, worst.count < barCount, !isAllThrough else {
+        guard !worst.isEmpty, worst.count < barCount, !isAllThrough else {
             weakBars = []
             practiceBars = nil
             return
         }
         weakBars = worst.sorted()
-        let both = weakBars[0]...weakBars[weakBars.count - 1]
+        guard let weakest = open.first else {
+            practiceBars = nil
+            return
+        }
+        let both = open.min()!...open.max()!
         // One bar alone is hard to join to the rest again, so the next one comes with it.
-        let practice = if weakBars.count == 2 && both.count <= Self.practiceLength {
+        let practice = if open.count == 2 && both.count <= Self.practiceLength {
             both
         } else if weakest < bars.upperBound {
             weakest...(weakest + 1)
         } else {
             max(weakest - 1, bars.lowerBound)...weakest
         }
-        practiceBars = practice == bars ? nil : practice
+        practiceBars = practice == bars || PassageTeacher.isDeclined(practice, by: declined) ? nil : practice
     }
 
     var share: Double { barCount == 0 ? 0 : Double(cleanBars) / Double(barCount) }

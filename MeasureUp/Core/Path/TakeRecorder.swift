@@ -110,6 +110,11 @@ struct TakeRecorder {
         PassageTeacher.due(after: takes(), offers: offers(), at: now, score: score)
     }
 
+    /// The exercises the learner answered with "Not now" today.
+    func declinedBars(at now: Date = .now) -> [ClosedRange<Int>] {
+        offers().filter { $0.declined.map { Calendar.current.isDate($0, inSameDayAs: now) } == true }.map(\.place.bars)
+    }
+
     /// The open offer whose exercise is these bars.
     func openOffer(practising bars: ClosedRange<Int>) -> Place? {
         offers().last { $0.isOpen && $0.place.bars == bars }?.place
@@ -118,10 +123,12 @@ struct TakeRecorder {
     /// The place to visit once, on a day after its exercise.
     func visit(at now: Date = .now) -> Place? {
         let offers = offers()
+        let declined = declinedBars(at: now)
         return offers.indices.first { index in
             let offer = offers[index]
             guard let exercised = offer.exercised, offer.returned == nil, offer.held == nil,
-                  now > exercised, !Calendar.current.isDate(now, inSameDayAs: exercised) else { return false }
+                  now > exercised, !Calendar.current.isDate(now, inSameDayAs: exercised),
+                  !PassageTeacher.isDeclined(offer.place.bars, by: declined) else { return false }
             // A newer offer for the place takes over.
             return !offers[(index + 1)...].contains { $0.place == offer.place }
         }.map { offers[$0].place }

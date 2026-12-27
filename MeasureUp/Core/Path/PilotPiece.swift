@@ -332,7 +332,9 @@ struct PhraseMemory: Codable, Equatable {
         lastVisit = now
         let score = piece.score
         let comparable = previousHands == hands.rawValue && previousInTime == inTime
-        let repeated = comparable ? piece.worst(of: misses.intersection(previousMisses), trouble: misses, hands: hands) : nil
+        let replaced = PassageTeacher.replacedBeats(in: score, hands: hands, inTime: inTime)
+        let again = misses.intersection(previousMisses).subtracting(replaced)
+        let repeated = comparable ? piece.worst(of: again, trouble: misses, hands: hands) : nil
         previousHands = hands.rawValue
         previousInTime = inTime
         previousMisses = misses
