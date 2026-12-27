@@ -7,6 +7,13 @@ struct PilotPhrase: Equatable {
     let skill: String
 }
 
+struct SectionTrouble {
+    let phrase: PilotPhrase
+    let count: Int
+    let total: Int
+    var share: Double { Double(count) / Double(max(total, 1)) }
+}
+
 /// A place to start. Playing can carry on through the whole score.
 struct PilotPiece {
     static let starter = "au-clair-de-la-lune"
@@ -106,6 +113,25 @@ struct PilotPiece {
 
     func phrase(at bar: Int) -> PilotPhrase {
         phrases.first { $0.bars.contains(bar) } ?? phrases[0]
+    }
+
+    /// Every section with how many of its notes and chords are among `trouble`, the largest share first.
+    func sections(byTrouble trouble: Set<Double>, hands: Hands) -> [SectionTrouble] {
+        let beats = ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: hands).map(\.start)
+        return phrases.map { phrase in
+            let span = score.startBeat(ofBar: phrase.bars.lowerBound)..<score.startBeat(ofBar: phrase.bars.upperBound + 1)
+            let own = beats.filter(span.contains)
+            return SectionTrouble(phrase: phrase, count: own.filter(trouble.contains).count, total: own.count)
+        }
+        // The earlier section wins a tie.
+        .sorted { ($1.share, $0.phrase.bars.lowerBound) < ($0.share, $1.phrase.bars.lowerBound) }
+    }
+
+    /// Of the repeated problems, the first one in the section with the most trouble.
+    func worst(of repeated: Set<Double>, trouble: Set<Double>, hands: Hands) -> Double? {
+        guard !repeated.isEmpty else { return nil }
+        return sections(byTrouble: trouble, hands: hands).lazy
+            .compactMap { section in repeated.filter { section.phrase.bars.contains(score.bar(atBeat: $0)) }.min() }.first
     }
 
     func memory(in defaults: UserDefaults = .standard) -> PhraseMemory {
@@ -306,7 +332,7 @@ struct PhraseMemory: Codable, Equatable {
         lastVisit = now
         let score = piece.score
         let comparable = previousHands == hands.rawValue && previousInTime == inTime
-        let repeated = comparable ? misses.intersection(previousMisses).min() : nil
+        let repeated = comparable ? piece.worst(of: misses.intersection(previousMisses), trouble: misses, hands: hands) : nil
         previousHands = hands.rawValue
         previousInTime = inTime
         previousMisses = misses

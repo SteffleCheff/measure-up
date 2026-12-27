@@ -24,16 +24,23 @@ struct RunReport: Equatable {
     let timing: BeatFollower.Summary?
 
     /// `mistakes` has every bar with notes, see `ScoreMoment.mistakes`.
-    init(bars: ClosedRange<Int>, mistakes: [Int: Int], timing: BeatFollower.Summary? = nil) {
+    /// `worstSection` is the section the practice teacher picks for this run. It goes before the weakest bars of the whole passage.
+    init(bars: ClosedRange<Int>, mistakes: [Int: Int], timing: BeatFollower.Summary? = nil, worstSection: ClosedRange<Int>? = nil) {
         barCount = mistakes.count
         barsWithMistakes = mistakes.filter { $0.value > 0 }.keys.sorted()
         cleanBars = barCount - barsWithMistakes.count
         self.timing = timing
 
         // The first bar wins a tie.
-        let worst = mistakes.filter { $0.value >= Self.weakMistakes }
+        let worst = mistakes.filter { $0.value >= Self.weakMistakes && worstSection?.contains($0.key) != false }
             .sorted { ($1.value, $0.key) < ($0.value, $1.key) }
             .prefix(2).map(\.key)
+        if let worstSection {
+            weakBars = worst.sorted()
+            let practice = worstSection.clamped(to: bars)
+            practiceBars = practice == bars ? nil : practice
+            return
+        }
         let isAllThrough = timing != nil && cleanBars * 2 < barCount
         guard let weakest = worst.first, worst.count < barCount, !isAllThrough else {
             weakBars = []
