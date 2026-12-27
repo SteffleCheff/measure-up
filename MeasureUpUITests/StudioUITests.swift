@@ -6,7 +6,7 @@ final class StudioUITests: XCTestCase {
 
     func testLandscapeGoalAndPractice() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-withHistory", "-AppleLanguages", "(en)"]
+        app.launchArguments = ["-uiTesting", "-teacher.showInspector", "YES", "-withGoal", "au-clair-de-la-lune", "-withHistory", "-AppleLanguages", "(en)"]
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -27,6 +27,22 @@ final class StudioUITests: XCTestCase {
         capture("studio-practice", app)
         app.buttons["closeCover"].tap()
         XCTAssertTrue(start.waitForExistence(timeout: 5))
+    }
+
+    func testFullScore() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-withGoal", "fur-elise", "-AppleLanguages", "(en)"]
+        app.launch()
+        let play = app.buttons["Play the whole piece"]
+        XCTAssertTrue(play.waitForExistence(timeout: 6))
+        play.tap()
+        XCTAssertTrue(app.buttons["song-screenKeys"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["key-60"].exists)
+        capture("full-score", app)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(app.buttons["song-settings"].isHittable)
+        capture("wide-score", app)
     }
 
     private func capture(_ name: String, _ app: XCUIApplication) {

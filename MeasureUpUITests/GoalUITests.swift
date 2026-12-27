@@ -10,32 +10,35 @@ final class GoalUITests: XCTestCase {
         app.launch()
 
         let elements = app.descendants(matching: .any)
-        let choose = app.buttons["home-goal"]
-        XCTAssertTrue(choose.waitForExistence(timeout: 5))
-        XCTAssertEqual(choose.label, "Choose goal")
-        choose.tap()
-        let mary = app.buttons["home-goal-mary-had-a-little-lamb"]
+        let book = app.buttons["openSongbook"]
+        XCTAssertTrue(book.waitForExistence(timeout: 5))
+        book.tap()
+        let guided = app.buttons["songs-guided"]
+        XCTAssertTrue(guided.waitForExistence(timeout: 5))
+        guided.tap()
+        let mary = app.buttons["song-mary-had-a-little-lamb"]
         XCTAssertTrue(mary.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-goal-'")).count, 5)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'song-'")).count, 5)
         if !mary.isHittable { app.swipeUp() }
         mary.tap()
 
+        let goal = app.buttons["path-song-goal"]
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        goal.tap()
+        let home = app.buttons["path-song-home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        home.tap()
         let title = elements["pilot-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.label, "Mary Had a Little Lamb")
-        XCTAssertEqual(choose.label, "Change goal")
-        choose.tap()
-        XCTAssertTrue(mary.waitForExistence(timeout: 5))
-        XCTAssertTrue(mary.isSelected)
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(mary.waitForNonExistence(timeout: 5))
-
-        let home = elements["screen-home"].firstMatch
-        home.swipeRight()
+        let progress = app.buttons["home-progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        if !progress.isHittable { app.swipeUp() }
+        progress.tap()
         let yesterday = elements["day-song:au-clair-de-la-lune"].firstMatch
         XCTAssertTrue(yesterday.waitForExistence(timeout: 5))
         XCTAssertEqual(yesterday.value as? String, "75%, below the goal of 80%")
-        home.swipeLeft()
+        app.buttons["Done"].tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.label, "Mary Had a Little Lamb")
     }
@@ -53,7 +56,7 @@ final class GoalUITests: XCTestCase {
         song.tap()
         let goal = app.buttons["path-song-goal"]
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
-        XCTAssertEqual(goal.label, "Make this my goal")
+        XCTAssertEqual(goal.label, "Learn this piece")
         goal.tap()
         XCTAssertTrue(app.staticTexts["Your goal on Home"].waitForExistence(timeout: 5))
     }

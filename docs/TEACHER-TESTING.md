@@ -1,6 +1,6 @@
 # Testing the practice teacher on iPad
 
-On Today, tap **Choose goal** or **Change goal**. Select a piece and start at your own pace. If you have an earlier bookmark, the bar menu lets you start from the beginning. Keep automatic repeat off to see the recommendation after each take.
+On Home, open **Settings** and enable **Developer → Teacher decisions**. Open **Songbook**, select a piece, choose **Learn this piece** and return Home. Use the main practice button to follow the teacher. When a separate **Play the whole piece** action appears, it bypasses guided practice and preserves the bookmark. Keep automatic repeat off to see the recommendation after each take.
 
 Tap the **stethoscope** in practice. The panel stays beside the score on a full-width iPad. It shows the current position, expected pitches, input source and decisions, newest first. On a narrow screen it opens as a sheet. The question mark offers a slower example and focused practice. You can play straight through every phrase without opening either control.
 
@@ -8,7 +8,7 @@ Tap the **stethoscope** in practice. The panel stays beside the score on a full-
 
 1. Choose **Au clair de la lune**. Play D twice instead of the opening C, then play C. Watch the panel change from waiting, to offering a hint, to withdrawing it. Continue into the echo. There should be no break at bar 5.
 2. Finish all 16 bars. If you used highlights and the opening was the only difficult spot, accept **Play without hints**. You should stay in practice. The hints button can restore them immediately.
-3. For a shorter test, select the last phrase from the bar menu on Today. Play a wrong note at the first C, recover and finish. Tap **Play again**, repeat the same slip and finish. Expect **Practise bars 12–14**. Play those bars cleanly, then use **Back to the piece** to restore your original selection.
+3. For a shorter test, select the last phrase from **My progress** on Home. Play a wrong note at the first C, recover and finish. Tap **Play again**, repeat the same slip and finish. Expect **Practise bars 12–14**. Play those bars cleanly, then use **Back to the piece** to restore your original selection.
 4. Choose **Mary Had a Little Lamb**. Play the tune cleanly. Accept **Try both hands** and use the question mark to isolate the left hand. Go back to the piece. Both hands should return.
 5. Play a full piece with both hands, then open it on another day. If there is no pending difficult change, try recalling the opening with hints off.
 

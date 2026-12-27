@@ -6,7 +6,7 @@ final class TeacherUITests: XCTestCase {
 
     private func start() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting", "-AppleLanguages", "(en)"]
+        app.launchArguments = ["-uiTesting", "-teacher.showInspector", "YES", "-withGoal", "au-clair-de-la-lune", "-AppleLanguages", "(en)"]
         app.launch()
         XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: 8))
         return app
@@ -26,16 +26,25 @@ final class TeacherUITests: XCTestCase {
         add(attachment)
     }
 
+    private func choose(_ id: String, in app: XCUIApplication) {
+        app.buttons["openSongbook"].tap()
+        let guided = app.buttons["songs-guided"]
+        XCTAssertTrue(guided.waitForExistence(timeout: 5))
+        guided.tap()
+        let choice = app.buttons["song-" + id]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        if !choice.isHittable { app.swipeUp() }
+        capture("teacher-picker-" + id, app)
+        choice.tap()
+        app.buttons["path-song-goal"].tap()
+        app.buttons["path-song-home"].tap()
+        XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: 5))
+    }
+
     func testFiveGuidedStartingPoints() {
         let app = start()
         for id in ["mary-had-a-little-lamb", "mozart-twinkle-theme", "beethoven-symphony-7-allegretto", "ode-to-joy", "au-clair-de-la-lune"] {
-            app.buttons["home-goal"].tap()
-            let choice = app.buttons["home-goal-" + id]
-            XCTAssertTrue(choice.waitForExistence(timeout: 5))
-            if !choice.isHittable { app.swipeUp() }
-            if id == "mary-had-a-little-lamb" { capture("teacher-picker", app) }
-            choice.tap()
-            XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
+            choose(id, in: app)
             app.buttons["pilot-start"].tap()
             XCTAssertTrue(app.buttons["teacher-toggle"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["teacher-help"].exists)
@@ -46,13 +55,9 @@ final class TeacherUITests: XCTestCase {
 
     func testMelodyThenLeftHandPractice() {
         let app = start()
-        app.buttons["home-goal"].tap()
-        let choice = app.buttons["home-goal-mary-had-a-little-lamb"]
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
-        if !choice.isHittable { app.swipeUp() }
-        choice.tap()
-        XCTAssertTrue(choice.waitForNonExistence(timeout: 5))
+        choose("mary-had-a-little-lamb", in: app)
         app.buttons["pilot-start"].tap()
+        app.buttons["song-screenKeys"].tap()
         let passage = app.buttons["song-settings"]
         XCTAssertTrue(passage.waitForExistence(timeout: 5))
         XCTAssertTrue(passage.label.contains("right hand"))
@@ -76,15 +81,20 @@ final class TeacherUITests: XCTestCase {
     func testProgressSheetAndSavedNextStep() {
         let app = start()
         let elements = app.descendants(matching: .any)
-        app.buttons["section-13"].tap()
+        app.buttons["home-progress"].tap()
+        let ending = app.buttons["section-13"]
+        if !ending.isHittable { app.swipeUp() }
+        ending.tap()
+        XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: 5))
         XCTAssertTrue(elements["pilot-focus"].firstMatch.label.contains("Bring back"))
         app.buttons["pilot-start"].tap()
+        app.buttons["song-screenKeys"].tap()
         play(opening, in: app)
         let next = app.buttons["teacher-next"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertEqual(next.label, "Play from the beginning")
         app.buttons["Finish for today"].tap()
-        let journal = app.buttons["piece-journal"]
+        let journal = app.buttons["home-progress"]
         XCTAssertTrue(journal.waitForExistence(timeout: 5))
         XCTAssertEqual(elements["pilot-focus"].firstMatch.label, "Play from the beginning")
         capture("studio-return", app)
@@ -101,6 +111,7 @@ final class TeacherUITests: XCTestCase {
     func testFinishAndRemoveHints() {
         let app = start()
         app.buttons["pilot-start"].tap()
+        app.buttons["song-screenKeys"].tap()
         let inspect = app.buttons["teacher-toggle"]
         XCTAssertTrue(inspect.waitForExistence(timeout: 5))
         inspect.tap()
@@ -129,8 +140,13 @@ final class TeacherUITests: XCTestCase {
 
     func testRepeatedChangeAndReconnect() {
         let app = start()
-        app.buttons["section-13"].tap()
+        app.buttons["home-progress"].tap()
+        let ending = app.buttons["section-13"]
+        if !ending.isHittable { app.swipeUp() }
+        ending.tap()
+        XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: 5))
         app.buttons["pilot-start"].tap()
+        app.buttons["song-screenKeys"].tap()
         let next = app.buttons["teacher-next"]
         play([62] + opening, in: app)
         XCTAssertTrue(next.waitForExistence(timeout: 5))

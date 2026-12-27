@@ -26,6 +26,7 @@ final class AppUITests: XCTestCase {
         closeSettings(app)
 
         screenshot(app, "song-practice")
+        app.buttons["song-screenKeys"].tap()
         let notes = [64, 64, 65, 67]
         for (index, midi) in notes.enumerated() {
             if index == 2 { element(app, "key-66").tap() }
@@ -59,6 +60,7 @@ final class AppUITests: XCTestCase {
         app.buttons["Right"].tap()
         closeSettings(app)
 
+        app.buttons["song-screenKeys"].tap()
         play(app, [64, 64, 65, 67, 67, 66, 66, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62])
         XCTAssertTrue(element(app, "song-done").waitForExistence(timeout: 5))
         XCTAssertEqual(element(app, "song-cleanBars").label, "3 of 4 bars clean")
@@ -466,37 +468,38 @@ final class AppUITests: XCTestCase {
         return false
     }
 
-    /// Home starts with something to learn and its note opens it. Looking at it does not count as done.
     @MainActor
-    func testTapTodaysNoteToStartIt() {
+    func testFirstLessonAndWholeTune() {
         let app = launch(screen: nil)
-        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
-        let thing = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'today-thing:'")).firstMatch
-        XCTAssertTrue(thing.exists)
-        let title = element(app, "home-next").label
-        XCTAssertTrue(thing.label.hasPrefix(title), "the thing to learn comes first: \(title)")
-        screenshot(app, "home")
-        thing.tap()
-        XCTAssertTrue(element(app, "screen-thing").waitForExistence(timeout: 5))
+        let start = app.buttons["start-lesson"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["pilot-start"].exists)
+        screenshot(app, "first-visit")
+        start.tap()
+        app.buttons["I found C"].tap()
+        screenshot(app, "first-lesson")
+        app.buttons["I played it"].tap()
+        app.buttons["learn-tune"].tap()
+        XCTAssertTrue(app.buttons["song-settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["song-settings"].label.contains("1 to 16"))
         app.buttons["closeCover"].tap()
-        XCTAssertTrue(element(app, "screen-thing").waitForNonExistence(timeout: 5))
-        XCTAssertEqual(element(app, "home-next").label, title, "a look is not yet practice")
-
+        XCTAssertTrue(app.buttons["pilot-start"].waitForExistence(timeout: 5))
+        screenshot(app, "chosen-piece")
         app.buttons["openSongbook"].tap()
         XCTAssertTrue(element(app, "screen-songs").waitForExistence(timeout: 5))
     }
 
-    /// Back from a song, the songbook closes by its grabber, by its header pulled down and by its list pulled down. Open
-    /// or closed, the card shows its header once, with the first song right under it.
+    /// After playing, close with Home, a drag on the header or a pull on the list.
+    /// The open Songbook has one header, with the first song just beneath it.
     @MainActor
     func testCloseTheSongbookAfterASong() {
         let app = launch(screen: nil)
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
         XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
-        assertFirstSongUnderSwitch(app, "at start", allowsScrolled: false)
-        for way in ["grabber", "header", "list"] {
+        XCTAssertFalse(app.buttons["closeSongbook"].exists)
+        for way in ["button", "header", "list"] {
             app.buttons["openSongbook"].tap()
-            if way == "grabber" {
+            if way == "button" {
                 // Before the list was scrolled.
                 XCTAssertTrue(app.buttons["closeSongbook"].waitForExistence(timeout: 5))
                 sleep(1)
@@ -512,21 +515,21 @@ final class AppUITests: XCTestCase {
             sleep(1)
             assertFirstSongUnderSwitch(app, "back and switched", allowsScrolled: true)
             switch way {
-            case "grabber":
+            case "button":
                 app.buttons["closeSongbook"].tap()
             case "header":
-                app.buttons["closeSongbook"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2)).press(forDuration: 0.1, thenDragTo: bottom)
+                app.buttons["closeSongbook"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: bottom)
             default:
                 // Back to the top of the list, then pulled down past it.
                 for _ in 0..<3 { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))) }
             }
             XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
             sleep(1)
-            assertFirstSongUnderSwitch(app, "closed", allowsScrolled: true)
+            XCTAssertFalse(app.buttons["closeSongbook"].exists)
         }
     }
 
-    /// A finger that rests on the songbook's grabber before it lifts closes the songbook too, as a quick tap does.
+    /// A finger that rests on the songbook’s Home button before it lifts closes the songbook too, as a quick tap does.
     @MainActor
     func testCloseTheSongbookWithALongPress() {
         let app = launch(screen: nil)
@@ -609,35 +612,26 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["openSongbook"].waitForExistence(timeout: 5))
     }
 
-    /// Swipe right for the days before, with what was played on them, and left back to today.
     @MainActor
-    func testSwipeToEarlierDays() {
+    func testEarlierDaysInProgress() {
         let app = launch(screen: nil, withHistory: true)
-        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
-        element(app, "screen-home").swipeRight()
-        XCTAssertTrue(element(app, "day-song:au-clair-de-la-lune").waitForExistence(timeout: 5))
-        XCTAssertEqual(element(app, "day-song:au-clair-de-la-lune").value as? String, "75%, below the goal of 80%")
-        screenshot(app, "home-yesterday")
-        element(app, "screen-home").swipeRight()
-        XCTAssertTrue(element(app, "day-game:chordSprint:0").waitForExistence(timeout: 5))
-
-        element(app, "screen-home").swipeLeft()
-        element(app, "screen-home").swipeLeft()
-        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
+        app.buttons["home-progress"].tap()
+        let yesterday = element(app, "day-song:au-clair-de-la-lune")
+        XCTAssertTrue(yesterday.waitForExistence(timeout: 5))
+        XCTAssertEqual(yesterday.value as? String, "75%, below the goal of 80%")
+        XCTAssertTrue(element(app, "day-game:chordSprint:0").exists)
+        screenshot(app, "recent-days")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["home-path"].waitForExistence(timeout: 5))
     }
 
-    /// Spreading the fingers opens the path and pinching them goes back to today.
     @MainActor
-    func testPinchToThePathAndBack() {
+    func testLessonsAndBack() {
         let app = launch(screen: nil)
-        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
-        let home = element(app, "screen-home")
-        home.pinch(withScale: 2, velocity: 2)
+        app.buttons["home-path"].tap()
         XCTAssertTrue(element(app, "screen-path").waitForExistence(timeout: 5))
-        // The path closes with the system's own pinch for a screen that grew out of its place, which wants the fingers close together.
-        element(app, "screen-path").pinch(withScale: 0.2, velocity: -5)
-        let today = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element(app, "home-next"))
-        XCTAssertEqual(XCTWaiter().wait(for: [today], timeout: 5), .completed, "back on today")
+        app.buttons["closeCover"].tap()
+        XCTAssertTrue(app.buttons["home-path"].waitForExistence(timeout: 5))
     }
 
     /// The path is open at the learner's stage. A thing of it is seen, tried on the keys, and offers its practice.
@@ -698,12 +692,14 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "screen-songPractice").waitForExistence(timeout: 5))
     }
 
-    /// The first launch asks what the learner plays on, hears a key and ends on home. A silent piano gets help and another choice.
+    /// The first lesson offers setup. A silent piano gets help and another choice.
     @MainActor
     func testOnboarding() {
         let app = launch(screen: nil, withOnboarding: true)
+        app.buttons["start-lesson"].tap()
         XCTAssertTrue(element(app, "instrument-usb").waitForExistence(timeout: 5))
-        XCTAssertFalse(element(app, "screen-home").exists)
+        XCTAssertTrue(app.buttons["start-lesson"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openSongbook"].waitForNonExistence(timeout: 5))
         screenshot(app, "onboarding-instrument")
         element(app, "instrument-usb").tap()
         XCTAssertTrue(element(app, "soundCheck-help").waitForExistence(timeout: 15), "no key played, so it offers help")
@@ -720,15 +716,20 @@ final class AppUITests: XCTestCase {
         XCTAssertTrue(element(app, "soundCheck-status").label.hasPrefix("That was E."))
         screenshot(app, "onboarding-heard")
         app.buttons["soundCheck-continue"].tap()
-        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Find middle C"].waitForExistence(timeout: 5))
+        app.buttons["closeCover"].tap()
+        XCTAssertTrue(app.buttons["start-lesson"].waitForExistence(timeout: 5))
     }
 
     @MainActor
     func testSkipTheOnboarding() {
         let app = launch(screen: nil, withOnboarding: true)
+        app.buttons["start-lesson"].tap()
         XCTAssertTrue(app.buttons["onboarding-skip"].waitForExistence(timeout: 5))
         app.buttons["onboarding-skip"].tap()
-        XCTAssertTrue(element(app, "home-next").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Find middle C"].waitForExistence(timeout: 5))
+        app.buttons["closeCover"].tap()
+        XCTAssertTrue(app.buttons["start-lesson"].waitForExistence(timeout: 5))
     }
 
     /// Most tests start in the songbook. `screen: nil` starts on home.
