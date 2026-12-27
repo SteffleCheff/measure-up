@@ -35,11 +35,13 @@ jobs:
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$udid"
 
+      # Playback tests use a manual clock but share the main actor with full-library analyses.
+      # Run them serially so queueing behind other suites cannot consume their timeout.
       - name: Unit tests
         run: |
           xcodebuild test -project MeasureUp.xcodeproj -scheme MeasureUp \
             -destination "id=$SIMULATOR" -derivedDataPath build/ci \
-            -only-testing:MeasureUpTests -quiet
+            -only-testing:MeasureUpTests -parallel-testing-enabled NO -quiet
 
       - name: UI tests
         run: |
