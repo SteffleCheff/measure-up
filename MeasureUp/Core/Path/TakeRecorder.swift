@@ -48,6 +48,8 @@ struct TakeRecorder {
     let score: Score
     var file = standardFile
     private(set) var take: Take?
+    /// Goes up with every saved take, so the inspector knows when to read the file again.
+    private(set) var saves = 0
 
     /// `new` is the take to open if none is open. Its date is the time of `noteOn`.
     mutating func record(_ noteOn: NoteInput.NoteOn, from input: NoteInput, opening new: Take) {
@@ -77,12 +79,18 @@ struct TakeRecorder {
         // The microphone can report notes out of order.
         ended.presses.sort { $0.time < $1.time }
         save(ended)
+        saves += 1
         if ending != .background { take = nil }
     }
 
     /// Empty when the file is missing or damaged.
     func takes() -> [Take] {
         (try? JSONDecoder().decode([Take].self, from: Data(contentsOf: file))) ?? []
+    }
+
+    /// Removes the recordings only. A take still being played is saved when it ends.
+    func deleteTakes() {
+        try? FileManager.default.removeItem(at: file)
     }
 
     private func save(_ take: Take) {

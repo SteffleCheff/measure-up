@@ -13,30 +13,40 @@ struct TeacherInspector: View {
     let passage: String
     let input: String
     let evidence: String
+    /// Only for the piece whose takes are recorded.
+    let recorder: TakeRecorder?
     let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Teacher decisions", systemImage: "stethoscope").font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("teacher-close")
+                Button(action: close) {
+                    Label("Close teacher decisions", systemImage: "xmark").labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.accessibilityIdentifier("teacher-close")
             }
-            Text(passage + " · " + input).font(.caption).foregroundStyle(Color.textSecondary)
-            Text(evidence).font(.subheadline.monospacedDigit()).accessibilityIdentifier("teacher-evidence")
-            Divider()
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(traces) { trace in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Bar \(trace.bar) · \(trace.title)").font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.accent)
-                            Text(trace.reason).font(.footnote).fixedSize(horizontal: false, vertical: true)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(passage + " · Live input: " + input).font(.footnote).foregroundStyle(Color.textSecondary)
+                    Text(evidence).font(.subheadline.monospacedDigit()).accessibilityIdentifier("teacher-evidence")
+                    if let recorder { RecordedTakes(recorder: recorder) }
+                    Divider()
+                    Text("This visit").font(.headline).foregroundStyle(Color.accent)
+                        .accessibilityAddTraits(.isHeader)
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(traces) { trace in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Bar \(trace.bar) · \(trace.title)").font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.accent)
+                                Text(trace.reason).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                }
-            }.id(traces.first?.id)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(.horizontal, 14).padding(.bottom, 12)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))

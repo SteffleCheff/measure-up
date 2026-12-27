@@ -18,13 +18,32 @@ Tap the **stethoscope** in practice. The panel stays beside the score on a full-
 - **Symphony No. 7 (Allegretto theme)**. In time, the pulse should continue through mistakes. Land slightly late at the same spot on two otherwise accurate takes at the same tempo. The panel distinguishes late notes from missed notes. Repeated lateness should lead to a focused passage with a click. A clean passage offers a return to the original tempo.
 - **Twinkle, Twinkle (Mozart's theme)**. Move up to G on the opening line. Ask for a slow example at the shift and see whether the approach gives enough context. The app can detect pitches, not the finger you used.
 
+## Recorded takes in the inspector
+
+To switch the inspector on, open **Settings** on Home and enable **Developer → Teacher decisions**. Open Au clair de la lune, also with **Play the whole piece**, and tap the **stethoscope**. **Recorded takes** lists the saved takes, newest first. A take appears when you finish, restart or leave it, or put the app in the background.
+
+The heading of a take says when it was played, the input (MIDI, Microphone or Screen keys), the bars and how it ended. Inside, there is one block for bar 9 and one for bar 13, if the take reached them:
+
+| Line | Meaning |
+|---|---|
+| Bar 9 · Join · Broken | **Start**: the take began at this bar. **Join**: you played into it. The result is Clean, Recovered, Broken or Not sure. |
+| Got stuck, then stopped. | Why the teacher chose this result. A broken attempt says either that you stopped, or that you made more mistakes and played on. |
+| Would offer · Practise bars 8–10 | The exercise the teacher would offer after this take. Nothing is offered to the learner yet. |
+| Silent · First break | No offer, and why: the attempt was Clean, Recovered or Not sure, it was the first break, or another offer goes first (bar 9 before bar 13, a start before a join). |
+| Would offer, below the blocks | An offer that is still due after this take and that no block above shows. |
+| Recovered at bar 9 so far · 2 | Recovered attempts at this bar, starts and joins, in the saved takes up to this one. |
+
+**No passage reached** means the take stopped before bar 9 and bar 13. **Not judged** stands for exercises, practice in time and one hand.
+
+**Copy take** puts the take, the take before it and the judgements on the clipboard as text. Copy every take that was judged wrongly. **Delete recorded takes** removes the recordings and keeps your progress. The rules are in [teacher-first-milestone.md](teacher-first-milestone.md), section 3.
+
 ## What to look for
 
 One take is enough when one section clearly went worst: at least half of its notes or chords, and at least two, were wrong or missed. The app then suggests that whole section, also when an earlier slip was repeated. In time, a section that went wrong can pull the take below 80%. The suggestion still comes when at least 80% of the notes in the other sections were right.
 
 Otherwise a problem has to come back. A recurring problem requires the same type of error at the same score position on consecutive comparable completed takes. The hands and tempo must match. At least 80% of expected onsets must match before a timed take can support a suggestion for a recurring problem. Among several recurring problems, the one in the section with the most trouble wins. An isolated drill does not replace the previous full take. Microphone runs with unclear matches are excluded from this comparison.
 
-The log holds up to 40 decisions during this visit. The last non-drill result and phrase bookmark for each piece stay on this device. The teacher stores no audio. Timing, movement and recall are separate questions. The panel cannot tell where you looked, which hand actually played, or what you remember.
+The log holds up to 40 decisions during this visit. The last non-drill result and phrase bookmark for each piece stay on this device. The teacher stores no audio. For Au clair de la lune it also saves the keys of each take (see above). Timing, movement and recall are separate questions. The panel cannot tell where you looked, which hand actually played, or what you remember.
 
 With a MIDI piano, tap the passage under the song title and turn on **MIDI shortcuts**. Assign **Next** to a single key outside the range of both hands. Release the other keys before pressing it after a run. It accepts the displayed recommendation. **Retry** repeats the take instead.
 
