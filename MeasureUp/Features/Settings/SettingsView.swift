@@ -100,17 +100,18 @@ struct SettingsView: View {
 
 extension View {
     /// The gear in the top bar that opens Settings.
-    func settingsButton() -> some View { modifier(SettingsButton()) }
+    func settingsButton(onOpen: @escaping () -> Void = {}) -> some View { modifier(SettingsButton(onOpen: onOpen)) }
 }
 
 private struct SettingsButton: ViewModifier {
+    let onOpen: () -> Void
     @State private var showsSettings = false
 
     func body(content: Content) -> some View {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "gearshape") { showsSettings = true }
+                    Button("Settings", systemImage: "gearshape") { onOpen(); showsSettings = true }
                         .accessibilityIdentifier("openSettings")
                 }
             }

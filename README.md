@@ -53,7 +53,7 @@ The app icon and how to render it again are in `docs/app-icon/`.
 ## Where things live
 
 - `MeasureUp/App`: app start, services, the Songs, Games and Path tabs.
-- `MeasureUp/Core/Path`: the skills, their pass rules, the technique exercises and the tuning table.
+- `MeasureUp/Core/Path`: the skills, their pass rules, the technique exercises, the tuning table and the recorded takes of the teacher.
 - `MeasureUp/Core/MIDI`: note input from MIDI and the on-screen keys.
 - `MeasureUp/Core/Score`: sheet music model, song library, layout, notation, playback and following.
 - `MeasureUp/Core/Progress`: best game scores and the days the learner practised (SwiftData).

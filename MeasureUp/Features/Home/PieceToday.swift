@@ -31,6 +31,7 @@ struct PieceToday: View {
     let isCovered: Bool
     let begin: (PracticeSettings, Int?) -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(NoteInput.self) private var input
 
     var body: some View {
         let plan = PiecePlan(piece: piece, memory: memory, selectedBar: selectedBar)
@@ -69,7 +70,9 @@ struct PieceToday: View {
         }
         .multilineTextAlignment(.center)
         .onNoteOn { note in
-            guard note.source == .midi, !isCovered, !plan.settings.inTime,
+            guard !isCovered else { return }
+            if score.id == PilotPiece.starter { input.keepForTake(note) }
+            guard note.source == .midi, !plan.settings.inTime,
                   first?.notes.contains(note.note) == true else { return }
             begin(plan.settings, note.id)
         }
