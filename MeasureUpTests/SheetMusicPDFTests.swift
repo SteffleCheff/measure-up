@@ -246,6 +246,116 @@ struct SheetMusicPDFTests {
         #expect(score.events.filter { $0.voice == 2 }.map(\.beats) == [2, 2])
     }
 
+    /// The page as an older Finale version writes it, with the signs of Maestro. It has one "." for the dot of a longer note and a staccato.
+    func maestro(_ stream: String) -> PDFPageContent {
+        let signs = [black: "œ", half: "˙", whole: "w", "\u{E050}": "&", "\u{E062}": "?", "\u{E262}": "#", "\u{E260}": "b", "\u{E084}": "4", "\u{E083}": "3",
+                     "\u{E1E7}": ".", "\u{E240}": "j", "\u{E4E5}": "Œ"]
+        var content = PDFPageContent.read(TestPDF.document(stream).page(at: 1)!)
+        content.glyphs = content.glyphs.map { glyph in
+            signs[glyph.text].map { .init(font: "Maestro", size: glyph.size, text: $0, origin: glyph.origin, width: glyph.width) } ?? glyph
+        }
+        return content
+    }
+
+    func score(maestro stream: String) throws -> Score {
+        try #require(SheetMusicPDF.songs(from: [maestro(stream)], id: "test", source: "test").first).mapError(\.error).get()
+    }
+
+    @Test func readsMaestroWithItsTwoKindsOfDots() throws {
+        // A dotted half G4, then a quarter G4 with a staccato under it.
+        let dots = TestPDF.glyph("\u{E1E7}", 118, 707.5) + TestPDF.glyph("\u{E1E7}", 191.5, 697.5)
+        let score = try score(maestro: opening(bottom: 700) + TestPDF.note(half, 110, 705) + TestPDF.note(black, 190, 705) + dots)
+        #expect(events(score, .right) == ["0.0 3.0 [67]", "3.0 1.0 [67]"])
+        #expect(score.marks?.map(\.kind) == [.staccato])
+        #expect(score.marks?.map(\.start) == [3])
+    }
+
+    @Test func aStaccatoCloseToTheNoteBeforeIsNoDot() {
+        func mark(_ symbol: SheetMusicPDF.Symbol, _ x: CGFloat, _ y: CGFloat) -> SheetMusicPDF.Mark {
+            SheetMusicPDF.Mark(symbol: symbol, x: x, y: y, width: symbol == .dot ? 3 : 5.9, size: 20)
+        }
+        let kinds = { (marks: [SheetMusicPDF.Mark]) in SheetMusicPDF.PageMusic.withStaccatos(marks, gap: 5).map(\.symbol) }
+        // The dot under the second note is right of the first note at its height too, but far from it.
+        #expect(kinds([mark(.head(1), 100, 700), mark(.head(1), 111, 707), mark(.dot, 112.5, 700)]).last == .sign(.staccato))
+        // The dot of a half note right over the head of the next note.
+        #expect(kinds([mark(.head(2), 100, 700), mark(.head(1), 106.7, 705), mark(.dot, 108, 700)]).last == .dot)
+        // The dot of the upper voice, past the head of the lower one drawn beside it.
+        #expect(kinds([mark(.head(2), 100, 710), mark(.head(2), 105, 700), mark(.dot, 114, 710)]).last == .dot)
+    }
+
+    @Test func theWavyLineOfAMaestroTrillIsNoWholeNote() {
+        let symbol = { (font: String, text: String) in SheetMusicPDF.Symbol(PDFPageContent.Glyph(font: font, size: 20, text: text, origin: .zero, width: 5)) }
+        #expect(symbol("Maestro", "~") == nil)
+        #expect(symbol("OpusSpecialStd", "~") == .head(4))
+        #expect(symbol("Maestro", "&") == .clef(30))
+    }
+
+    @Test func theMaestroSignFor8vaMovesItsNotesAnOctaveUp() throws {
+        let dashes = stride(from: 162.0, to: 200, by: 4).map { TestPDF.line($0, 745, $0 + 2, 745) }.joined()
+        var content = maestro(opening(bottom: 700) + [110.0, 150, 190, 230].map { TestPDF.note(black, $0, 705) }.joined() + dashes)
+        content.glyphs.append(.init(font: "Maestro", size: 20, text: "√", origin: CGPoint(x: 148, y: 742), width: 12))
+        let score = try #require(SheetMusicPDF.songs(from: [content], id: "test", source: "test").first).get()
+        #expect(score.events.map(\.midi) == [[67], [79], [79], [67]])
+    }
+
+    /// A head with its stem going down from its left edge.
+    func noteDown(_ head: String, _ x: Double, _ y: Double) -> String { TestPDF.glyph(head, x, y) + TestPDF.line(x, y, x, y - 17.5) }
+
+    @Test func aHalfNoteBesideTheEighthsOfTheOtherVoiceKeepsItsOwnStem() throws {
+        // The stem of the half note goes up from its right edge, right where the stem of the first eighth goes down.
+        let eighths = stride(from: 116.0, to: 270, by: 20).map { noteDown(black, $0, 707.5) }.joined()
+        let beams = stride(from: 116.0, to: 270, by: 40).map { "\($0) 690 20 2.5 re f\n" }.joined()
+        let score = try score(opening(bottom: 700) + TestPDF.note(half, 110, 705) + TestPDF.note(half, 190, 705) + eighths + beams)
+        #expect(score.events.filter { $0.voice == nil }.map(\.beats) == [2, 2])
+        #expect(score.events.filter { $0.voice == 2 }.map(\.beats) == Array(repeating: 0.5, count: 8))
+    }
+
+    @Test func aHeldNoteIsAVoiceOfItsOwnWhenAllStemsGoUp() {
+        let note = { (start: Double, end: Double, midi: Int) in
+            SheetMusicPDF.TimedNote(start: start, end: end, note: .init(midi: midi, diatonic: 0), staff: 0, isStemUp: true)
+        }
+        let voices = SheetMusicPDF.voices([note(0, 3, 81), note(1, 2, 69), note(2, 3, 70)])
+        #expect(voices.map(\.voice) == [nil, 2])
+        #expect(voices.map { $0.notes.map(\.note.midi) } == [[81], [69, 70]])
+        let low = SheetMusicPDF.voices([note(0, 3, 48), note(1, 2, 69), note(2, 3, 70)])
+        #expect(low.map { $0.notes.map(\.note.midi) } == [[69, 70], [48]])
+    }
+
+    @Test func aTiedNoteGoesOnUnderANewNoteOfTheOtherVoice() {
+        let note = { (midi: Int, isStemUp: Bool, tied: Bool) in
+            SheetMusicPDF.TimedNote(start: 0, end: 3, note: .init(midi: midi, diatonic: 0), staff: 0, isStemUp: isStemUp, tied: tied)
+        }
+        #expect(SheetMusicPDF.voices([note(76, true, true), note(64, false, false)]).map { $0.notes.map(\.note.midi) } == [[76], [64]])
+        #expect(SheetMusicPDF.voices([note(76, true, false), note(64, false, false)]).count == 1)
+    }
+
+    @Test func theDotPastTheHeadOfAnotherVoiceCountsWhenItsVoiceIsShort() throws {
+        // A quarter C5 with the dot of its beat past the half note B4 beside it, which alone would make the bar full.
+        let score = try score(opening(bottom: 700) + TestPDF.note(black, 110, 712.5) + TestPDF.glyph(whole, 116, 710)
+            + TestPDF.glyph("\u{E1E7}", 126, 715) + TestPDF.note(black, 150, 712.5) + TestPDF.glyph("\u{E240}", 155.9, 730)
+            + [190.0, 230].map { TestPDF.note(black, $0, 712.5) }.joined())
+        #expect(score.events.filter { $0.midi == [72] }.map(\.beats) == [1.5, 0.5, 1, 1])
+    }
+
+    @Test func theTieOfADottedNoteCanStartAfterItsDot() throws {
+        // A dotted half G4 with its tie from right of the dot to the quarter G4.
+        let score = try score(opening(bottom: 700) + TestPDF.note(half, 110, 705) + TestPDF.glyph("\u{E1E7}", 119, 707.5) + TestPDF.note(black, 190, 705)
+            + "124 703 m 140 698 175 698 189 703 c 175 699 140 699 124 703 c f\n")
+        #expect(events(score, .right) == ["0.0 3.0 [67]", "3.0 1.0 [67] tie"])
+    }
+
+    @Test func notesOfTwoBeatsCanStandAsCloseAsTwoVoices() throws {
+        // Eighths with stems up, then eighths with stems down that start 1.7 spaces after the last one, with a quarter in the bass.
+        let note = { (x: CGFloat, beats: Double, isStemUp: Bool) in
+            SheetMusicPDF.Item(staff: 0, x: x, beats: beats, notes: [.init(midi: 76, diatonic: 37)], isStemUp: isStemUp)
+        }
+        let items = [note(100, 0.75, true), note(113, 0.25, true), note(121.3, 0.5, false), note(131, 0.5, false), note(141, 1, false)]
+        #expect(try #require(SheetMusicPDF.onsets(of: items, barLength: 3, gap: 4.5, voicesTogether: 1.3)).0 == [0, 0.75, 1, 1.5, 2])
+        // The next eighth of a voice does not start with the note of the other voice that began a beat with the first.
+        let held = [note(121.9, 0.5, true), note(127.4, 3, false), note(134.2, 0.5, true), note(148, 0.5, true)]
+        #expect(try #require(SheetMusicPDF.onsets(of: held, barLength: 3, gap: 4.5)).0 == [0, 0, 0.5, 1])
+    }
+
     @Test func readsAClefChangeInsideALine() throws {
         let score = try score(opening(bottom: 700) + [110.0, 150].map { TestPDF.note(black, $0, 705) }.joined()
             + TestPDF.glyph("\u{E062}", 175, 715, size: 14) + [190.0, 230].map { TestPDF.note(black, $0, 705) }.joined())
