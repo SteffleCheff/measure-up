@@ -44,17 +44,22 @@ struct TakeReport: Identifiable {
     }
 
     /// Newest first. `takes` are in the order they were saved. Later takes do not change what an earlier one says.
-    static func reports(for takes: [Take], score: Score) -> [TakeReport] {
-        var history: [Attempt] = []
+    static func reports(for takes: [Take], offers: [PassageOffer] = [], score: Score) -> [TakeReport] {
+        var history: [(attempt: Attempt, date: Date)] = []
         var previous: Take?
         return takes.map { take in
             let attempts = PassageTeacher.attempts(in: take, after: previous, score: score)
-            history += attempts
-            let due = PassageTeacher.dueOffer(after: history)
-            let offer = due.map { offerLine(bar: $0.bar, entry: $0.entry) }
+            history += attempts.map { (attempt: $0, date: take.date) }
+            let counted = history.filter { PassageTeacher.counts($0.attempt, on: $0.date, offers: offers, at: take.date) }.map(\.attempt)
+            let offer = PassageTeacher.dueOffer(after: counted).map(offerLine)
             let passages = attempts.map { attempt in
-                Passage(attempt: attempt, decision: decision(on: attempt, after: history),
-                        recovered: history.count { $0.bar == attempt.bar && $0.result == .recovered })
+                let declined = offers.filter { offer in
+                    offer.declined.map { $0 <= take.date && Calendar.current.isDate($0, inSameDayAs: take.date) } == true
+                }.map(\.place.bars)
+                let declinedToday = PassageTeacher.isDeclined(Place(bar: attempt.bar, entry: attempt.entry).bars, by: declined)
+                return Passage(attempt: attempt,
+                               decision: declinedToday && attempt.result == .broken ? "Silent · Declined today" : decision(on: attempt, after: counted),
+                               recovered: history.count { $0.attempt.bar == attempt.bar && $0.attempt.result == .recovered })
             }
             defer { previous = take }
             return TakeReport(take: take, previous: previous, passages: passages,
@@ -75,12 +80,11 @@ struct TakeReport: Identifiable {
         }
         if due.bar != attempt.bar { return "Silent · Bar \(due.bar) first" }
         if due.entry != attempt.entry { return "Silent · \(due.entry.name) first" }
-        return offerLine(bar: attempt.bar, entry: attempt.entry)
+        return offerLine(due)
     }
 
-    private static func offerLine(bar: Int, entry: Attempt.Entry) -> String {
-        // A join needs the bar before it too.
-        "Would offer · Practise bars \(bar - (entry == .join ? 1 : 0))–\(bar + 1)"
+    private static func offerLine(_ place: Place) -> String {
+        "Would offer · Practise bars \(place.bars.lowerBound)–\(place.bars.upperBound)"
     }
 
     /// The take and how it was judged, to keep as a test take.
@@ -103,6 +107,16 @@ struct TakeReport: Identifiable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return (try? encoder.encode(copy)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+}
+
+extension PassageOffer {
+    /// What happened to the offer, for the developer inspector.
+    var history: [String] {
+        let day = { (date: Date) in date.formatted(.dateTime.day().month(.abbreviated)) }
+        return ["Offered \(day(offered))", declined.map { "Declined \(day($0))" }, exercised.map { "Exercise done \(day($0))" },
+                improved.map { $0 ? "Improved in the piece" : "Not clean in the piece" },
+                held.map { $0 ? "Held on a later day" : "Did not hold on a later day" }].compactMap { $0 }
     }
 }
 

@@ -79,6 +79,7 @@ struct TakeRecorder {
         // The microphone can report notes out of order.
         ended.presses.sort { $0.time < $1.time }
         save(ended)
+        if ending != .background { check(ended) }
         saves += 1
         if ending != .background { take = nil }
     }
@@ -91,6 +92,76 @@ struct TakeRecorder {
     /// Removes the recordings only. A take still being played is saved when it ends.
     func deleteTakes() {
         try? FileManager.default.removeItem(at: file)
+    }
+
+    // MARK: Offers
+
+    static func offersFile(beside file: URL) -> URL { file.deletingPathExtension().appendingPathExtension("offers.json") }
+    private var offersFile: URL { Self.offersFile(beside: file) }
+
+    /// Empty for other songs, and when the file is missing or damaged. The offers belong to the teacher piece only,
+    /// so the same bars of another song do not answer them.
+    func offers() -> [PassageOffer] {
+        guard score.id == PilotPiece.starter else { return [] }
+        return (try? JSONDecoder().decode([PassageOffer].self, from: Data(contentsOf: offersFile))) ?? []
+    }
+
+    func dueOffer(at now: Date = .now) -> Place? {
+        PassageTeacher.due(after: takes(), offers: offers(), at: now, score: score)
+    }
+
+    /// The open offer whose exercise is these bars.
+    func openOffer(practising bars: ClosedRange<Int>) -> Place? {
+        offers().last { $0.isOpen && $0.place.bars == bars }?.place
+    }
+
+    /// The place to visit once, on a day after its exercise.
+    func visit(at now: Date = .now) -> Place? {
+        let offers = offers()
+        return offers.indices.first { index in
+            let offer = offers[index]
+            guard let exercised = offer.exercised, offer.returned == nil, offer.held == nil,
+                  now > exercised, !Calendar.current.isDate(now, inSameDayAs: exercised) else { return false }
+            // A newer offer for the place takes over.
+            return !offers[(index + 1)...].contains { $0.place == offer.place }
+        }.map { offers[$0].place }
+    }
+
+    /// The result card shows the offer.
+    func offered(_ place: Place, at now: Date = .now) {
+        guard !offers().contains(where: { $0.place == place && $0.isOpen }) else { return }
+        saveOffers(offers() + [PassageOffer(place: place, offered: now)])
+    }
+
+    func declined(_ place: Place, at now: Date = .now) { update(place) { $0.declined = now } }
+    func exercised(_ place: Place, at now: Date = .now) { update(place) { $0.exercised = now } }
+    func returned(_ place: Place, at now: Date = .now) { update(place) { $0.returned = now } }
+
+    private func update(_ place: Place, _ change: (inout PassageOffer) -> Void) {
+        var offers = offers()
+        guard let index = offers.lastIndex(where: { $0.place == place }) else { return }
+        change(&offers[index])
+        saveOffers(offers)
+    }
+
+    /// Notes how the first attempts after an exercise went. An attempt that is not sure says nothing.
+    private func check(_ take: Take) {
+        var offers = offers()
+        let attempts = PassageTeacher.attempts(in: take, after: takes().last { $0.date < take.date }, score: score)
+        for attempt in attempts where attempt.result != .notSure {
+            guard let index = offers.lastIndex(where: { $0.place == Place(bar: attempt.bar, entry: attempt.entry) }),
+                  let exercised = offers[index].exercised, take.date > exercised else { continue }
+            offers[index].improved = offers[index].improved ?? (attempt.result == .clean)
+            if !Calendar.current.isDate(take.date, inSameDayAs: exercised) {
+                offers[index].held = offers[index].held ?? (attempt.result == .clean)
+            }
+        }
+        if offers != self.offers() { saveOffers(offers) }
+    }
+
+    private func saveOffers(_ offers: [PassageOffer]) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(offers).write(to: offersFile, options: .atomic)
     }
 
     private func save(_ take: Take) {

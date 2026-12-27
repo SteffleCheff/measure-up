@@ -5,6 +5,7 @@ import UIKit
 struct RecordedTakes: View {
     let recorder: TakeRecorder
     @State private var reports: [TakeReport] = []
+    @State private var offers: [PassageOffer] = []
     /// The take that was newest when the inspector opened. It starts open.
     @State private var newest: Date?
     /// What the tester opened or closed since.
@@ -14,6 +15,19 @@ struct RecordedTakes: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !offers.isEmpty {
+                Text("Offers").font(.headline).foregroundStyle(Color.accent)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(offers.reversed(), id: \.offered) { offer in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Bar \(offer.place.bar) · \(offer.place.entry.name)").font(.subheadline.weight(.semibold))
+                        Text(offer.history.joined(separator: "\n")).font(.footnote)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("teacher-offer")
+                }
+            }
             Text("Recorded takes").font(.headline).foregroundStyle(Color.accent)
                 .accessibilityAddTraits(.isHeader)
             if reports.isEmpty {
@@ -91,6 +105,7 @@ struct RecordedTakes: View {
     }
 
     private func load() {
-        reports = TakeReport.reports(for: recorder.takes(), score: recorder.score)
+        offers = recorder.offers()
+        reports = TakeReport.reports(for: recorder.takes(), offers: offers, score: recorder.score)
     }
 }

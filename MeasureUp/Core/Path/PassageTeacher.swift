@@ -4,7 +4,7 @@ import Foundation
 /// so a better rule also improves old takes.
 struct Attempt: Equatable {
     /// `start`: the take begins at the bar. `join`: the learner plays into it from an earlier bar.
-    enum Entry: CaseIterable { case start, join }
+    enum Entry: String, CaseIterable, Codable { case start, join }
     enum Result { case clean, recovered, broken, notSure }
     enum Reason {
         case firstTry
@@ -23,6 +23,44 @@ struct Attempt: Equatable {
     let entry: Entry
     let result: Result
     let reason: Reason
+}
+
+/// A passage and how the learner got into it: what an offer is about.
+struct Place: Codable, Equatable {
+    let bar: Int
+    let entry: Attempt.Entry
+
+    /// The exercise. A join needs the bar before it too.
+    var bars: ClosedRange<Int> { (entry == .join ? bar - 1 : bar)...bar + 1 }
+    /// Where Home starts on a later day: at the passage for a start, one phrase earlier for a join.
+    var visitBar: Int { entry == .join ? bar - 4 : bar }
+
+    var message: String {
+        switch (bar, entry) {
+        case (9, .start): "Start bar 9 on D with your left thumb. Keep going."
+        case (9, .join): "Hold the long C. Get your left thumb ready over D for bar 9."
+        case (_, .start): "Hear the tune return. Start bar 13 on middle C."
+        case (_, .join): "Hold the long G. Get your right thumb ready over middle C for bar 13."
+        }
+    }
+}
+
+/// One offered exercise and what became of it, saved next to the takes. New fields must be optional.
+struct PassageOffer: Codable, Equatable {
+    let place: Place
+    let offered: Date
+    var declined: Date?
+    /// When the exercise was played cleanly.
+    var exercised: Date?
+    /// When Home's visit on a later day was started.
+    var returned: Date?
+    /// Whether the first attempt in the piece after the exercise was clean. None until there is one.
+    var improved: Bool?
+    /// The same for the first attempt on a later day.
+    var held: Bool?
+
+    /// Neither answered with "Not now" nor practised.
+    var isOpen: Bool { declined == nil && exercised == nil }
 }
 
 /// The rules for the two places in Au clair de la lune where the other hand takes over.
@@ -45,14 +83,47 @@ enum PassageTeacher {
     static let leftover: TimeInterval = 1
 
     /// The passage and entry to offer an exercise for. `attempts` are in the order they were played.
-    static func dueOffer(after attempts: [Attempt]) -> (bar: Int, entry: Attempt.Entry)? {
+    static func dueOffer(after attempts: [Attempt]) -> Place? {
         for bar in bars {
             for entry in Attempt.Entry.allCases {
                 let sinceClean = attempts.reversed().filter { $0.bar == bar && $0.entry == entry }.prefix { $0.result != .clean }
-                if sinceClean.count(where: { $0.result == .broken }) >= brokenForOffer { return (bar, entry) }
+                if sinceClean.count(where: { $0.result == .broken }) >= brokenForOffer { return Place(bar: bar, entry: entry) }
             }
         }
         return nil
+    }
+
+    /// The offer due at `now`, from the saved takes and what the learner answered before.
+    static func due(after takes: [Take], offers: [PassageOffer], at now: Date, score: Score) -> Place? {
+        var previous: Take?
+        return dueOffer(after: takes.flatMap { take in
+            defer { previous = take }
+            return attempts(in: take, after: previous, score: score).filter { counts($0, on: take.date, offers: offers, at: now) }
+        })
+    }
+
+    /// Whether an attempt still counts towards an offer. "Not now" silences every offer whose exercise overlaps the
+    /// declined one, the start and the join alike, for the rest of that day. From the next day on only the attempts
+    /// made after it count. A clean exercise starts the count of its own place again.
+    static func counts(_ attempt: Attempt, on date: Date, offers: [PassageOffer], at now: Date) -> Bool {
+        let place = Place(bar: attempt.bar, entry: attempt.entry)
+        return !offers.contains { offer in
+            if let declined = offer.declined, declined <= now, isDeclined(place.bars, by: [offer.place.bars]),
+               date <= declined || Calendar.current.isDate(date, inSameDayAs: declined) { return true }
+            if offer.place == place, let exercised = offer.exercised, exercised <= now, date <= exercised { return true }
+            return false
+        }
+    }
+
+    /// The one check behind "Not now": bars that overlap a declined exercise are not suggested that day.
+    static func isDeclined(_ bars: ClosedRange<Int>, by declined: [ClosedRange<Int>]) -> Bool {
+        declined.contains { $0.overlaps(bars) }
+    }
+
+    /// The first beats of bars 9 and 13, where these rules replace the older ones: the piece in free practice with both hands.
+    static func replacedBeats(in score: Score, hands: Hands, inTime: Bool) -> Set<Double> {
+        guard score.id == PilotPiece.starter, hands == .both, !inTime else { return [] }
+        return Set(bars.map(score.startBeat(ofBar:)))
     }
 
     /// One attempt for each passage the take reached. None for exercises, practice in time and one hand.
