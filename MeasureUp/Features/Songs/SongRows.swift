@@ -6,11 +6,8 @@ struct ReadySongRow: View {
     let open: () -> Void
     @Environment(ProgressStore.self) private var progress
     @State private var showsDetails = false
-    /// Changes whenever a song's settings are saved, so the row shows the new ones.
-    @AppStorage(PracticeSettings.savedVersionKey) private var settingsVersion = 0
 
     var body: some View {
-        let _ = settingsVersion
         let songProgress = progress.songProgress(for: item.score)
         let percent = Int(songProgress.total * 100)
         HStack(spacing: 12) {
@@ -59,11 +56,8 @@ struct ReadySongCard: View {
     let item: SongShelves.Item
     let open: () -> Void
     @Environment(ProgressStore.self) private var progress
-    /// Changes whenever a song's settings are saved, so the card shows the new ones.
-    @AppStorage(PracticeSettings.savedVersionKey) private var settingsVersion = 0
 
     var body: some View {
-        let _ = settingsVersion
         let total = progress.songProgress(for: item.score).total
         let percent = Int(total * 100)
         Button(action: open) {
@@ -218,19 +212,29 @@ struct PlainSongRow: View {
     let item: SongShelves.Item
     /// With the stage after the composer, where the list is not one stage.
     let showsStage: Bool
+    var isGoal = false
+    var isFavourite = false
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let detail = showsStage ? "\(item.artist), \(item.stageText.lowercased())" : item.artist
-        let state = Text(item.stateText)
-            .font(.subheadline.weight(item.isReady || item.isNear ? .semibold : .regular))
-            .foregroundStyle(item.isReady || item.isNear ? Color.accent : Color.textSecondary)
+        let status = isGoal ? "Your goal" : item.stateText
+        let highlighted = isGoal || item.isReady || item.isNear
+        let state = Text(status)
+            .font(.subheadline.weight(highlighted ? .semibold : .regular))
+            .foregroundStyle(highlighted ? Color.accent : Color.textSecondary)
         let isBelow = dynamicTypeSize.isAccessibilitySize
         Button(action: open) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.score.title).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary).lineLimit(isBelow ? 2 : 1)
+                    HStack(spacing: 6) {
+                        if isFavourite {
+                            Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.accent)
+                        }
+                        Text(item.score.title).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary)
+                            .lineLimit(isBelow ? 2 : 1)
+                    }
                     Text(detail).font(.subheadline).foregroundStyle(Color.textSecondary).lineLimit(1)
                     if isBelow { state }
                 }
@@ -244,7 +248,8 @@ struct PlainSongRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.score.title), \(detail), \(item.stateText)")
+        .accessibilityLabel("\(item.score.title), \(detail), \(status)")
+        .accessibilityValue(isFavourite ? "Favourite" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("song-\(item.id)")
     }
@@ -295,8 +300,7 @@ extension SongShelves.Item {
     /// Under the title of a song that is ready.
     fileprivate var readyLine: String {
         switch mark {
-        // With the settings it opens with, so the learner knows where they will start.
-        case .playing: ["Keep going", PracticeSettings.savedSummary(for: score)].compactMap { $0 }.joined(separator: ". ")
+        case .playing: "Keep going"
         case .next: "Next on your path"
         case .new, nil: artist
         }

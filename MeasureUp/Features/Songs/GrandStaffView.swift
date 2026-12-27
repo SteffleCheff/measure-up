@@ -24,6 +24,8 @@ struct GrandStaffView: View {
     var showsBass = true
     /// Distance between two staff lines.
     var spacing: CGFloat = 9
+    /// Upper bound for the practice page. Dense bars can still take more room.
+    var barsPerLine: Int?
 
     /// Gives all lines the height of the highest and stops scrolling only between two lines, for a view as high as some whole lines.
     var showsWholeLines = false
@@ -33,14 +35,15 @@ struct GrandStaffView: View {
     var body: some View {
         GeometryReader { geometry in
             let layout = cache.layout(for: score)
-            let lines = arrangement(of: layout, width: geometry.size.width)
+            let lines = cache.systems(for: layout, width: geometry.size.width, spacing: spacing, barsPerLine: barsPerLine)
+            let ranges = lines.map(\.bars)
             let evenHeight = showsWholeLines ? lines.map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }.max() : nil
             ScrollViewReader { proxy in
                 ScrollView {
                     // Lazy: each song card on iPad shows the first bars only, and drawing every line of every song froze the app.
                     LazyVStack(spacing: 0) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                            let (bars, spacing) = line
+                            let bars = line.bars, spacing = line.spacing
                             let extra = layout.extraSpaces(bars: bars), between = showsBass ? layout.extraSpaceBetween(bars: bars) : 0
                             SystemCanvas(staff: self, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
                                 .equatable()
@@ -51,31 +54,14 @@ struct GrandStaffView: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(LineSnap(lineHeight: evenHeight))
-                .onAppear { scroll(proxy, lines: lines.map(\.bars), animated: false) }
-                .onChange(of: scrollTarget) { scroll(proxy, lines: lines.map(\.bars), animated: true) }
+                .onAppear { scroll(proxy, lines: ranges, animated: false) }
+                .onChange(of: ranges) { scroll(proxy, lines: ranges, animated: false) }
+                .onChange(of: scrollTarget) { scroll(proxy, lines: ranges, animated: true) }
             }
         }
         .accessibilityElement()
         .accessibilityLabel(focusBars.map { "Sheet music, bars \($0.lowerBound) to \($0.upperBound)" } ?? "Sheet music")
         .accessibilityIdentifier("grandStaff")
-    }
-
-    /// The bars of each line at this width, and the distance between its staff lines.
-    private func arrangement(of layout: ScoreLayout, width: CGFloat) -> [(bars: ClosedRange<Int>, spacing: CGFloat)] {
-        let header = SystemCanvas.headerWidth(spacing: 1, showsTime: true, key: score.keySignature(ofBar: 1))
-        // A song with bars full of fast notes is drawn a little smaller, so its notes don't run into each other.
-        let spacing = spacing * ScoreNotation.shrink(weights: layout.weights, room: Double(width / spacing - header))
-        return ScoreNotation.lines(weights: layout.weights, room: Double(width / spacing - header), breaks: score.changeBars).map { bars in
-            // A single bar that is still too full gets a line that is smaller once more.
-            let header = SystemCanvas.headerWidth(spacing: 1, showsTime: showsTime(before: bars), key: score.keySignature(ofBar: bars.lowerBound))
-            let weight = bars.reduce(0) { $0 + layout.weights[$1 - 1] }
-            return (bars, min(spacing, max(spacing * 0.8, width / (header + CGFloat(weight)))))
-        }
-    }
-
-    /// The time signature stands where it starts or changes, which is always the start of a line.
-    fileprivate func showsTime(before bars: ClosedRange<Int>) -> Bool {
-        bars.lowerBound == 1 || score.timeSignature(ofBar: bars.lowerBound) != score.timeSignature(ofBar: bars.lowerBound - 1)
     }
 
     private func lineHeight(of bars: ClosedRange<Int>, layout: ScoreLayout, spacing: CGFloat) -> CGFloat {
@@ -90,16 +76,14 @@ struct GrandStaffView: View {
     /// The height of each line at this width.
     func lineHeights(width: CGFloat) -> [CGFloat] {
         let layout = ScoreLayout(score: score)
-        return arrangement(of: layout, width: width).map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }
+        return layout.systems(width: width, spacing: spacing, barsPerLine: barsPerLine).map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }
     }
 
     /// The largest distance between two staff lines, from 6 to `spacing`, that needs no more lines of music than 6 does.
     func fittingSpacing(width: CGFloat) -> CGFloat {
         let layout = ScoreLayout(score: score)
         func lines(at spacing: CGFloat) -> Int {
-            var staff = self
-            staff.spacing = spacing
-            return staff.arrangement(of: layout, width: width).count
+            layout.systems(width: width, spacing: spacing, barsPerLine: barsPerLine).count
         }
         let fewest = lines(at: 6)
         return stride(from: spacing, to: 6, by: -0.5).first { lines(at: $0) == fewest } ?? 6
@@ -129,12 +113,23 @@ private nonisolated struct LineSnap: ScrollTargetBehavior {
 /// Keeps the prepared layout of the score on screen, so it is built once and not on every redraw.
 private final class LayoutCache {
     private var layout: ScoreLayout?
+    private var arrangement: (width: CGFloat, spacing: CGFloat, barsPerLine: Int?, lines: [ScoreLayout.System])?
 
     func layout(for score: Score) -> ScoreLayout {
         if let layout, layout.score.id == score.id, layout.score.events.count == score.events.count { return layout }
         let fresh = ScoreLayout(score: score)
         layout = fresh
+        arrangement = nil
         return fresh
+    }
+
+    func systems(for layout: ScoreLayout, width: CGFloat, spacing: CGFloat, barsPerLine: Int?) -> [ScoreLayout.System] {
+        if let arrangement, arrangement.width == width, arrangement.spacing == spacing, arrangement.barsPerLine == barsPerLine {
+            return arrangement.lines
+        }
+        let lines = layout.systems(width: width, spacing: spacing, barsPerLine: barsPerLine)
+        arrangement = (width, spacing, barsPerLine, lines)
+        return lines
     }
 }
 
@@ -147,22 +142,17 @@ private struct SystemCanvas: View {
     let staff: GrandStaffView
     let layout: ScoreLayout
     let bars: ClosedRange<Int>
-    /// Distance between two staff lines, see `ScoreNotation.shrink`.
+    /// Distance between two staff lines, see `ScoreLayout.systems`.
     let spacing: CGFloat
     /// Room above the treble staff for high notes, in spaces.
     let extraAbove: Double
     /// Room between the staves for low notes of the upper and high notes of the lower one, in spaces.
     let extraBetween: Double
 
-    /// Brace and clef, one space per key signature sign, and the time signature where it starts or changes.
-    static func headerWidth(spacing: CGFloat, showsTime: Bool, key: Key) -> CGFloat {
-        spacing * ((showsTime ? 9.5 : 6.5) + CGFloat(abs(ScoreNotation.signatureCount(of: key))))
-    }
-
     private var score: Score { staff.score }
     /// A line breaks where the key changes, so one key holds for the whole line.
     private var key: Key { score.keySignature(ofBar: bars.lowerBound) }
-    private var showsTime: Bool { staff.showsTime(before: bars) }
+    private var showsTime: Bool { layout.showsTime(before: bars.lowerBound) }
 
     var body: some View {
         Canvas { context, size in
@@ -171,7 +161,7 @@ private struct SystemCanvas: View {
             let bassBottom = trebleBottom + s * (8.5 + CGFloat(extraBetween))
             let y = { (step: Int, hand: ScoreEvent.Hand) in (hand == .right ? trebleBottom : bassBottom) - CGFloat(step) * s / 2 }
             let left = s * 1.5
-            let barsLeft = left + Self.headerWidth(spacing: s, showsTime: showsTime, key: key) - s
+            let barsLeft = s * CGFloat(layout.headerSpaces(before: bars.lowerBound))
             // Bars share the line by their weights, so a bar full of sixteenths is wider than one with a whole note.
             let lineWeights = bars.map { layout.weights[$0 - 1] }
             let scale = (size.width - barsLeft - 1) / CGFloat(lineWeights.reduce(0, +))
@@ -649,5 +639,32 @@ private struct Beam {
         GrandStaffView(score: score, focusBars: 1...4, hands: .right, cursor: 2, playedBefore: 2)
             .padding()
             .background(Color.appBackground)
+    }
+}
+
+/// A single, non-scrolling line from the actual score on the music stand.
+struct PhraseStaff: View {
+    let score: Score
+    let bars: ClosedRange<Int>
+    let hands: Hands
+    let cursor: Double?
+    @State private var cache = LayoutCache()
+
+    var body: some View {
+        let layout = cache.layout(for: score)
+        let bass = hands != .right && score.hasNotes(inBars: bars, hands: .left)
+        let extra = layout.extraSpaces(bars: bars)
+        let between = bass ? layout.extraSpaceBetween(bars: bars) : 0
+        let height = SystemCanvas.heightInSpaces - (bass ? 0 : 8.5) + CGFloat(extra.above + between + extra.below)
+        GeometryReader { geo in
+            let header = CGFloat(layout.headerSpaces(before: bars.lowerBound))
+            let weight = bars.reduce(0.0) { $0 + layout.weights[$1 - 1] }
+            let spacing = min(geo.size.height / height, (geo.size.width - 1) / (header + CGFloat(weight) + 0.5))
+            let staff = GrandStaffView(score: score, hands: hands, cursor: cursor, showsBass: bass)
+            SystemCanvas(staff: staff, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
+                .frame(height: spacing * height)
+                .frame(maxHeight: .infinity)
+        }
+        .accessibilityLabel("Bars \(bars.lowerBound) to \(bars.upperBound)")
     }
 }

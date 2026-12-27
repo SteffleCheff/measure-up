@@ -24,10 +24,11 @@ struct LearningMapTests {
         let demands = SongDemands(score: song)
         #expect(!demands.demands.isEmpty)
         #expect((1...8).contains(demands.stage))
+        let bars = 1...song.barCount
         for demand in demands.demands {
             #expect(map.thing(demand.thing)?.found != nil, "\(demand.thing)")
             #expect(!demand.bars.isEmpty && demand.bars == demand.bars.sorted())
-            #expect(demand.bars.allSatisfy { (1...song.barCount).contains($0) })
+            #expect(demand.bars.allSatisfy { bars.contains($0) })
         }
         let order = map.things.map(\.id)
         #expect(demands.things == demands.things.sorted { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! })

@@ -45,7 +45,7 @@ final class AppEnvironment {
     let midi: MIDIManager
     let microphone: MicrophoneListener
     let progress: ProgressStore
-    /// Whether the app opens on the onboarding: until it is finished once, and never for a learner who already practised.
+    /// Whether to offer instrument setup at the first lesson or practice session: until it is finished once, and never for a learner who already practised.
     private(set) var showsOnboarding = false
     private static let onboardingDoneKey = "onboarding.done"
 
@@ -84,6 +84,9 @@ final class AppEnvironment {
         }
         showsOnboarding = Self.isUITesting ? CommandLine.arguments.contains("-withOnboarding")
             : !UserDefaults.standard.bool(forKey: Self.onboardingDoneKey) && !progress.hasPractised
+        if Self.isUITesting, let goal = UserDefaults.standard.string(forKey: "withGoal") {
+            UserDefaults.standard.set(goal, forKey: "practice.goal")
+        }
         Theme.applyNavigationFonts()
     }
 

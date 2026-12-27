@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The path, one stage at a time: a famous tune whose notes fill in as things are learned, the next thing to learn, the
-/// others by area, and the songs of the stage. The strip at the top leads to the other stages. Nothing is locked.
+/// The skills for the current piece, followed by the stage and its songs.
 /// On a wide screen the stage stays on the left and the picked thing or song opens on the right.
 struct LearningPathView: View {
     let close: () -> Void
@@ -10,6 +9,8 @@ struct LearningPathView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(PathModel.self) private var path
     @AppStorage("song.last") private var lastSongID = ""
+    @AppStorage("practice.goal") private var goalID = ""
+    @State private var showsSkills = false
     @State private var pages: [MapPage] = []
     /// The stage picked in the strip. nil follows the learner.
     @State private var picked: Int?
@@ -29,9 +30,18 @@ struct LearningPathView: View {
 
     /// How many songs a stage shows before the songbook has the rest.
     private static let songCount = 4
-    private static let pageWidth: CGFloat = 680
+    nonisolated private static let pageWidth: CGFloat = 680
 
     private var stage: Int { picked ?? path.stage }
+    private var currentID: Score.ID { goalID }
+    private var goal: MapProgress.DemandingSong? { path.song(currentID) }
+
+    private var next: Thing? {
+        guard let goal else { return path.upNext.first }
+        let missing = path.distance(to: goal).missing
+        let started = missing.first { path.states[$0.thing]?.state == .started }
+        return (started ?? missing.first).flatMap { path.map.thing($0.thing) }
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -41,7 +51,13 @@ struct LearningPathView: View {
                     Divider().ignoresSafeArea()
                     NavigationStack(path: $pages) {
                         Group {
-                            if let shown = firstShown ?? path.upNext.first?.id { ThingView(id: shown) } else { Color.appBackground }
+                            if let shown = firstShown ?? next?.id {
+                                ThingView(id: shown).id(shown)
+                            } else if let goal {
+                                SongDistanceView(id: goal.score.id)
+                            } else {
+                                Color.appBackground
+                            }
                         }
                         .mapDestinations()
                     }
@@ -52,11 +68,19 @@ struct LearningPathView: View {
             }
         }
         .background(Color.appBackground.ignoresSafeArea())
+        .simultaneousGesture(MagnifyGesture().onEnded { value in
+            if pages.isEmpty && value.magnification < 0.72 { close() }
+        })
         .onAppear {
             if inked.isEmpty { inked = learnedByStage }
         }
         // Not before the songs were read, because they change what comes next.
-        .onChange(of: path.isReady, initial: true) { if path.isReady, firstShown == nil { firstShown = path.upNext.first?.id } }
+        .onChange(of: path.isReady, initial: true) { if path.isReady, firstShown == nil { firstShown = next?.id } }
+        .onChange(of: currentID) {
+            showsSkills = false
+            refresh()
+            firstShown = next?.id
+        }
         .task(id: InkState(learned: path.learnedCount, isCovered: !pages.isEmpty)) { await inkNewNotes() }
         .onDisappear { player.stop() }
         .onChange(of: progress.plays.count) { refresh() }
@@ -80,7 +104,7 @@ struct LearningPathView: View {
     }
 
     private func refresh() {
-        withAnimation(.easeOut(duration: 0.4)) { path.refresh(songs: library.songs, progress: progress, lastSongID: lastSongID) }
+        withAnimation(.easeOut(duration: 0.4)) { path.refresh(songs: library.songs, progress: progress, lastSongID: currentID.isEmpty ? lastSongID : currentID) }
     }
 
     /// On the right the picked page takes the place of the one before, on a phone it opens over the map.
@@ -122,11 +146,11 @@ struct LearningPathView: View {
             }
         }
         .background(Color.appBackground.ignoresSafeArea())
-        .navigationTitle("Your path")
+        .navigationTitle("Lessons")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text("\(path.learnedCount) of \(path.map.things.count) things learned")
+                Text("Lessons · \(path.learnedCount) skills learned")
                     .font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Color.textPrimary)
                     .accessibilityIdentifier("path-count")
             }
@@ -138,6 +162,67 @@ struct LearningPathView: View {
         .accessibilityIdentifier("screen-path")
     }
 
+    // MARK: The current piece
+
+    private func goalSection(_ goal: MapProgress.DemandingSong, isWide: Bool) -> some View {
+        let distance = path.distance(to: goal)
+        let missing = distance.missing.count
+        var shown = Set(goal.demands.things)
+        let lessons = PilotPiece(score: goal.score)?.phrases.filter { shown.insert($0.skill).inserted } ?? []
+        return VStack(alignment: .leading, spacing: 12) {
+            Button { open(.song(goal.score.id)) } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(goalID.isEmpty ? "Your first piece" : "Your goal")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Color.accent)
+                        Text(goal.score.title).font(.screenTitle).foregroundStyle(Color.textPrimary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").foregroundStyle(Color.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("path-goal")
+            if let next {
+                nextCard(next, isWide: isWide, location: goalLocation(next.id))
+            }
+            DisclosureGroup(isExpanded: $showsSkills) {
+                ForEach(distance.missing + distance.known, id: \.thing) { demand in
+                    skillRow(demand.thing, location: goalLocation(demand.thing))
+                }
+                if !lessons.isEmpty {
+                    Text("More to try in this piece")
+                        .font(.headline).foregroundStyle(Color.textPrimary).padding(.top, 12)
+                    ForEach(lessons, id: \.bars) { phrase in
+                        skillRow(phrase.skill, location: "Bars \(phrase.bars.lowerBound)–\(phrase.bars.upperBound)")
+                    }
+                }
+            } label: {
+                Text(missing == 0 ? "You know all the skills for this piece" :
+                    "\(distance.known.count) of \(goal.demands.things.count) skills ready")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.textPrimary)
+                    .frame(minHeight: 44)
+            }
+            .tint(.accent)
+            .accessibilityIdentifier("path-goal-skills")
+            Divider().padding(.vertical, 12)
+        }
+    }
+
+    @ViewBuilder private func skillRow(_ id: Thing.ID, location: String?) -> some View {
+        if let thing = path.map.thing(id) {
+            let state = path.state(of: thing)
+            Button { open(.thing(id)) } label: {
+                MapRow(look: state.look, title: thing.title, detail: location, value: state.stateText ?? "To learn")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("path-goal-skill-\(id)")
+            Divider()
+        }
+    }
+
     // MARK: A stage
 
     private func page(_ stage: LearningMap.Stage, isWide: Bool) -> some View {
@@ -145,6 +230,7 @@ struct LearningPathView: View {
         let learned = path.learnedCount(inStage: stage.number)
         let isHere = stage.number == path.stage
         return VStack(alignment: .leading, spacing: 0) {
+            if isHere, let goal { goalSection(goal, isWide: isWide) }
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(stage.title)
@@ -170,7 +256,7 @@ struct LearningPathView: View {
                 // The name alone tells what the notes are. The learner asked for no more text here.
                 Text(tune.title).font(.footnote).foregroundStyle(Color.textSecondary).accessibilityIdentifier("path-tune")
             }
-            if isHere, let next = path.upNext.first { nextCard(next, isWide: isWide).padding(.top, 20) }
+            if isHere, goal == nil, let next { nextCard(next, isWide: isWide).padding(.top, 20) }
             ForEach(stage.goals ?? [], id: \.self) { goal in
                 Text(goal).font(.system(.title3, design: .serif)).foregroundStyle(Color.textPrimary).padding(.vertical, 14)
                 Divider()
@@ -199,8 +285,11 @@ struct LearningPathView: View {
 
     /// The one thing to do now, larger than all else. On a wide screen it is open on the right already, so there the card
     /// itself leads back to it and the page has one brass button only.
-    @ViewBuilder private func nextCard(_ thing: Thing, isWide: Bool) -> some View {
+    @ViewBuilder private func nextCard(_ thing: Thing, isWide: Bool, location: String? = nil) -> some View {
         let text = VStack(alignment: .leading, spacing: 6) {
+            if let location {
+                Text(location).font(.subheadline.weight(.medium)).foregroundStyle(Color.accent)
+            }
             Text(thing.title).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
             Text(thing.why).foregroundStyle(Color.textPrimary)
         }
@@ -230,7 +319,7 @@ struct LearningPathView: View {
     /// A row for each area, with a note head for each of its things. It opens to show them by name.
     private func row(of group: ThingGroup, isHere: Bool) -> some View {
         let isOpen = openArea == group.area
-        let next = isHere ? path.upNext.first?.id : nil
+        let next = isHere ? self.next?.id : nil
         return VStack(spacing: 0) {
             Button { withAnimation(.easeInOut(duration: 0.25)) { openArea = isOpen ? nil : group.area } } label: {
                 HStack(spacing: 12) {
@@ -265,7 +354,7 @@ struct LearningPathView: View {
                     ForEach(group.things) { thing in
                         let isNext = thing.id == next
                         Button { open(.thing(thing.id)) } label: {
-                            MapRow(look: isNext ? .next : path.state(of: thing).look, title: thing.title,
+                            MapRow(look: isNext ? .next : path.state(of: thing).look, title: thing.title, detail: goalLocation(thing.id),
                                    value: isNext ? "Next" : path.state(of: thing).stateText, isStrong: isNext, highlightsValue: isNext)
                         }
                         .buttonStyle(.plain)
@@ -276,6 +365,14 @@ struct LearningPathView: View {
                 .transition(.opacity)
             }
         }
+    }
+
+    private func goalLocation(_ id: Thing.ID) -> String? {
+        guard let goal else { return nil }
+        let bars = goal.demands.bars(for: id)
+        guard let first = bars.first, let last = bars.last else { return nil }
+        if last - first + 1 != bars.count { return "First in bar \(first)" }
+        return SongDistance.text(for: bars, of: goal.score.barCount)
     }
 
     /// Learned ones first, so the row reads as how much is done.

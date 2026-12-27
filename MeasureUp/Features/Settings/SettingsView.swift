@@ -6,9 +6,11 @@ struct SettingsView: View {
     @Environment(MicrophoneListener.self) private var microphone
     @Environment(\.dismiss) private var dismiss
     @State private var showsBluetooth = false
+    @AppStorage("teacher.adaptHints") private var adaptHints = true
     @AppStorage("song.showsFingers") private var showsFingers = true
     @AppStorage("song.showsChords") private var showsChords = false
-    @AppStorage("song.showsKeyboard") private var showsKeyboard = true
+    @AppStorage("song.prefersFallingNotes") private var prefersFallingNotes = false
+    @AppStorage("teacher.showInspector") private var showInspector = false
 
     var body: some View {
         NavigationStack {
@@ -24,7 +26,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(midi.isConnected
                          ? "MeasureUp listens to every connected piano."
-                         : "No piano connected. A USB piano connects on its own; until then, play on the keyboard on screen.")
+                         : "No piano connected. A USB piano connects automatically. To use the on-screen keys, tap Play on screen in practice.")
                         .accessibilityIdentifier("settings-pianoStatus")
                 }
                 .listRowBackground(Color.surface)
@@ -49,18 +51,35 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings-fingers")
                     Toggle("Chord names", systemImage: "textformat", isOn: $showsChords)
                         .accessibilityIdentifier("settings-chords")
-                    Toggle("Keyboard on screen", systemImage: "pianokeys", isOn: $showsKeyboard)
-                        .accessibilityIdentifier("settings-keyboard")
+                    Toggle("Start new songs with falling notes", systemImage: "pianokeys", isOn: $prefersFallingNotes)
+                        .accessibilityIdentifier("settings-fallingNotes")
                 } header: {
                     Text("Songs")
                 } footer: {
-                    Text("Without a connected piano or the microphone, the keyboard stays on screen so you can play. It also stays with falling notes.")
+                    Text("Falling notes include the on-screen keys. You can switch views as you play.")
+                }
+                .listRowBackground(Color.surface)
+
+                Section {
+                    Toggle("Adapt hints", systemImage: "lightbulb", isOn: $adaptHints)
+                        .accessibilityIdentifier("settings-adaptHints")
+                        .onChange(of: adaptHints) { if !adaptHints { HintPreference().save() } }
+                } header: {
+                    Text("Practice")
+                } footer: {
+                    Text("Play two different pieces cleanly without hints and new pieces can start with just the score. Tap Show hints to bring them back.")
                 }
                 .listRowBackground(Color.surface)
 
                 Section {
                     NavigationLink { SongCreditsView() } label: { Label("Song credits", systemImage: "text.book.closed") }
                         .accessibilityIdentifier("settings-songCredits")
+                }
+                .listRowBackground(Color.surface)
+
+                Section("Developer") {
+                    Toggle("Teacher decisions", systemImage: "stethoscope", isOn: $showInspector)
+                        .accessibilityIdentifier("settings-teacherInspector")
                 }
                 .listRowBackground(Color.surface)
             }

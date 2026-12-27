@@ -257,6 +257,42 @@ struct SheetMusicTests {
         #expect(ScoreNotation.lines(weights: simple, room: 95, breaks: [3]) == [1...2, 3...4, 5...8])
     }
 
+    @Test func aShortLastLineCanShareBarsWithThePreviousLine() {
+        let simple = Array(repeating: ScoreNotation.minBarWeight, count: 5)
+        #expect(ScoreNotation.lines(weights: simple, room: 72) == [1...3, 4...5])
+        #expect(ScoreNotation.lines(weights: simple, room: 72, breaks: [5]) == [1...4, 5...5])
+    }
+
+    @Test func systemsReserveSpaceForTheHeaderAtEachLineBreak() {
+        var changed = score
+        changed.changes = [ScoreChange(start: 4, key: "F#", timeSignature: [3, 4])]
+        let layout = ScoreLayout(score: changed)
+        #expect(layout.headerSpaces(before: 1) == 10)
+        #expect(layout.headerSpaces(before: 2) == 16)
+        #expect(layout.headerSpaces(before: 3) == 13)
+        let lines = layout.systems(width: 350, spacing: 7.5)
+        #expect(lines.map(\.bars) == [1...1, 2...2])
+    }
+
+    @Test func practiceSystemsFitThePageAndTheMusic() throws {
+        let songs = SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self)).songs
+        let simple = ScoreLayout(score: try #require(songs.first { $0.id == "ode-to-joy" }))
+        let dense = ScoreLayout(score: try #require(songs.first { $0.id == "bach-prelude-c" }))
+        let pages: [(width: CGFloat, spacing: CGFloat, limit: Int)] = [(338, 7.5, 3), (660, 6.5, 4), (716, 10.5, 4), (992, 8, 6)]
+        for page in pages {
+            let lines = simple.systems(width: page.width, spacing: page.spacing, barsPerLine: page.limit)
+            let fast = dense.systems(width: page.width, spacing: page.spacing, barsPerLine: page.limit)
+            #expect(lines.flatMap { Array($0.bars) } == Array(1...simple.score.barCount))
+            #expect(lines.allSatisfy { (page.limit - 2...page.limit).contains($0.bars.count) && $0.bars.count >= 2 })
+            #expect(fast.count > lines.count)
+            for line in fast {
+                let weight = line.bars.reduce(0.0) { $0 + dense.weights[$1 - 1] }
+                let header = dense.headerSpaces(before: line.bars.lowerBound)
+                #expect(line.spacing * (header + weight) <= page.width)
+            }
+        }
+    }
+
     @Test func beamsJoinShortNotesInsideABeat() {
         let note = { (start: Double, beats: Double) in ScoreEvent(start: start, beats: beats, midi: [60], hand: .right, finger: nil) }
         let groups = { (events: [ScoreEvent], beat: Double) in ScoreNotation.beamGroups(events, barStart: 0, beatLength: beat) }

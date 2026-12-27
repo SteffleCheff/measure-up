@@ -16,12 +16,13 @@ extension PracticeSettings {
         // Kept inside the score in case it got shorter.
         let last = min(max(value("lastBar", score.barCount), 1), score.barCount)
         let first = min(max(value("firstBar", 1), 1), last)
+        let defaultView: SongView = defaults.bool(forKey: "song.prefersFallingNotes") ? .fallingNotes : .sheetMusic
         return PracticeSettings(bars: first...last,
                                 hands: Hands(rawValue: value("hands", "")) ?? .both,
                                 tempo: value("tempo", 0.6),
                                 inTime: value("withMetronome", false),
                                 click: value("click", true),
-                                view: SongView(rawValue: value("view", "")) ?? .sheetMusic,
+                                view: SongView(rawValue: value("view", "")) ?? defaultView,
                                 repeats: value("repeats", false),
                                 playsOtherHand: value("playsOtherHand", false))
     }
@@ -93,6 +94,7 @@ struct SongSettingsView: View {
                         .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
                         .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
                     settingsCard
+                    if Practice.exercises[score.id] == nil { PianoShortcutsView(score: score) }
                     if Practice.exercises[score.id] == nil { finishLine }
                 }
                 .padding(20)
@@ -185,6 +187,10 @@ struct SongSettingsView: View {
                     }
                     .padding(.vertical, 14)
                 }
+                Text(settings.view == .sheetMusic ? "Play a connected piano or use the microphone." : "Play on the screen or use your piano.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.footnote).foregroundStyle(Color.textSecondary)
+                    .padding(.bottom, 12)
                 Divider()
                 Toggle("Repeat", isOn: $settings.repeats)
                     .frame(minHeight: 52)
