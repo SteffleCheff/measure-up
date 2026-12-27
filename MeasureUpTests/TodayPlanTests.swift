@@ -88,4 +88,20 @@ struct TodayPlanTests {
         #expect(TodayPlan.result(of: .test("treble"), plays: plays, passedToday: []) == 0.9, "the treble test is a Note Reading round")
         #expect(TodayPlan.result(of: .test("five-finger-right"), plays: plays, passedToday: ["five-finger-right"]) == 1)
     }
+
+    @Test func aDayOnTheMapIsReviewThenNewThenThePiece() {
+        let things = LearningMap.bundled.things
+        let items = TodayPlan.items(MapPlan(review: things[0], learn: things[1], piece: PathProgressTests.waltz))
+        #expect(items == [.thing(things[0].id), .thing(things[1].id), .song(PathProgressTests.waltz)])
+        #expect(TodayPlan.saved(TodayPlan.record(items, on: Self.today), on: Self.today, songs: [PathProgressTests.waltz]) == items)
+    }
+
+    @Test func aThingCountsForTheDayOncePractisedNotWhenSeen() {
+        let id = LearningMap.bundled.things[0].id
+        func plays(_ step: LearningStep) -> [PlayRecord] { [PlayRecord(date: Self.today, item: step.key(for: id), result: 1)] }
+        #expect(TodayPlan.result(of: .thing(id), plays: plays(.see), passedToday: []) == nil)
+        #expect(TodayPlan.result(of: .thing(id), plays: plays(.practise), passedToday: []) == 1)
+        #expect(TodayItem(key: LearningStep.see.key(for: id), songs: []) == nil)
+        #expect(TodayItem(key: LearningStep.show.key(for: id), songs: []) == .thing(id))
+    }
 }

@@ -78,7 +78,12 @@ struct OnboardingView: View {
         var next = Step(rawValue: done.rawValue + 1)
         // Without an instrument there is no sound to check.
         if next == .soundCheck, instrument == nil { next = Step(rawValue: Step.soundCheck.rawValue + 1) }
-        if let next { go(to: next) } else { onDone() }
+        if let next { go(to: next) } else {
+            if let instrument {
+                UserDefaults.standard.set(instrument == .screen, forKey: "song.prefersFallingNotes")
+            }
+            onDone()
+        }
     }
 
     private func go(to next: Step) {

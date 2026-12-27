@@ -1,341 +1,57 @@
 {
- "id": "mary-had-a-little-lamb",
- "title": "Mary Had a Little Lamb",
- "composer": "Traditional (American)",
- "arranger": "MeasureUp",
- "source": "Words by Sarah Josepha Hale (1830). Melody from the score in https://it.wikipedia.org/wiki/Mary_had_a_little_lamb, transposed from G to C. Own chords and arrangement.",
- "key": "C",
- "timeSignature": [
-  4,
-  4
- ],
- "tempo": 100,
- "chords": [
-  {
-   "start": 0.0,
-   "name": "C"
-  },
-  {
-   "start": 4.0,
-   "name": "C"
-  },
-  {
-   "start": 8.0,
-   "name": "G"
-  },
-  {
-   "start": 12.0,
-   "name": "C"
-  },
-  {
-   "start": 16.0,
-   "name": "C"
-  },
-  {
-   "start": 20.0,
-   "name": "C"
-  },
-  {
-   "start": 24.0,
-   "name": "G"
-  },
-  {
-   "start": 28.0,
-   "name": "C"
-  }
- ],
- "events": [
-  {
-   "start": 0.0,
-   "beats": 4,
-   "midi": [
-    48,
-    52,
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 0.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 1.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 2.0,
-   "beats": 1,
-   "midi": [
-    60
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 3.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 4.0,
-   "beats": 4,
-   "midi": [
-    48,
-    52,
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 4.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 5.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 6.0,
-   "beats": 2,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 8.0,
-   "beats": 4,
-   "midi": [
-    43,
-    47,
-    50
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 8.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R",
-   "finger": 2
-  },
-  {
-   "start": 9.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 10.0,
-   "beats": 2,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 12.0,
-   "beats": 4,
-   "midi": [
-    48,
-    52,
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 12.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 13.0,
-   "beats": 1,
-   "midi": [
-    67
-   ],
-   "hand": "R",
-   "finger": 5
-  },
-  {
-   "start": 14.0,
-   "beats": 2,
-   "midi": [
-    67
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 16.0,
-   "beats": 4,
-   "midi": [
-    48,
-    52,
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 16.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "finger": 3
-  },
-  {
-   "start": 17.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 18.0,
-   "beats": 1,
-   "midi": [
-    60
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 19.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 20.0,
-   "beats": 4,
-   "midi": [
-    48,
-    52,
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 20.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 21.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 22.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 23.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 24.0,
-   "beats": 4,
-   "midi": [
-    43,
-    47,
-    50
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 24.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 25.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 26.0,
-   "beats": 1,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 27.0,
-   "beats": 1,
-   "midi": [
-    62
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 28.0,
-   "beats": 4,
-   "midi": [
-    48,
-    52,
-    55
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 28.0,
-   "beats": 4,
-   "midi": [
-    60
-   ],
-   "hand": "R"
-  }
- ]
+  "id": "mary-had-a-little-lamb",
+  "title": "Mary Had a Little Lamb",
+  "composer": "Traditional (American)",
+  "arranger": "MeasureUp",
+  "source": "Words by Sarah Josepha Hale (1830). Melody from the score in https://it.wikipedia.org/wiki/Mary_had_a_little_lamb, transposed from G to C. Own chords and arrangement. Stage by hand: a tune as easy as the pieces of the RCM Piano Syllabus 2022, Preparatory A.",
+  "key": "C",
+  "timeSignature": [4, 4],
+  "tempo": 100,
+  "stage": 1,
+  "chords": [
+    {"start": 0.0, "name": "C"},
+    {"start": 4.0, "name": "C"},
+    {"start": 8.0, "name": "G"},
+    {"start": 12.0, "name": "C"},
+    {"start": 16.0, "name": "C"},
+    {"start": 20.0, "name": "C"},
+    {"start": 24.0, "name": "G"},
+    {"start": 28.0, "name": "C"}
+  ],
+  "events": [
+    {"start": 0.0, "beats": 4, "midi": [48, 52, 55], "hand": "L"},
+    {"start": 0.0, "beats": 1, "midi": [64], "hand": "R", "finger": 3},
+    {"start": 1.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 2.0, "beats": 1, "midi": [60], "hand": "R"},
+    {"start": 3.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 4.0, "beats": 4, "midi": [48, 52, 55], "hand": "L"},
+    {"start": 4.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 5.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 6.0, "beats": 2, "midi": [64], "hand": "R"},
+    {"start": 8.0, "beats": 4, "midi": [43, 47, 50], "hand": "L"},
+    {"start": 8.0, "beats": 1, "midi": [62], "hand": "R", "finger": 2},
+    {"start": 9.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 10.0, "beats": 2, "midi": [62], "hand": "R"},
+    {"start": 12.0, "beats": 4, "midi": [48, 52, 55], "hand": "L"},
+    {"start": 12.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 13.0, "beats": 1, "midi": [67], "hand": "R", "finger": 5},
+    {"start": 14.0, "beats": 2, "midi": [67], "hand": "R"},
+    {"start": 16.0, "beats": 4, "midi": [48, 52, 55], "hand": "L"},
+    {"start": 16.0, "beats": 1, "midi": [64], "hand": "R", "finger": 3},
+    {"start": 17.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 18.0, "beats": 1, "midi": [60], "hand": "R"},
+    {"start": 19.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 20.0, "beats": 4, "midi": [48, 52, 55], "hand": "L"},
+    {"start": 20.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 21.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 22.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 23.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 24.0, "beats": 4, "midi": [43, 47, 50], "hand": "L"},
+    {"start": 24.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 25.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 26.0, "beats": 1, "midi": [64], "hand": "R"},
+    {"start": 27.0, "beats": 1, "midi": [62], "hand": "R"},
+    {"start": 28.0, "beats": 4, "midi": [48, 52, 55], "hand": "L"},
+    {"start": 28.0, "beats": 4, "midi": [60], "hand": "R"}
+  ]
 }

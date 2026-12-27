@@ -32,6 +32,8 @@ final class BeatFollower {
     var secondsPerBeat: TimeInterval { tempo.secondsPerBeat(at: firstBeat) }
     /// The length of each bar of the passage, in beats.
     let barLengths: [Double]
+    /// How far apart the clicks of each bar are, in beats. nil clicks quarters, or eighths in a bar like 3/8.
+    let clickLengths: [Double]?
     /// The count-in bar is as long as the first bar.
     var beatsPerBar: Double { barLengths.first ?? 4 }
     let firstBeat: Double
@@ -50,10 +52,11 @@ final class BeatFollower {
         self.init(moments: moments, tempo: TempoMap(secondsPerBeat: secondsPerBeat), barLengths: barLengths, firstBeat: firstBeat)
     }
 
-    init(moments: [ScoreMoment], tempo: TempoMap, barLengths: [Double], firstBeat: Double) {
+    init(moments: [ScoreMoment], tempo: TempoMap, barLengths: [Double], clickLengths: [Double]? = nil, firstBeat: Double) {
         self.moments = moments
         self.tempo = tempo
         self.barLengths = barLengths
+        self.clickLengths = clickLengths
         self.firstBeat = firstBeat
         marks = Array(repeating: nil, count: moments.count)
         hits = Array(repeating: [:], count: moments.count)
@@ -89,9 +92,10 @@ final class BeatFollower {
     /// Metronome clicks from the count-in to the end of the last bar; the first beat of a bar gets an accent.
     var clicks: [(at: Date, isBarStart: Bool)] {
         var barStart = -beatsPerBar, clicks: [(at: Date, isBarStart: Bool)] = []
-        for length in [beatsPerBar] + barLengths where barStart < endBeat {
+        for (index, length) in ([beatsPerBar] + barLengths).enumerated() where barStart < endBeat {
             // A bar of 3/8 is 1.5 quarter beats, so it is clicked in eighths.
-            for beat in stride(from: barStart, to: barStart + length, by: length.rounded() == length ? 1 : 0.5) {
+            let step = clickLengths.map { $0[max(index - 1, 0)] } ?? (length.rounded() == length ? 1 : 0.5)
+            for beat in stride(from: barStart, to: barStart + length, by: step) {
                 if let date = date(ofBeat: beat) { clicks.append((date, beat == barStart)) }
             }
             barStart += length
@@ -155,7 +159,7 @@ final class BeatFollower {
     func noteOff(_ note: Int, at time: Date) {
         guard !isFinished, let index = moments.indices.last(where: { hits[$0][note] != nil }),
               marks[index] != nil, marks[index] != .missed,
-              let beats = moments[index].events.map(\.beats).max(), beats >= 2,
+              let beats = moments[index].events.filter({ $0.midi.contains(note) }).map(\.beats).max(), beats >= 2,
               let due = dueDate(of: index),
               time < due.addingTimeInterval(tempo.seconds(from: moments[index].start, to: moments[index].start + beats - 0.5)) else { return }
         marks[index] = .missed

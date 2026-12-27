@@ -134,10 +134,9 @@ final class FallingNotesLayout {
         barLines = (bars.lowerBound...(bars.upperBound + 1)).map { score.startBeat(ofBar: $0) }
         var notes: [Bar] = []
         for event in score.events(inBars: bars, hands: .both) where !event.isTied {
-            let end = event.start + score.soundingBeats(of: event)
             let finger = showsFingers && event.midi.count == 1 ? event.finger : nil
             for midi in event.midi where range.contains(midi) {
-                notes.append(Bar(start: event.start, end: end, midi: midi, isLeft: event.hand == .left,
+                notes.append(Bar(start: event.start, end: event.start + score.soundingBeats(of: midi, in: event), midi: midi, isLeft: event.hand == .left,
                                   isFocused: focusHands.includes(event.hand), name: Note.name(midi), finger: finger))
             }
         }

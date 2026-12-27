@@ -7,9 +7,15 @@ struct PracticeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: horizontalSizeClass == .regular ? 3 : 2), spacing: 16) {
-                    ForEach(PracticeGame.allCases) { game in
-                        GameTile(game: game)
+                VStack(alignment: .leading, spacing: 24) {
+                    ForEach(PracticeGame.Group.allCases) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Eyebrow(text: group.rawValue)
+                                .accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: horizontalSizeClass == .regular ? 4 : 2), spacing: 10) {
+                                ForEach(group.games) { GameTile(game: $0) }
+                            }
+                        }
                     }
                 }
                 .padding(20)
@@ -32,86 +38,28 @@ struct PracticeView: View {
 private struct GameTile: View {
     let game: PracticeGame
     @Environment(ProgressStore.self) private var progress
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         let best = game.levels.indices.map { progress.bestGameScore(game: game, level: $0, key: nil) }.max() ?? 0
         NavigationLink(value: game) {
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    GamePreview(game: game)
-                        .frame(maxWidth: .infinity, minHeight: horizontalSizeClass == .regular ? 110 : 52, maxHeight: horizontalSizeClass == .regular ? 110 : 52)
-                    // One line keeps the tiles short, so most games fit on one iPhone screen.
-                    Text(game.title).font(.cardTitle).foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    // A game not played yet shows nothing here; the space stays, so the tiles keep one height.
-                    Text("Best \(best)")
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Color.accent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.accentSoft, in: Capsule())
-                        .opacity(best > 0 ? 1 : 0)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(game.title).font(.system(.headline, design: .serif)).foregroundStyle(Color.textPrimary)
+                Text(game.tagline).font(.footnote).foregroundStyle(Color.textSecondary)
+                if best > 0 {
+                    Text("Best \(best)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accent)
                 }
             }
+            .multilineTextAlignment(.leading)
+            .padding(14)
+            // Tiles of one row end together, whatever is in them.
+            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: .cornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: .cornerRadius).strokeBorder(Color.divider))
             .contentShape(RoundedRectangle(cornerRadius: .cornerRadius))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(best > 0 ? "\(game.title), best \(best)" : "\(game.title), not played")
         .accessibilityIdentifier("game-\(game.rawValue)")
-    }
-}
-
-/// What a game asks, drawn small: the learner sees the task instead of an icon.
-private struct GamePreview: View {
-    let game: PracticeGame
-
-    var body: some View {
-        Group {
-            switch game {
-            case .chordSprint:
-                PianoKeyboardView(range: 60...71, targetNotes: [60, 64, 67], isInteractive: false)
-            case .chordFamilies:
-                serif("I  IV  V  vi")
-            case .earTraining:
-                HStack(spacing: 8) {
-                    ForEach(["Major", "Minor"], id: \.self) { choice in
-                        Text(choice).font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .overlay(Capsule().strokeBorder(Color.textPrimary.opacity(0.3)))
-                    }
-                }
-            case .noteReading:
-                Canvas { context, size in
-                    let gap = size.height / 6
-                    for line in 1...5 {
-                        context.fill(Path(CGRect(x: 0, y: gap * CGFloat(line), width: size.width, height: 1)), with: .color(.textPrimary.opacity(0.5)))
-                    }
-                    // A note head on the middle line.
-                    context.fill(Path(ellipseIn: CGRect(x: size.width * 0.45, y: gap * 2.5, width: gap * 1.4, height: gap)), with: .color(.accent))
-                }
-            case .progression:
-                VStack(alignment: .leading, spacing: 8) {
-                    serif("C   G   Am   F")
-                    HStack(spacing: 8) {
-                        ForEach(0..<4) { Circle().fill($0 == 0 ? Color.accent : .divider).frame(width: 9, height: 9) }
-                    }
-                }
-            case .rhythmTap:
-                serif("\u{2669}  \u{2669}  \u{266B}  \u{2669}")
-            case .touch:
-                serif("p  <  f").italic()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .clipped()
-        .accessibilityHidden(true)
-    }
-
-    private func serif(_ text: String) -> some View {
-        Text(text).font(.system(.title, design: .serif).weight(.semibold)).foregroundStyle(Color.textPrimary)
-            .lineLimit(1).minimumScaleFactor(0.6)
     }
 }
 
@@ -133,9 +81,13 @@ struct GameSetupView: View {
     /// iPhone landscape is too short for a bottom bar: the start button moves up into the navigation bar.
     private var isShort: Bool { verticalSizeClass == .compact }
 
+    private var safeLevel: Int { game.levels.indices.contains(level) ? level : game.levelOrder[0] }
+    private var key: Key { game.key(major: keyTonic, level: safeLevel) }
+
     init(game: PracticeGame) {
         self.game = game
-        _level = AppStorage(wrappedValue: 0, "practice.level.\(game.rawValue)")
+        // A learner who opens the game the first time starts with its easiest level.
+        _level = AppStorage(wrappedValue: game.levelOrder[0], "practice.level.\(game.rawValue)")
         _keyTonic = AppStorage(wrappedValue: 0, "practice.key.\(game.rawValue)")
     }
 
@@ -144,11 +96,15 @@ struct GameSetupView: View {
             VStack(alignment: .leading, spacing: 20) {
                 about
 
-                ChoiceChips(title: game.levelTitle, options: game.levels.enumerated().map { ($0.offset, $0.element) }, columns: 2, selection: $level) { "level-\($0)" }
+                ChoiceChips(title: game.levelTitle, options: game.levelOrder.map { ($0, game.levels[$0]) }, columns: 2, selection: $level) { "level-\($0)" }
                 if game.usesKey {
-                    ChoiceChips(title: "Key", options: Key.allMajor.map { ($0.tonic, $0.name) }, columns: 6, selection: $keyTonic) { "key-\($0)" }
+                    ChoiceChips(title: "Key", options: Key.allMajor.map { ($0.tonic, game.key(major: $0.tonic, level: safeLevel).name) }, columns: 6, selection: $keyTonic) { "key-\($0)" }
                 }
                 if let exampleSession { example(exampleSession) }
+                if game == .touch, level == 7, !needsMIDI {
+                    Label("Half pedal needs a pedal that sends its position. A simple pedal only sends up and down.", systemImage: "pianokeys")
+                        .font(.footnote).foregroundStyle(Color.textSecondary)
+                }
                 if needsMIDI {
                     Label("Touch needs a MIDI keyboard. The on-screen keys and the microphone cannot tell soft from loud or hear the pedal.",
                           systemImage: "pianokeys")
@@ -193,11 +149,11 @@ struct GameSetupView: View {
         .toolbar(.hidden, for: .tabBar)
         .navigationTitle(game.title)
         .onChange(of: [level, keyTonic], initial: true) {
-            exampleSession = .preview(game: game, level: min(level, game.levels.count - 1), key: Key(tonic: keyTonic, mode: .major))
+            exampleSession = .preview(game: game, level: safeLevel, key: key)
         }
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $isPlaying) {
-            GameView(session: GameSession(game: game, level: min(level, game.levels.count - 1), key: Key(tonic: keyTonic, mode: .major)))
+            GameView(session: GameSession(game: game, level: safeLevel, key: key))
         }
     }
 
@@ -210,7 +166,7 @@ struct GameSetupView: View {
         }
         return VStack(alignment: .leading, spacing: 8) {
             Eyebrow(text: "Example")
-            QuestionView(session: session, isShort: true)
+            QuestionView(session: session, isShort: true, isExample: true)
                 .frame(maxWidth: .infinity)
                 .disabled(true)
                 .accessibilityIdentifier("game-example")
@@ -228,13 +184,12 @@ struct GameSetupView: View {
 
     /// What the game is and why it helps, for a learner who opens it the first time, with the round length and best score.
     private var about: some View {
-        let best = progress.bestGameScore(game: game, level: min(level, game.levels.count - 1), key: game.usesKey ? Key(tonic: keyTonic, mode: .major).name : nil)
-        let round = if let seconds = game.roundSeconds { "\(seconds) seconds" } else if game == .progression { "\(Progression.bars) bars" } else { "\(PracticeGame.questionCount) questions" }
+        let best = progress.bestGameScore(game: game, level: safeLevel, key: game.usesKey ? key.name : nil)
         return VStack(alignment: .leading, spacing: 6) {
             Text(game.subtitle).font(.cardTitle).foregroundStyle(Color.textPrimary)
             Text(game.why).foregroundStyle(Color.textSecondary)
             HStack(spacing: 16) {
-                Label(round, systemImage: "timer")
+                Label(game.roundLength(level: safeLevel), systemImage: "timer")
                 Label(best > 0 ? "Best \(best)" : "Not played yet", systemImage: "trophy")
                     .accessibilityIdentifier("game-best")
             }

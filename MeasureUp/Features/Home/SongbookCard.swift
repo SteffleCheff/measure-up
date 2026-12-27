@@ -1,20 +1,29 @@
 import SwiftUI
 
-/// The songbook as a card at the foot of home. Closed, it shows its top: the switch between songs and games, and the first songs of the list, the song being played and the next one on the path. The card itself
-/// follows the finger up until it fills the screen, and back down; nothing else is presented over home.
-///
-/// The card always has its open size and only moves, so dragging it never lays out the list again.
+/// Keep the library mounted for file imports, but expose a single named entry on Home.
 struct SongbookCard: View {
-    /// Whether the card is open, as home sees it. Changes when the card settles, not while it is dragged.
     @Binding var isOpen: Bool
     @Binding var shelf: SongbookView.Shelf
-    /// How much of the card shows above the bottom safe area while closed.
-    let closedHeight: CGFloat
-    /// The header's height: the grabber's strip and the switch. Grows with the text size.
+    @ScaledMetric private var headerHeight: CGFloat = 56
+
+    var body: some View {
+        GeometryReader { geo in
+            SongbookPanel(isOpen: $isOpen, shelf: $shelf, headerHeight: headerHeight,
+                          openHeight: geo.size.height + geo.safeAreaInsets.bottom,
+                          statusBarHeight: geo.safeAreaInsets.top)
+                .padding(.top, geo.safeAreaInsets.top)
+                .ignoresSafeArea(edges: .vertical)
+        }
+        .allowsHitTesting(isOpen)
+        .accessibilityHidden(!isOpen)
+    }
+}
+
+private struct SongbookPanel: View {
+    @Binding var isOpen: Bool
+    @Binding var shelf: SongbookView.Shelf
     let headerHeight: CGFloat
-    /// The card's height, from under the status bar to the bottom of the screen.
     let openHeight: CGFloat
-    /// The status bar's height above the open card. A song or game played inside fills it with its stage too.
     let statusBarHeight: CGFloat
     /// 0 closed, 1 open, between while dragged.
     @State private var openness: CGFloat
@@ -30,20 +39,16 @@ struct SongbookCard: View {
 
     @Namespace private var switchSpace
 
-    init(isOpen: Binding<Bool>, shelf: Binding<SongbookView.Shelf>, closedHeight: CGFloat, headerHeight: CGFloat, openHeight: CGFloat, statusBarHeight: CGFloat) {
+    init(isOpen: Binding<Bool>, shelf: Binding<SongbookView.Shelf>, headerHeight: CGFloat, openHeight: CGFloat, statusBarHeight: CGFloat) {
         _isOpen = isOpen
         _shelf = shelf
-        self.closedHeight = closedHeight
         self.headerHeight = headerHeight
         self.openHeight = openHeight
         self.statusBarHeight = statusBarHeight
         _openness = State(initialValue: isOpen.wrappedValue ? 1 : 0)
     }
 
-    /// The strip above the switch, where the grabber shows while the card is open.
-    static let grabberStrip: CGFloat = 16
-
-    private var travel: CGFloat { max(openHeight - closedHeight, 1) }
+    private var travel: CGFloat { openHeight + statusBarHeight + 4 }
 
     var body: some View {
         // The settled state, not the drag's: a view that owns the drag must not go away under the finger halfway.
@@ -62,32 +67,13 @@ struct SongbookCard: View {
             .environment(\.pullSongbook, showsOpen ? { follow($0) } : nil)
             .allowsHitTesting(showsOpen)
             .accessibilityHidden(!showsOpen)
-            .overlay {
-                // Only while closed: open, even a hidden frame of it would take VoiceOver's hit test.
-                if !showsOpen {
-                    // Closed, the songs under the header are the handle: a tap opens the card, a drag pulls it up.
-                    // Not a Button: a button takes over the touch once it moves and the drag stops following.
-                    Color.clear.contentShape(Rectangle())
-                        .gesture(drag())
-                        .onTapGesture { settle(open: true) }
-                        .accessibilityElement()
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { settle(open: true) }
-                        .accessibilityLabel("Songbook, all songs and games")
-                        .accessibilityIdentifier("openSongbook")
-                        .frame(height: closedHeight - headerHeight)
-                        .padding(.top, headerHeight)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                }
-            }
-            // The header itself, over its picture. It stays while the shelves switch, so its rule slides. It goes
-            // at once when a song or game is pushed, and comes back once the list has slid back in under it.
             .overlay(alignment: .top) {
-                header(showsOpen: showsOpen)
+                headerLook(showsOpen: showsOpen, isPicture: false)
+                    .simultaneousGesture(drag())
                     .opacity(isBusy ? 0 : 1)
                     .animation(isBusy ? nil : .linear(duration: 0.1).delay(0.6), value: isBusy)
                     .allowsHitTesting(!isBusy)
-                    .accessibilityHidden(isBusy)
+                    .accessibilityHidden(isBusy || !showsOpen)
             }
         .frame(height: openHeight, alignment: .top)
         .background(Color.appBackground)
@@ -123,54 +109,26 @@ struct SongbookCard: View {
         .onChange(of: isDragging) { if !isDragging, dragStart != nil { dragStart = nil; settle(open: openness > 0.5) } }
     }
 
-    /// Drawn here, not in a navigation bar: a navigation bar keeps its touches, and this one is pulled. The switch is the
-    /// header: two words, the shown one in ink with a brass rule under it.
-    private func header(showsOpen: Bool) -> some View {
-        headerLook(showsOpen: showsOpen, isPicture: false)
-            .contentShape(Rectangle())
-            .gesture(drag())
-            .onTapGesture { if !showsOpen { settle(open: true) } }
-            .accessibilityElement(children: .contain)
-            .accessibilityAction(named: showsOpen ? "Close songbook" : "Open songbook") { settle(open: !showsOpen) }
-            .overlay(alignment: .top) {
-                // For VoiceOver and the UI tests: the way back down to home, on the grabber.
-                if showsOpen {
-                    Color.clear.frame(width: 120, height: Self.grabberStrip)
-                        .contentShape(Rectangle())
-                        .accessibilityElement()
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel("Home")
-                        .accessibilityAction { settle(open: false) }
-                        .accessibilityIdentifier("closeSongbook")
-                        // Not a tap gesture: that one no longer counts once the finger has rested for about 0.8 seconds.
-                        .gesture(drag(minimumDistance: 0) { settle(open: false) })
-                }
-            }
-    }
-
-    /// What the header shows: the grabber and the switch. Its picture on top of the lists is the same, without touches.
     private func headerLook(showsOpen: Bool, isPicture: Bool) -> some View {
-        VStack(spacing: 0) {
-            Capsule().fill(Color.textPrimary.opacity(0.22)).frame(width: 36, height: 5)
-                .opacity(showsOpen ? 1 : 0)
-                .frame(maxWidth: .infinity)
-                .frame(height: Self.grabberStrip)
-            HStack(alignment: .firstTextBaseline, spacing: 24) {
-                ForEach(SongbookView.Shelf.allCases) { item in
-                    shelfWord(item, showsOpen: showsOpen, isPicture: isPicture)
-                }
-                Spacer(minLength: 0)
+        HStack(spacing: 18) {
+            let home = Label("Home", systemImage: "chevron.left").font(.body.weight(.medium))
+                .frame(minHeight: 44).foregroundStyle(Color.accent)
+            if isPicture || !showsOpen {
+                home
+            } else {
+                Button { settle(open: false) } label: { home }
+                    .accessibilityIdentifier("closeSongbook")
             }
-            .padding(.horizontal, 20)
-            .frame(maxHeight: .infinity)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("songbook-shelf")
+            Spacer(minLength: 0)
+            ForEach(SongbookView.Shelf.allCases) { item in
+                shelfWord(item, showsOpen: showsOpen, isPicture: isPicture)
+            }
         }
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 18)
         .frame(height: headerHeight)
-        // Hides its picture under it, so the words are not drawn twice.
         .background(Color.appBackground)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("songbook-shelf")
     }
 
     /// One word of the switch. Not a Button: a button takes over the touch once it moves, and the header is pulled.

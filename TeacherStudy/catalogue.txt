@@ -1,0 +1,107 @@
+Totals 62 120 120 66
+Stage 1 scores 3 skills 16 free 1 demo 15 practice 14 found 6 matched 6 near 6
+au-clair-de-la-lune 16 5 1 five-fingers
+five-fingers:1:1 steps-skips:1:1 quarters:1:1 three-four:1:1 ledger-lines:3:9
+1-4:steady-beat 5-6:short-memory 7-12:short-memory 13-16:short-memory
+mary-had-a-little-lamb 8 9 4 five-fingers
+five-fingers:1:1 first-chords:1:1 steps-skips:1:1 quarters:1:1 three-four:1:1 both-staves:2:1 major-minor-chords:2:1 one-four-five:2:1 moving-position:3:3
+1-4:first-chords 5-8:first-chords
+haenschen-klein 16 10 6 five-fingers
+Stage 2 scores 4 skills 19 free 1 demo 18 practice 18 found 15 matched 15 near 12
+beethoven-symphony-7-allegretto 24 10 1 five-fingers
+five-fingers:1:1 steps-skips:1:2 quarters:1:1 three-four:1:1 loud-soft:1:1 both-staves:2:1 sharps-flats:2:2 eighths:2:1 joined-short:2:1 ledger-lines:3:3
+1-4:steady-beat 5-8:steady-beat 9-12:steady-beat 13-16:steady-beat 17-20:short-memory 21-24:short-memory
+mozart-twinkle-theme 24 12 6 five-fingers
+five-fingers:1:1 steps-skips:1:2 quarters:1:1 three-four:1:1 both-staves:2:1 one-four-five:2:2 broken-chords:3:1 moving-position:3:1 ledger-lines:3:2 sixteenths-groups:3:7 dotted-eighths:3:7 relative-minor:3:6
+1-4:leaps 5-8:sixteenths-groups 9-12:steady-beat 13-16:short-memory 17-20:short-memory 21-24:short-memory
+ode-to-joy 16 15 3 five-fingers
+five-fingers:1:1 first-chords:1:1 steps-skips:1:1 quarters:1:1 three-four:1:1 inversions:2:2 both-staves:2:1 eighths:2:4 dotted-notes:2:4 rests-ties:2:13 major-minor-chords:2:1 one-four-five:2:1 moving-position:3:12 ledger-lines:3:12 inversions-accompany:3:2
+1-4:first-chords 5-8:short-memory 9-13:rests-ties 14-16:short-memory
+pachelbel-canon 11 16 9 five-fingers
+Stage 3 scores 6 skills 21 free 1 demo 19 practice 20 found 14 matched 14 near 13
+clementi-sonatina 38 15 0 five-fingers
+bach-musette-d 20 17 3 five-fingers
+mozart-eine-kleine-nachtmusik 14 20 1 five-fingers
+minuet-in-g 32 21 2 five-fingers
+minuet-in-g-minor 32 21 2 five-fingers
+burgmuller-arabesque 31 26 3 five-fingers
+Stage 4 scores 9 skills 25 free 2 demo 19 practice 22 found 15 matched 15 near 14
+schumann-wild-horseman 25 21 0 five-fingers
+bach-little-prelude-c-minor 43 22 3 five-fingers
+chopin-prelude-c-minor 13 25 2 first-chords
+schumann-happy-farmer 21 25 1 five-fingers
+bach-prelude-c 35 27 3 five-fingers
+chopin-prelude-a-major 17 29 2 five-fingers
+mozart-sonata-a-theme 18 29 1 five-fingers
+schumann-foreign-lands 22 31 3 five-fingers
+burgmuller-ballade 96 34 3 five-fingers
+Stage 5 scores 17 skills 21 free 2 demo 16 practice 16 found 11 matched 10 near 10
+bach-invention-13 25 22 0 steps-skips
+bach-invention-8 34 22 0 five-fingers
+mussorgsky-promenade 24 22 0 first-chords
+gymnopedie-3 60 23 0 five-fingers
+gnossienne-1 82 24 0 five-fingers
+bach-invention-1 22 24 0 five-fingers
+gymnopedie-1 39 26 1 five-fingers
+brahms-waltz-a-flat 44 27 0 five-fingers
+bach-goldberg-aria 32 32 0 five-fingers
+moonlight-sonata-1 69 33 1 five-fingers
+mozart-sonata-c-1 73 33 0 five-fingers
+schubert-moment-musical-3 78 34 0 five-fingers
+beethoven-sonata-g-1 122 35 0 five-fingers
+beethoven-sonata-g-2 121 35 0 five-fingers
+fur-elise 104 39 0 five-fingers
+five-fingers:1:1 first-chords:1:23 steps-skips:1:1 quarters:1:24 three-four:1:1 loud-soft:1:1 one-octave-scale:2:26 inversions:2:23 chromatic:2:80 both-staves:2:3 sharps-flats:2:1 eighths:2:3 dotted-notes:2:61 rests-ties:2:3 upbeats:2:1 major-minor-chords:2:23 one-four-five:2:3 joined-short:2:13 thumb-under:3:26 two-octave-scales:3:80 minor-scales:3:26 broken-chords:3:2 moving-position:3:3 ledger-lines:3:4 sixteenths-groups:3:1 dotted-eighths:3:10 inversions-accompany:3:64 first-pedal:3:3 arpeggios:4:78 sevenths-technique:4:61 ornaments:4:24 clef-changes:4:13 triplets:4:78 minor-harmony:4:4 seventh-chords:4:23 pedal-harmony:4:4 four-octave-scales:5:80 octaves:5:29 leaps:5:4
+1-5:sixteenths-groups 6-9:short-memory 10-15:sixteenths-groups 16-19:short-memory 20-23:short-memory 24-27:sixteenths-groups 28-31:sixteenths-groups 32-35:first-chords 36-39:sixteenths-groups 40-43:short-memory 44-47:short-memory 48-52:short-memory 53-56:short-memory 57-60:short-memory 61-64:first-chords 65-68:sixteenths-groups 69-72:short-memory 73-76:sixteenths-groups 77-82:triplets 83-86:short-memory 87-90:short-memory 91-94:short-memory 95-98:short-memory 99-101:short-memory 102-104:short-memory
+chopin-prelude-e-minor 26 39 1 five-fingers
+chopin-waltz-b-minor 145 43 0 five-fingers
+Stage 6 scores 19 skills 18 free 2 demo 11 practice 12 found 8 matched 6 near 6
+bach-prelude-c-minor 38 28 0 five-fingers
+joplin-entertainer 88 34 0 five-fingers
+schumann-traumerei 25 34 0 five-fingers
+rachmaninoff-prelude-c-sharp-minor 62 35 0 five-fingers
+joplin-maple-leaf-rag 81 36 0 five-fingers
+rondo-alla-turca 128 36 0 five-fingers
+schubert-impromptu-g-flat 86 37 0 five-fingers
+schubert-impromptu-a-flat 275 38 0 five-fingers
+debussy-arabesque-1 107 39 0 five-fingers
+chopin-minute-waltz 124 40 0 five-fingers
+pathetique-sonata-2 73 40 0 five-fingers
+joplin-easy-winners 88 40 0 five-fingers
+chopin-nocturne-e-flat 38 41 0 five-fingers
+debussy-clair-de-lune 72 42 0 five-fingers
+chopin-raindrop-prelude 89 42 0 five-fingers
+joplin-solace 84 42 0 five-fingers
+liszt-consolation-3 61 43 0 five-fingers
+schubert-impromptu-e-flat 284 43 0 five-fingers
+grieg-wedding-day 179 44 0 five-fingers
+Stage 7 scores 4 skills 0 free 0 demo 0 practice 0 found 0 matched 0 near 0
+pathetique-sonata-3 211 44 0 five-fingers
+chopin-revolutionary-etude 84 44 0 five-fingers
+moonlight-sonata-3 200 47 0 five-fingers
+chopin-fantaisie-impromptu 138 50 0 five-fingers
+Stage 8 scores 0 skills 0 free 0 demo 0 practice 0 found 0 matched 0 near 0
+missing ["arpeggios-both", "scales-thirds-sixths", "fugue-voice"]
+0 0 0 62
+39 five-fingers 1
+1 0 1 61
+33 one-octave-scale 26
+[("au-clair-de-la-lune", ["ledger-lines"]), ("mary-had-a-little-lamb", ["both-staves", "major-minor-chords", "one-four-five", "moving-position"]), ("haenschen-klein", ["sharps-flats", "keys-one", "eighths", "one-four-five", "broken-chords", "five-seven"])]
+2 0 5 57
+21 thumb-under 26
+3 7 9 46
+11 arpeggios 78
+4 12 24 26
+3 four-octave-scales 80
+5 39 23 0
+0 - -1
+6 58 4 0
+0 - -1
+au-clair-de-la-lune five-fingers=16:[1, 2, 3, 4, 5] steps-skips=14:[1, 2, 3, 4, 5] quarters=16:[1, 2, 3, 4, 5] three-four=16:[1, 2, 3, 4, 5] ledger-lines=2:[9, 11]
+first left 9 left bars [9, 10, 11, 12]
+fur-elise five-fingers=47:[1, 2, 6, 15, 16] first-chords=20:[23, 26, 31, 32, 33] steps-skips=90:[1, 2, 3, 4, 5] quarters=13:[24, 28, 30, 62, 63] three-four=104:[1, 2, 3, 4, 5] loud-soft=2:[1, 78] one-octave-scale=6:[26, 27, 80, 81, 82] inversions=5:[23, 62, 70, 74, 76] chromatic=4:[80, 81, 82, 83] both-staves=87:[3, 4, 5, 7, 8] sharps-flats=60:[1, 2, 4, 5, 6] eighths=58:[3, 4, 5, 7, 8] dotted-notes=5:[61, 64, 68, 69, 72] rests-ties=48:[3, 4, 5, 7, 8] upbeats=1:[1] major-minor-chords=12:[23, 32, 34, 62, 64] one-four-five=46:[3, 4, 5, 7, 8] joined-short=13:[13, 14, 25, 26, 37] thumb-under=10:[26, 27, 28, 29, 32] two-octave-scales=4:[80, 81, 82, 83] minor-scales=10:[26, 27, 28, 29, 32] broken-chords=52:[2, 3, 4, 6, 7] moving-position=76:[3, 4, 5, 7, 8] ledger-lines=34:[4, 8, 13, 14, 18] sixteenths-groups=96:[1, 2, 3, 4, 5] dotted-eighths=12:[10, 11, 12, 29, 36] inversions-accompany=3:[64, 74, 76] first-pedal=40:[3, 4, 5, 7, 8] arpeggios=3:[78, 79, 80] sevenths-technique=2:[61, 69] ornaments=2:[24, 27] clef-changes=10:[13, 17, 31, 32, 33] triplets=5:[78, 79, 80, 81, 82] minor-harmony=13:[4, 8, 18, 22, 41] seventh-chords=6:[23, 29, 35, 66, 73] pedal-harmony=17:[4, 5, 8, 11, 12] four-octave-scales=4:[80, 81, 82, 83] octaves=3:[29, 68, 104] leaps=26:[4, 8, 11, 12, 13]
+first left 3 left bars [3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+late 23
+neither ["hand-shape", "small-parts", "finish-keep", "clef-changes", "period-style", "studies", "form", "tone-colour", "build-programme", "play-for-people", "understand-piece", "interpretation", "accompany-others", "original-works", "recital"]
+no practice 18
+no demo 22

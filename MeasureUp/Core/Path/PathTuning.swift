@@ -66,9 +66,33 @@ nonisolated enum PathTuning {
     static let touchPedalWindow = 1.0
     /// Melody over accompaniment: the melody note at least this much louder than the chord, in MIDI velocity.
     static let touchBalanceMargin = 15.0
+    /// One voice of a chord: at least this much louder than each other note.
+    static let touchVoiceMargin = 10
+    /// Phrases: the last note at least this much softer than the one before.
+    static let touchPhraseEnding = 5
+    /// Shape a phrase: the top note at least this much louder than the first and the last, and how far a note on the way may
+    /// go against the shape.
+    static let touchShapeRise = 10
+    static let touchShapeSlack = 4
+    /// The pedal of a piano that sends positions, from 0 (up) to 127: from here on it is down, and in this range half way.
+    static let pedalDown = 105
+    static let halfPedal = 25...90
 
     // MARK: Re-tests
 
     /// A passed skill comes back as "check again" when its test was last passed longer ago than this.
     static let retestDays = 21
+
+    // MARK: The learning map
+
+    /// A practised thing is learned when it is shown again this many days later.
+    static let showAgainDays = 3
+    /// The days until a learned thing is due again: after it was learned, and after each time it was shown again.
+    static let reviewDays = [7, 21, 60, 120]
+    /// A song run uses a thing when it covers this many of the bars that need it, or all of them if there are fewer.
+    static let demandBars = 4
+    /// A song with at most this many things missing is near.
+    static let nearThings = 3
+    /// A song that became ready is new for the learner for this many days, or until it is played.
+    static let freshSongDays = 7
 }

@@ -4,10 +4,10 @@ MeasureUp helps adults who learn the piano on their own. You practise real songs
 
 ## How it works for the learner
 
-- **Songs tab:** the songs that ship with the app, with the settings each one opens with. On iPad they are cards with a strip of their first bars. A song opens straight away, full screen, with the choices of its last practice, or the whole song with both hands at your own pace the first time. The practice settings open over it at any time, also during a pause and when you finish: which bars, which hands, the pace, the tempo and the view. Listen beside the bars plays them, so you hear that you picked the right place.
-- **Song practice:** the sheet music with a cursor. At my pace the music waits for each note. In time the music keeps going at the tempo you pick, and each note is marked on time, early, late or missed.
-- **Games tab:** six short games: chord sprint, chord families, ear training, note reading, progression player and rhythm tap.
-- **Path tab:** about 35 skills in five strands: technique, reading, rhythm, chords and harmony, and ear. Each skill has a test in a game, a song or a technique exercise. The app marks a skill as passed by itself when the learner passes its test, also in normal practice, and asks to check it again after a few weeks. Nothing in the songs or games is locked. The pass rules and the song difficulty are tuned in `Core/Path/PathTuning.swift`.
+- **Home** offers a first tune on three white keys. You can also go straight to Songbook. Only a piece you choose becomes your goal.
+- **Songbook** lets you search, listen and choose **Learn this piece**. **Just play** leaves your goal alone. Star favourites to keep them near the top. The Games shelf offers short exercises.
+- **Practice** starts at your saved phrase. **Play the whole piece** starts at bar one with both hands at your pace. When offered alongside Continue, this separate run keeps your place. Sheet music fits the bars to the available space. Use **Play on screen** for falling notes with piano keys.
+- **Lessons** opens the learning path. **My progress** shows your practice history and lets you pick a phrase to revisit.
 
 ## The look
 
@@ -71,4 +71,4 @@ The songs are JSON files. Read [docs/CONTENT.md](docs/CONTENT.md) before you add
 The code is under the [MIT License](LICENSE). Third-party parts keep their own licenses:
 
 - `MeasureUp/Resources/BasicPitch`: the Basic Pitch model by Spotify, Apache License 2.0 (see the LICENSE and NOTICE files next to it).
-- The bundled songs are public-domain music. Each song file names its source in `source` (often a [Mutopia Project](https://www.mutopiaproject.org) edition). The arrangements are part of this project.
+- The bundled songs are public-domain music. Each song file names its source in `source`, mostly an edition of the [Mutopia Project](https://www.mutopiaproject.org) that is free of rights (CC0). The songs in [SONG-LICENSES.md](MeasureUp/Resources/Content/SONG-LICENSES.md) keep the CC BY-SA 4.0 or CC BY 4.0 license of their edition.

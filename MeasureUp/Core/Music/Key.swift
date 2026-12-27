@@ -3,6 +3,15 @@ nonisolated struct Key: Hashable, Sendable {
 
     let tonic: Int
     let mode: Mode
+    /// F# major and C# major sound like Gb and Db, but are written with sharps. True only when the name asks for it.
+    private(set) var isWrittenInSharps = false
+
+    static func == (a: Key, b: Key) -> Bool { a.tonic == b.tonic && a.mode == b.mode }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(tonic)
+        hasher.combine(mode)
+    }
 
     init(tonic: Int, mode: Mode) {
         self.tonic = Note.pitchClass(tonic)
@@ -14,6 +23,7 @@ nonisolated struct Key: Hashable, Sendable {
         let isMinor = name.hasSuffix("m")
         guard let tonic = Note.pitchClass(named: isMinor ? name.dropLast() : Substring(name)) else { return nil }
         self.init(tonic: tonic, mode: isMinor ? .minor : .major)
+        isWrittenInSharps = ["F#", "C#", "D#m", "A#m"].contains(name)
     }
 
     static let allMajor = (0..<12).map { Key(tonic: $0, mode: .major) }
@@ -21,7 +31,7 @@ nonisolated struct Key: Hashable, Sendable {
 
     var usesFlats: Bool {
         let relativeMajor = mode == .major ? tonic : Note.pitchClass(tonic + 3)
-        return [5, 10, 3, 8, 1, 6].contains(relativeMajor)
+        return !isWrittenInSharps && [5, 10, 3, 8, 1, 6].contains(relativeMajor)
     }
 
     var name: String { Note.name(pitchClass: tonic, flats: usesFlats) + (mode == .minor ? "m" : "") }
@@ -59,11 +69,12 @@ nonisolated struct Key: Hashable, Sendable {
         diatonicChords.enumerated().map { Self.numeral(degree: $0.offset + 1, quality: $0.element.quality) }
     }
 
-    private static func numeral(degree: Int, quality: ChordQuality) -> String {
+    static func numeral(degree: Int, quality: ChordQuality) -> String {
         let roman = ["I", "II", "III", "IV", "V", "VI", "VII"][degree - 1]
         return switch quality {
         case .major: roman
         case .diminished: roman.lowercased() + "°"
+        case .dominant7: roman + "7"
         default: roman.lowercased()
         }
     }

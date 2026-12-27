@@ -1,0 +1,103 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeasureUp · At the piano</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4eb;color:#26221e;font:16px/1.52 system-ui}main{max-width:1070px;margin:auto;padding:3vw 5vw}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}strong,h1,h2,h3{font-family:Georgia,serif}strong{font-size:23px}h1{font-size:clamp(34px,5vw,58px);letter-spacing:-.04em;font-weight:400;line-height:1.04;margin:32px 0 15px}h2{font-size:27px;font-weight:400;margin:8px 0}h3{font-weight:400;font-size:23px;margin:0}small,label,.meta{font:600 12px/1.4 system-ui;letter-spacing:.07em;color:#79591d;text-transform:uppercase}select,button{font:inherit;cursor:pointer;color:inherit;background:transparent;border:1px solid #b5a990;border-radius:9px;padding:10px 14px;max-width:100%;min-height:44px}button:hover,select:hover{border-color:#806019}button:disabled{opacity:.42;cursor:default}#next{color:white;background:#312d27;border-color:transparent}nav{margin:24px 0;border-block:1px solid #d6cbb6;padding:18px 0}article{display:grid;grid-template-columns:1.3fr 1fr;gap:26px}section{padding:10px 0}aside{background:#272623;color:#f8f4eb;border-radius:14px;padding:24px}aside small{color:#e6c482}aside p{font-size:15px;margin:2px 0 14px}p{margin:7px 0 18px}.sheet{margin:20px 0 24px;display:flex;gap:3px}.sheet span{height:50px;border-left:1px solid #b5a990;flex:1;background:#e9e3d6;text-align:center;font:13px/50px Georgia}.sheet span.on{background:#91691e;color:white}.voice{padding:18px 0 10px;border-top:1px solid #c9b998;min-height:140px}.voice p{font:25px/1.32 Georgia;margin:10px 0}footer{margin-top:24px}#tune{color:#736950}#tools{margin-top:25px;padding-top:20px;border-top:1px solid #d6cbb6}#tools label{display:block}#tools select{display:block;text-transform:none;font-weight:400;letter-spacing:normal;font-size:16px;margin-top:6px;color:#26221e}#tools .row{justify-content:flex-start}#explain{margin-top:16px;font-size:15px}a{color:#78581b}#steps{display:flex;gap:6px;margin:0 0 20px}#steps i{height:3px;background:#d9ceba;flex:1}#steps i.done{background:#90681e}#foot{margin:24px 0;font-size:13px;color:#6b6258}input{accent-color:#79591d}article.solo{display:block;max-width:670px}article.solo aside,[hidden]{display:none!important}@media(max-width:700px){main{padding:20px}article{display:block}aside{margin-top:18px;padding:18px}nav{margin:18px 0}h1{margin-top:20px}select{width:100%}.sheet{gap:1px}.sheet span{font-size:11px}.voice{min-height:0}footer{gap:6px}button{padding:9px 12px}}
+</style>
+<main><header><strong>MeasureUp</strong><small>Teaching study · 01</small></header>
+<nav><select id="scene" aria-label="Scenario"></select><label><input type="checkbox" checked id="dev"> Teacher inspector</label></nav>
+<div id="steps"></div><div class="meta" id="time"></div><h1 id="title"></h1><p id="tune"></p>
+<article id="pair"><section><small>At the piano</small><h2 id="played"></h2><div class="sheet" id="bars"></div>
+<div class="voice" aria-live="polite"><small id="status"></small><p id="voice"></p></div>
+<footer><button id="prev">← Back</button><button id="next">Next moment →</button></footer></section>
+<aside><h3 id="choice"></h3><div id="trace"></div></aside></article>
+<div id="tools" hidden><h3>Try a different take</h3><p>Change one observation. The rule runs again on this moment.</p><div class="row" id="controls"></div><p id="explain"></p></div>
+<p id="foot">Concept rehearsal · Synthetic observations on bundled scores. The bar strip marks locations. Buttons move through the simulation and would not appear during practice. No recording or live piano input.</p></main>
+<script>
+const $=id=>document.getElementById(id)
+const au="Au clair de la lune",el="Für Elise",mary="Mary Had a Little Lamb"
+const stories=[
+["First keys","The first musical sentence",au,[
+["First minute",1,2,"You sit down without knowing where to start.","Find two black keys near the middle. Try the white key just to their left.","Offer a landmark","New session. No evidence yet.","Unknown ability. No placement test.","An example is available. If you already begin, move with you."],
+["A little later",1,2,"You find the opening and play the six notes with the names visible.","","Keep following","Six expected attacks in order with labels.","Good evidence of a supported sequence. Reading and fingering unknown.","Skip the completion screen. If you stop, offer to play the whole line for you."],
+["First phrase",3,4,"You stop and ask to hear the ending.","Listen for where the line settles. Join in when you like.","Model the sound","Help requested at a new ending.","The request is clear. Its cause is unknown.","Play one phrase with the lead-in, then leave room. No automatic replay."],
+["The echo",5,8,"You carry on into the repeated line.","","Leave the echo to you","The same material returns. You kept going.","One familiar pattern. No new reading sample.","Leave supports stable. At a stop, offer a quieter echo as a musical choice."]]],
+["Five minutes","A whole piece on the first visit",au,[
+["Minute 1",1,4,"You start the tune before asking for help.","","Follow","Opening aligned. No request.","Strong local match, little history.","Skip a prescribed demonstration."],
+["Minute 2",5,8,"You play the echo with the same ease.","","Skip the drill","Same music, new location.","Evidence about this return only.","No new skill credit for identical material. Watch the different exit."],
+["Minute 3",9,12,"You carry the tune through the section written for the left hand.","","Protect the phrase","Expected pitches continue at the hand change.","Cannot tell which hand played.","No fingers or hand claim. Keep the last phrase available."],
+["Minute 5",1,16,"You reach the end at your own pace with the score visible.","You played the whole tune. Want another go?","Celebrate and release","16 bars connected in one visit. No key highlights.","Strong evidence for this tune today. No chosen pulse or delay.","Playing the opening again wins. Tomorrow offer the same conditions before a demo."]]],
+["The recurring join","The space before bar 9",au,[
+["Take 1 · still playing",8,10,"A long gap before bar 9. You carry on.","","Wait","Gap beyond the written long note. One opportunity.","Possible search, intentional breath or distraction.","Watch the exit. Never interrupt a successful recovery."],
+["Take 2 · still playing",8,10,"You pause at the same place and continue to the end.","","Wait until you stop","Two comparable arrivals. The music is still moving.","Repeated gap. No diagnosis.","Even strong evidence waits until the take ends."],
+["At rest · after take 2",8,10,"The last note has sounded. You pause.","","","","",""],
+["You choose the join",8,10,"You start one bar earlier and carry the tune through bar 10.","","Let the drill dissolve","The join worked with a nearby start.","Local success. Longer approach untested.","If you keep playing, follow to the end. When ready, try from the echo."],
+["Later · from the echo",5,13,"You get through bar 9 without the long gap and reach the returning melody.","That change flowed from the echo this time.","Retire the suggestion","Same support, longer lead-in. Entry and exit connected.","Encouraging in context. Durability unknown.","No second repair. Listen for it on a later natural play."]]],
+["An ambitious goal","The part you came to play",el,[
+["First visit",1,2,"You choose the original piece. The opening is familiar by ear.","Try just the opening if you like. You can keep going.","Honour the goal","104 bars, 39 detected demands. The first left entry is in bar 3.","These are properties of the score.","Offer to hear the opening. Leave the entire piece playable."],
+["First attempt",2,4,"You can play the tune, then twice stop when the bass enters.","Hear where the low note answers. Try just that landing with the tune.","Reduce one demand","Two breakdowns at the entry. Right part alone worked.","Coordination is plausible. Bass reading also possible.","Demonstrate the two parts. Try a single bass arrival as a temporary exercise."],
+["Next visit",1,5,"You can land the bass but lose the rest of the figure.","Would you like to try the left part alone, then join it back in?","Test the missing part","Skeleton succeeded. Full texture did not.","No basis to assign a general weakness.","If the left works alone, restore the right at a slower pulse. Offer Mary for simpler coordinated arrivals only if wanted."],
+["A later success",1,5,"You play the opening in its written texture.","You have the opening. Keep going, or enjoy it again.","Name the achievement","Bars 1–5 at a chosen pace.","Later leaps and fast runs remain untested.","Keep this personal milestone separate from the complete work."]]],
+["Two weeks away","What comes back?",au,[
+["Day 15",1,4,"Last visit you played the whole tune with the score. Bar 9 improved after a short repair.","Try the opening before you listen, if you like.","Invite a first attempt","14 days since the last connected take.","Current ability unknown. Absence is no error.","Keep the same score. Listening first is fine and changes what we can infer."],
+["First attempt",1,8,"The opening flows without a demonstration.","","Keep following","First eight bars returned with the same support.","Evidence for the opening only.","Watch the old join without drawing attention to it."],
+["At the change",8,10,"One hesitation, then you carry on.","","Discard the old prescription","One current gap, two old ones followed by success.","The earlier repair closed that episode.","No resurrection from one slip. Offer a lead-in if you ask."],
+["After the ending",1,16,"You finish without stopping for help.","You brought the tune back after two weeks.","Recognise retention","Connected return with notation. One hesitation.","Retained with the score. Unassisted memory unknown.","Offer a favourite or finish. No queue of missed practice."]]],
+["Just play","An evening with a favourite",mary,[
+["Favourite · whole piece",1,8,"You choose to play for pleasure.","","Respect the choice","Explicit play-through. Favourite is a preference.","No permission to coach inferred.","Keep the score still or follow quietly. No assessment task."],
+["Second time",3,5,"The same chord sounds different twice. You keep the beat.","","Do nothing","A discrepancy, no help request.","Variation and mistakes are both possible.","No hint, focus, skill downgrade or next-day assignment."],
+["At the end",1,8,"You start again immediately.","","Stay out of the way","A new opening.","Repeat is an action, not an emotion.","Allow another take. Preserve the learning bookmark."]]],
+["Six months","From following to choosing",au,[
+["Day 1",1,4,"You learn a phrase with key names and a demonstration.","Listen to the ending. Can you make it sound finished?","Invite listening","A supported first phrase.","No independent reading evidence.","Try the echo without changing the display."],
+["Week 1",1,16,"You return and play the tune from notation without key names.","","Reduce prompting","Delayed supported-to-score-only success.","A familiar piece can be memorised.","On a reading day offer a fresh short melody before playback."],
+["Month 1",1,4,"You play the familiar tune well. A new printed phrase with similar steps stalls.","Look at the direction of the next three notes. Which way do they go?","Teach the difference","One first encounter on new material. Familiar tune still fluent.","Possible reading bottleneck. A single item is weak evidence.","Use a different short phrase later. Keep the familiar tune yours.",mary],
+["Month 6",1,5,"You identify a join yourself, start just before it and carry on into the next line.","","Hand over the practice decision","Self-selected repair and successful return, plus several fresh reading samples.","Growing independence in the sampled tasks. No global rating.","Offer the full score and tools on request. Ask which sound you want next.",el]]]]
+
+let s=2,i=0,alternate=false
+const fields=[["Intent","Learn","Just play"],["Input","Stable MIDI","Unclear mic"],["Disruptions","Two","One","None"],["Music","At rest","Still playing"],["Last offer","None","Declined","Tried twice"],["Approach","From bar 5","Start at 9","One of each"]]
+fields.forEach(([label,...options],n)=>{$("controls").insertAdjacentHTML("beforeend",'<label>'+label+'<select id="f'+n+'">'+options.map(x=>'<option>'+x+'</option>').join("")+'</select></label>')})
+function decide(){
+let [fun,mic,gaps,playing,prior,approach]=fields.map((_,n)=>$("f"+n).selectedIndex)
+let data=[fun?"Pleasure":"Learning",mic?"Unclear microphone":"Stable MIDI",(2-gaps)+" disruptions",playing?"playing":"at rest",["no earlier offer","declined","two unsuccessful repairs"][prior],["from the echo","starting at 9","mixed approaches"][approach]].join(" · ")
+let action=(voice,name,belief,change)=>[voice,name,data,belief,change]
+if(fun)return action("","Respect play-through","Intent is explicit.","No unsolicited help. A direct request can reopen coaching.")
+if(mic)return action("","Abstain","Lost detection could explain the gap.","Exclude from recurrence. Offer an input check only if requested or tracking fails persistently.")
+if(playing)return action("","Protect the phrase","The learner is continuing.","Reconsider only at rest. Do not speak over the music.")
+if(prior===1)return action("","Honour the decline","Same suggestion already declined.","No new suggestion for this change today unless requested.")
+if(gaps)return action("","Leave space",gaps===1?"One gap has several explanations.":"No current recurrence.","A new comparable gap with a real disruption could warrant an offer.")
+if(approach===2)return action("","Keep the attempts separate","One cold start and one traversal. Neither has repeated.","Wait for another comparable attempt. Do not prescribe a repair yet.")
+if(prior===2)return action("Would you like to hear the change, or leave it for today?","Change approach","Two local tries did not restore flow.","Do not loop the same task. Demonstrate on request, then return or stop.")
+if(approach===1)return action("Would you like to hear how the middle line begins? Then try starting here again.","Offer a starting landmark","Two difficult starts. Neither attempt crossed from bar 8. The delay is measured after an agreed start cue.","A lead-in may help orientation. Check a fresh start at 9 later. No transition claim.")
+return action("Both times, the tune paused before bar 9. Try from the last long note and carry on through the change?","Offer bars 8–10","Repeated disruption, uncertain cause. No evidence of incorrect fingering.","Avoid a hand switch or slower pulse by default. Check the join from bar 5 after a local success.")
+}
+stories.forEach(([name],n)=>$("scene").add(new Option((n+1)+"   "+name,n)))
+function render(){
+let [,title,piece,frames]=stories[s],f=frames[i],lab=s===2&&i===2
+let [time,a,b,played,voice,choice,evidence,confidence,next,other]=f
+if(lab){
+ [voice,choice,evidence,confidence,next]=decide()
+ if($("f5").selectedIndex===1)a=9
+ if($("f3").selectedIndex)time="Take 2 · still playing"
+}
+if(s===2&&alternate&&i===3){
+ time="You ask for a landmark";a=9;b=12;played="You hear the start of the middle line and come in at bar 9.";voice="";choice="Leave room to start";evidence="Entry succeeded after a demonstration.";confidence="The sound gave you a reference. There was no approach from bar 8.";next="Try a fresh start later, before hearing the example."
+}
+if(s===2&&alternate&&i===4){
+ time="Another day";a=9;b=12;played="You begin the middle line by yourself and carry on.";voice="You found that opening on your own today.";choice="Close the starting question";evidence="Fresh start at 9 without a demo, with the score.";confidence="Evidence for orientation at this landmark. The join is still unknown.";next="Leave the next full play-through alone."
+}
+$("scene").value=s;$("steps").innerHTML=frames.map((_,n)=>'<i class="'+(n<=i?'done':'')+'"></i>').join("")
+$("time").textContent=time+"   ·   "+(i+1)+" / "+frames.length
+$("title").textContent=title;$("tune").textContent=(other||piece)+"    /    Bars "+a+"–"+b
+$("played").textContent=lab&&$("f3").selectedIndex?"You carry on past the change.":lab?"You finish the take and pause.":played
+$("bars").innerHTML=Array.from({length:(other||piece)===mary?8:16},(_,n)=>'<span class="'+(n+1>=a&&n+1<=b?'on':'')+'">'+(n+1)+'</span>').join("")
+$("status").textContent=voice?"Teacher":"No prompt"
+$("voice").textContent=voice?"“"+voice+"”":"The score stays in view."
+$("choice").textContent=choice;$("trace").innerHTML=["Evidence","Confidence & limits","Alternative or next check"].map((k,n)=>'<small>'+k+'</small><p>'+[evidence,confidence,next][n]+'</p>').join("")
+$("prev").disabled=!i;$("pair").classList.toggle("solo",!$("dev").checked)
+$("tools").hidden=!lab||!$("dev").checked
+$("explain").textContent="The next scenes explore a voluntary repair. Change the approach to compare a fresh start with a join. These rules are proposals."
+$("next").textContent=i===frames.length-1?"Replay ↻":lab?($("f5").selectedIndex===1?"Explore a fresh start →":"Explore the repair →"):"Next moment →"
+}
+$("next").onclick=()=>{if(s===2&&i===2)alternate=$("f5").selectedIndex===1;i=(i+1)%stories[s][3].length;render()}
+$("prev").onclick=()=>{if(i)i--;render()}
+$("scene").onchange=()=>{s=+$("scene").value;i=0;fields.forEach((_,n)=>$("f"+n).selectedIndex=0);render()}
+$("controls").onchange=$("dev").onchange=render;render()
+</script></html>

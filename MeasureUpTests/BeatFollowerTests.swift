@@ -191,6 +191,6 @@ struct HeldNoteTests {
 struct SlowerTempoTests {
     @Test(arguments: [(0.6, 0.5), (0.5, 0.4), (0.4, 0.4), (0.45, 0.4), (1, 0.9)])
     func stepsDownToTheSlowest(tempo: Double, slower: Double) {
-        #expect(SongPracticeView.slower(than: tempo) == slower)
+        #expect(PracticeSettings.slower(than: tempo) == slower)
     }
 }

@@ -1,695 +1,176 @@
 {
- "id": "gymnopedie-1",
- "title": "Gymnopédie No. 1 (first part)",
- "composer": "Erik Satie",
- "arranger": "MeasureUp",
- "source": "Satie, Gymnopédie No. 1 (1888, public domain), bars 1-21, notes from the Mutopia Project edition (ftp/SatieE/gymnopedie_1, from the Dover reprint). Left-hand chords in bars 9-12 and 19-21 revoiced below the melody for one voice per hand.",
- "key": "D",
- "timeSignature": [
-  3,
-  4
- ],
- "tempo": 66,
- "chords": [
-  {
-   "start": 0,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 3,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 6,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 9,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 12,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 15,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 18,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 21,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 24,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 27,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 30,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 33,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 36,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 39,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 42,
-   "name": "Gmaj7"
-  },
-  {
-   "start": 45,
-   "name": "Dmaj7"
-  },
-  {
-   "start": 48,
-   "name": "F#m"
-  },
-  {
-   "start": 51,
-   "name": "Bm"
-  },
-  {
-   "start": 54,
-   "name": "Em"
-  },
-  {
-   "start": 57,
-   "name": "Em7"
-  },
-  {
-   "start": 60,
-   "name": "Dm"
-  }
- ],
- "events": [
-  {
-   "start": 0,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 1,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 3,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 4,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 6,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 7,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 9,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 10,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 12,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 13,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 13,
-   "beats": 1,
-   "midi": [
-    78
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 14,
-   "beats": 1,
-   "midi": [
-    81
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 15,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 15,
-   "beats": 1,
-   "midi": [
-    79
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 16,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 16,
-   "beats": 1,
-   "midi": [
-    78
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 17,
-   "beats": 1,
-   "midi": [
-    73
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 18,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 18,
-   "beats": 1,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 19,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 19,
-   "beats": 1,
-   "midi": [
-    73
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 20,
-   "beats": 1,
-   "midi": [
-    74
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 21,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 21,
-   "beats": 3,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 22,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 24,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 24,
-   "beats": 3,
-   "midi": [
-    66
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 25,
-   "beats": 2,
-   "midi": [
-    59,
-    62
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 27,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 27,
-   "beats": 3,
-   "midi": [
-    66
-   ],
-   "hand": "R",
-   "tie": true
-  },
-  {
-   "start": 28,
-   "beats": 2,
-   "midi": [
-    57,
-    61
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 30,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 30,
-   "beats": 3,
-   "midi": [
-    66
-   ],
-   "hand": "R",
-   "tie": true
-  },
-  {
-   "start": 31,
-   "beats": 2,
-   "midi": [
-    59,
-    62
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 33,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 33,
-   "beats": 3,
-   "midi": [
-    66
-   ],
-   "hand": "R",
-   "tie": true
-  },
-  {
-   "start": 34,
-   "beats": 2,
-   "midi": [
-    57,
-    61
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 36,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 37,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 37,
-   "beats": 1,
-   "midi": [
-    78
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 38,
-   "beats": 1,
-   "midi": [
-    81
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 39,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 39,
-   "beats": 1,
-   "midi": [
-    79
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 40,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 40,
-   "beats": 1,
-   "midi": [
-    78
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 41,
-   "beats": 1,
-   "midi": [
-    73
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 42,
-   "beats": 1,
-   "midi": [
-    43
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 42,
-   "beats": 1,
-   "midi": [
-    71
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 43,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 43,
-   "beats": 1,
-   "midi": [
-    73
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 44,
-   "beats": 1,
-   "midi": [
-    74
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 45,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 45,
-   "beats": 3,
-   "midi": [
-    69
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 46,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 48,
-   "beats": 1,
-   "midi": [
-    42
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 48,
-   "beats": 3,
-   "midi": [
-    73
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 49,
-   "beats": 2,
-   "midi": [
-    57,
-    61,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 51,
-   "beats": 1,
-   "midi": [
-    35
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 51,
-   "beats": 3,
-   "midi": [
-    78
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 52,
-   "beats": 2,
-   "midi": [
-    59,
-    62,
-    66
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 54,
-   "beats": 1,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 54,
-   "beats": 3,
-   "midi": [
-    64
-   ],
-   "hand": "R"
-  },
-  {
-   "start": 55,
-   "beats": 2,
-   "midi": [
-    55,
-    59
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 57,
-   "beats": 1,
-   "midi": [
-    40
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 57,
-   "beats": 3,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "tie": true
-  },
-  {
-   "start": 58,
-   "beats": 2,
-   "midi": [
-    55,
-    59,
-    62
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 60,
-   "beats": 1,
-   "midi": [
-    38
-   ],
-   "hand": "L"
-  },
-  {
-   "start": 60,
-   "beats": 3,
-   "midi": [
-    64
-   ],
-   "hand": "R",
-   "tie": true
-  },
-  {
-   "start": 61,
-   "beats": 2,
-   "midi": [
-    53,
-    57,
-    62
-   ],
-   "hand": "L"
-  }
- ]
+  "id": "gymnopedie-1",
+  "title": "Gymnopédie No. 1",
+  "composer": "Erik Satie",
+  "source": "Trois gymnopédies, No. 1. Notes from the Mutopia Project edition (mutopiaproject.org, ftp/SatieE/gymnopedie_1), typeset by Evin Robertson, after Dover Edition, CC0. Grade: RCM Piano Syllabus 2015, Level 8.",
+  "key": "D",
+  "timeSignature": [3, 4],
+  "tempo": 69,
+  "stage": 5,
+  "marks": [
+    {"kind": "crescendo", "start": 13, "end": 19},
+    {"kind": "pp", "start": 13},
+    {"kind": "slur", "start": 13, "end": 27, "hand": "R"},
+    {"kind": "diminuendo", "start": 20, "end": 24},
+    {"kind": "f", "start": 25},
+    {"kind": "pp", "start": 37},
+    {"kind": "slur", "start": 37, "end": 57, "hand": "R"},
+    {"kind": "diminuendo", "start": 45, "end": 54},
+    {"kind": "crescendo", "start": 63, "end": 64},
+    {"kind": "slur", "start": 63, "end": 77, "hand": "R"},
+    {"kind": "p", "start": 64},
+    {"kind": "diminuendo", "start": 72, "end": 75},
+    {"kind": "crescendo", "start": 77, "end": 83},
+    {"kind": "slur", "start": 77, "end": 92, "hand": "R"},
+    {"kind": "diminuendo", "start": 84, "end": 87},
+    {"kind": "crescendo", "start": 93, "end": 96},
+    {"kind": "slur", "start": 93, "end": 117, "hand": "R"},
+    {"kind": "diminuendo", "start": 107, "end": 114}
+  ],
+  "events": [
+    {"start": 0, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 1, "beats": 2, "midi": [59, 62, 66], "hand": "R"},
+    {"start": 3, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 4, "beats": 2, "midi": [57, 61, 66], "hand": "R"},
+    {"start": 6, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 7, "beats": 2, "midi": [59, 62, 66], "hand": "R"},
+    {"start": 9, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 10, "beats": 2, "midi": [57, 61, 66], "hand": "R"},
+    {"start": 12, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 13, "beats": 1, "midi": [78], "hand": "R"},
+    {"start": 13, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 14, "beats": 1, "midi": [81], "hand": "R"},
+    {"start": 15, "beats": 1, "midi": [79], "hand": "R"},
+    {"start": 15, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 16, "beats": 1, "midi": [78], "hand": "R"},
+    {"start": 16, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 17, "beats": 1, "midi": [73], "hand": "R"},
+    {"start": 18, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 18, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 19, "beats": 1, "midi": [73], "hand": "R"},
+    {"start": 19, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 20, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 21, "beats": 3, "midi": [69], "hand": "R"},
+    {"start": 21, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 22, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 24, "beats": 3, "midi": [66], "hand": "R"},
+    {"start": 24, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 25, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 27, "beats": 3, "midi": [66], "hand": "R", "tie": true},
+    {"start": 27, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 28, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 30, "beats": 3, "midi": [66], "hand": "R", "tie": true},
+    {"start": 30, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 31, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 33, "beats": 3, "midi": [66], "hand": "R", "tie": true},
+    {"start": 33, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 34, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 36, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 37, "beats": 1, "midi": [78], "hand": "R"},
+    {"start": 37, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 38, "beats": 1, "midi": [81], "hand": "R"},
+    {"start": 39, "beats": 1, "midi": [79], "hand": "R"},
+    {"start": 39, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 40, "beats": 1, "midi": [78], "hand": "R"},
+    {"start": 40, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 41, "beats": 1, "midi": [73], "hand": "R"},
+    {"start": 42, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 42, "beats": 3, "midi": [43], "hand": "L"},
+    {"start": 43, "beats": 1, "midi": [73], "hand": "R"},
+    {"start": 43, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 44, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 45, "beats": 3, "midi": [69], "hand": "R"},
+    {"start": 45, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 46, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 48, "beats": 3, "midi": [73], "hand": "R"},
+    {"start": 48, "beats": 3, "midi": [42], "hand": "L"},
+    {"start": 49, "beats": 2, "midi": [57, 61, 66], "hand": "R", "voice": 2},
+    {"start": 51, "beats": 3, "midi": [78], "hand": "R"},
+    {"start": 51, "beats": 3, "midi": [35], "hand": "L"},
+    {"start": 52, "beats": 2, "midi": [59, 62, 66], "hand": "R", "voice": 2},
+    {"start": 54, "beats": 3, "midi": [64], "hand": "R"},
+    {"start": 54, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 55, "beats": 2, "midi": [55, 59], "hand": "R", "voice": 2, "staff": "L"},
+    {"start": 57, "beats": 3, "midi": [64], "hand": "R", "tie": true},
+    {"start": 57, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 58, "beats": 2, "midi": [59, 62, 67], "hand": "R", "voice": 2, "staff": "L"},
+    {"start": 60, "beats": 3, "midi": [64], "hand": "R", "tie": true},
+    {"start": 60, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 61, "beats": 2, "midi": [53, 57, 62], "hand": "R", "voice": 2, "staff": "L", "names": ["F", "A", "D"]},
+    {"start": 63, "beats": 1, "midi": [69], "hand": "R"},
+    {"start": 63, "beats": 3, "midi": [33], "hand": "L"},
+    {"start": 64, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 64, "beats": 2, "midi": [57, 60, 64], "hand": "R", "voice": 2, "staff": "L", "names": ["A", "C", "E"]},
+    {"start": 65, "beats": 1, "midi": [72], "hand": "R", "names": ["C"]},
+    {"start": 66, "beats": 1, "midi": [76], "hand": "R"},
+    {"start": 66, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 67, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 67, "beats": 2, "midi": [55, 59, 64], "hand": "R", "voice": 2, "staff": "L"},
+    {"start": 68, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 69, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 69, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 70, "beats": 1, "midi": [72], "hand": "R", "names": ["C"]},
+    {"start": 70, "beats": 2, "midi": [50, 55, 59, 64], "hand": "R", "voice": 2, "staff": "L"},
+    {"start": 71, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 72, "beats": 3, "midi": [74], "hand": "R"},
+    {"start": 72, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 73, "beats": 2, "midi": [48, 52, 57, 62], "hand": "R", "voice": 2, "staff": "L", "names": ["C", "E", "A", "D"]},
+    {"start": 75, "beats": 2, "midi": [74], "hand": "R", "tie": true},
+    {"start": 75, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 76, "beats": 2, "midi": [48, 54, 57, 62], "hand": "R", "voice": 2, "staff": "L", "names": ["C", "F#", "A", "D"]},
+    {"start": 77, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 78, "beats": 1, "midi": [76], "hand": "R"},
+    {"start": 78, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 79, "beats": 1, "midi": [77], "hand": "R", "names": ["F"]},
+    {"start": 79, "beats": 2, "midi": [57, 60, 65], "hand": "R", "voice": 2, "staff": "L", "names": ["A", "C", "F"]},
+    {"start": 80, "beats": 1, "midi": [79], "hand": "R"},
+    {"start": 81, "beats": 1, "midi": [81], "hand": "R"},
+    {"start": 81, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 82, "beats": 1, "midi": [72], "hand": "R", "names": ["C"]},
+    {"start": 82, "beats": 2, "midi": [57, 60, 64], "hand": "R", "voice": 2, "staff": "L", "names": ["A", "C", "E"]},
+    {"start": 83, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 84, "beats": 1, "midi": [76], "hand": "R"},
+    {"start": 84, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 85, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 85, "beats": 2, "midi": [50, 55, 59, 64], "hand": "R", "voice": 2, "staff": "L"},
+    {"start": 86, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 87, "beats": 3, "midi": [74], "hand": "R"},
+    {"start": 87, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 88, "beats": 2, "midi": [48, 52, 57, 62], "hand": "R", "voice": 2, "staff": "L", "names": ["C", "E", "A", "D"]},
+    {"start": 90, "beats": 2, "midi": [74], "hand": "R", "tie": true},
+    {"start": 90, "beats": 3, "midi": [38], "hand": "L"},
+    {"start": 91, "beats": 2, "midi": [48, 54, 57, 62], "hand": "R", "voice": 2, "staff": "L", "names": ["C", "F#", "A", "D"]},
+    {"start": 92, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 93, "beats": 3, "midi": [79], "hand": "R"},
+    {"start": 93, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 94, "beats": 2, "midi": [59, 64, 67], "hand": "R", "voice": 2},
+    {"start": 96, "beats": 3, "midi": [77], "hand": "R", "names": ["F"]},
+    {"start": 96, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 97, "beats": 2, "midi": [57, 62, 65, 69], "hand": "R", "voice": 2, "names": ["A", "D", "F", "A"]},
+    {"start": 99, "beats": 1, "midi": [71], "hand": "R"},
+    {"start": 99, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 100, "beats": 1, "midi": [72], "hand": "R", "names": ["C"]},
+    {"start": 100, "beats": 2, "midi": [57, 60, 65], "hand": "R", "voice": 2, "names": ["A", "C", "F"]},
+    {"start": 101, "beats": 1, "midi": [77], "hand": "R", "names": ["F"]},
+    {"start": 102, "beats": 1, "midi": [76], "hand": "R"},
+    {"start": 102, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 103, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 103, "beats": 2, "midi": [60, 64, 69], "hand": "R", "voice": 2, "names": ["C", "E", "A"]},
+    {"start": 104, "beats": 1, "midi": [72], "hand": "R", "names": ["C"]},
+    {"start": 105, "beats": 1, "midi": [76], "hand": "R"},
+    {"start": 105, "beats": 3, "midi": [40], "hand": "L"},
+    {"start": 106, "beats": 1, "midi": [74], "hand": "R"},
+    {"start": 106, "beats": 2, "midi": [57, 60, 65, 69], "hand": "R", "voice": 2, "names": ["A", "C", "F", "A"]},
+    {"start": 107, "beats": 1, "midi": [72], "hand": "R", "names": ["C"]},
+    {"start": 108, "beats": 3, "midi": [65], "hand": "R", "names": ["F"]},
+    {"start": 108, "beats": 3, "midi": [40], "hand": "L", "voice": 2},
+    {"start": 109, "beats": 1, "midi": [57, 62], "hand": "R", "voice": 2},
+    {"start": 109, "beats": 1, "midi": [47], "hand": "L"},
+    {"start": 110, "beats": 1, "midi": [59, 62, 67], "hand": "R", "voice": 2},
+    {"start": 110, "beats": 1, "midi": [52], "hand": "L"},
+    {"start": 111, "beats": 3, "midi": [60, 64, 69, 72], "hand": "R", "names": ["C", "E", "A", "C"]},
+    {"start": 111, "beats": 3, "midi": [45, 55], "hand": "L"},
+    {"start": 114, "beats": 3, "midi": [62, 65, 69, 74], "hand": "R", "names": ["D", "F", "A", "D"]},
+    {"start": 114, "beats": 3, "midi": [38, 45, 50], "hand": "L"}
+  ]
 }

@@ -29,6 +29,17 @@ struct PracticeSettingsTests {
         #expect(PracticeSettings.saved(for: score, in: defaults) == picked)
     }
 
+    @Test func justPlayStartsWholeAndLeavesTheSavedPassageIntact() {
+        let defaults = emptyDefaults()
+        let picked = PracticeSettings(bars: 2...3, hands: .right, tempo: 0.8, inTime: true, click: true, view: .fallingNotes,
+                                      repeats: true, playsOtherHand: true)
+        picked.save(for: score, in: defaults)
+        let whole = PracticeSettings.playThrough(score, in: defaults)
+        #expect(whole == PracticeSettings(bars: 1...4, hands: .both, tempo: 0.8, inTime: false, click: false, view: .fallingNotes,
+                                          repeats: false, playsOtherHand: false))
+        #expect(PracticeSettings.saved(for: score, in: defaults) == picked)
+    }
+
     /// The keys of the old setup screen, so the choices a learner made before the settings sheet still count.
     @Test func readsTheChoicesOfTheOldSetupScreen() {
         let defaults = emptyDefaults()
