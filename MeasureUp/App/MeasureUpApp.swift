@@ -60,7 +60,10 @@ final class AppEnvironment {
         microphone = MicrophoneListener(input: noteInput, sound: sound)
         progress = ProgressStore(context: container.mainContext)
         noteInput.sound = sound
-        if Self.isUITesting { try? FileManager.default.removeItem(at: Self.importedSongs) }
+        if Self.isUITesting {
+            try? FileManager.default.removeItem(at: Self.importedSongs)
+            try? FileManager.default.removeItem(at: TakeRecorder.standardFile)
+        }
         library.addImported(from: Self.importedSongs)
         // After the songs are loaded, because saving adds the song to the library.
         if Self.isUITesting, CommandLine.arguments.contains("-withImportedSong"), var song = library.songs.first(where: { $0.id == "ode-to-joy" }) {
