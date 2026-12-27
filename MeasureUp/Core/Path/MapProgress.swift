@@ -110,6 +110,16 @@ enum MapProgress {
         /// The day each skill of the old path and each learned thing (`recordKey`) was last passed.
         var passed: [String: Date] = [:]
         var songs: [DemandingSong] = []
+        /// Runs from then on count only for what the hands played. Earlier ones count for both hands.
+        var handsCountFrom = Date.distantFuture
+    }
+
+    /// The day the app first started with that rule, saved then and never moved.
+    static func handsCountFrom(in defaults: UserDefaults = .standard, now: Date = .now) -> Date {
+        let key = "map.handsCountFrom"
+        if let saved = defaults.object(forKey: key) as? Date { return saved }
+        defaults.set(now, forKey: key)
+        return now
     }
 
     /// The name a learned thing is saved under, next to the skills of the old path.
@@ -122,7 +132,7 @@ enum MapProgress {
             let runs = plays[TodayItem.song(song.score).key] ?? []
             guard !runs.isEmpty else { continue }
             for demand in song.demands.demands {
-                songUses[demand.thing, default: []] += runs.filter { uses(demand, in: $0) }.map(\.date)
+                songUses[demand.thing, default: []] += runs.filter { uses(demand, in: $0, handsCountFrom: history.handsCountFrom) }.map(\.date)
             }
         }
         return Dictionary(uniqueKeysWithValues: map.things.map { thing in
@@ -130,11 +140,16 @@ enum MapProgress {
         })
     }
 
-    /// A clean run in time over the bars that need the thing, or over enough of them.
-    private static func uses(_ demand: SongDemands.Demand, in play: PlayRecord) -> Bool {
+    /// A clean run in time over the bars that need the thing, or over enough of them, with the hand that plays it there.
+    private static func uses(_ demand: SongDemands.Demand, in play: PlayRecord, handsCountFrom: Date) -> Bool {
         guard play.result >= PathTuning.songCleanShare, (play.tempo ?? 0) >= PathTuning.songTempo - 0.001,
               let first = play.firstBar, let last = play.lastBar, first <= last else { return false }
-        return demand.bars.filter { (first...last).contains($0) }.count >= min(demand.bars.count, PathTuning.demandBars)
+        let played = switch play.date < handsCountFrom ? nil : play.hands.flatMap(Hands.init(rawValue:)) {
+        case .right: demand.right
+        case .left: demand.left
+        case .both, nil: demand.bars
+        }
+        return played.filter { (first...last).contains($0) }.count >= min(demand.bars.count, PathTuning.demandBars)
     }
 
     private static func progress(of thing: Thing, plays: [String: [PlayRecord]], uses: [Date], passed: [String: Date],
