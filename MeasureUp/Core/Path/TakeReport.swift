@@ -1,0 +1,150 @@
+import Foundation
+
+/// One recorded take as the developer inspector shows it. Calculated from the saved takes, never stored.
+struct TakeReport: Identifiable {
+    struct Passage: Identifiable {
+        let attempt: Attempt
+        /// "Would offer · …" or "Silent · …".
+        let decision: String
+        /// Recovered attempts at this bar, up to and including this take.
+        let recovered: Int
+
+        var id: Int { attempt.bar }
+        var title: String { "Bar \(attempt.bar) · \(attempt.entry.name) · \(attempt.result.name)" }
+        var recoveredLine: String { "Recovered at bar \(attempt.bar) so far · \(recovered)" }
+    }
+
+    let take: Take
+    /// The take before this one, which decides whether a key before the start was left over from it.
+    let previous: Take?
+    let passages: [Passage]
+    /// The offer that is due after this take, when none of its passages shows it.
+    let outstanding: String?
+
+    var id: Date { take.date }
+
+    /// Why the rules leave this take out, if they do.
+    var notJudged: String? {
+        let reason = take.isExercise ? "Exercise" : take.tempo != nil ? "Practice in time" : take.hands != .both ? "One hand" : nil
+        return reason.map { "Not judged · \($0)" }
+    }
+
+    var title: String {
+        let date = take.date.formatted(.dateTime.day().month(.abbreviated).hour().minute().second())
+        let sources = Set(take.presses.map(\.source))
+        let input = sources.contains(.midi) ? "MIDI" : sources.contains(.microphone) ? "Microphone" : "Screen keys"
+        let bars = take.bars.count == 1 ? "Bar \(take.bars.lowerBound)" : "Bars \(take.bars.lowerBound)–\(take.bars.upperBound)"
+        let ending = switch take.ended {
+        case .finished: "Finished"
+        case .restarted: "Restart"
+        case .left: "Left practice"
+        case .background: "App in background"
+        }
+        return [date, input, bars, ending].joined(separator: " · ")
+    }
+
+    /// Newest first. `takes` are in the order they were saved. Later takes do not change what an earlier one says.
+    static func reports(for takes: [Take], score: Score) -> [TakeReport] {
+        var history: [Attempt] = []
+        var previous: Take?
+        return takes.map { take in
+            let attempts = PassageTeacher.attempts(in: take, after: previous, score: score)
+            history += attempts
+            let due = PassageTeacher.dueOffer(after: history)
+            let offer = due.map { offerLine(bar: $0.bar, entry: $0.entry) }
+            let passages = attempts.map { attempt in
+                Passage(attempt: attempt, decision: decision(on: attempt, after: history),
+                        recovered: history.count { $0.bar == attempt.bar && $0.result == .recovered })
+            }
+            defer { previous = take }
+            return TakeReport(take: take, previous: previous, passages: passages,
+                              outstanding: passages.contains { $0.decision == offer } ? nil : offer)
+        }.reversed()
+    }
+
+    private static func decision(on attempt: Attempt, after history: [Attempt]) -> String {
+        switch attempt.result {
+        case .clean: return "Silent · Clean"
+        case .recovered: return "Silent · Recovered"
+        case .notSure: return "Silent · Not sure"
+        case .broken: break
+        }
+        let same = history.filter { $0.bar == attempt.bar && $0.entry == attempt.entry }
+        guard PassageTeacher.dueOffer(after: same) != nil, let due = PassageTeacher.dueOffer(after: history) else {
+            return "Silent · First break"
+        }
+        if due.bar != attempt.bar { return "Silent · Bar \(due.bar) first" }
+        if due.entry != attempt.entry { return "Silent · \(due.entry.name) first" }
+        return offerLine(bar: attempt.bar, entry: attempt.entry)
+    }
+
+    private static func offerLine(bar: Int, entry: Attempt.Entry) -> String {
+        // A join needs the bar before it too.
+        "Would offer · Practise bars \(bar - (entry == .join ? 1 : 0))–\(bar + 1)"
+    }
+
+    /// The take and how it was judged, to keep as a test take.
+    var copyText: String {
+        struct Copy: Encodable {
+            struct Judgement: Encodable {
+                let bar: Int
+                let entry, result, reason, decision: String
+                let recoveredSoFar: Int
+            }
+            let previousTake: Take?
+            let take: Take
+            let judgements: [Judgement]
+            let outstandingOffer: String?
+        }
+        let copy = Copy(previousTake: previous, take: take, judgements: passages.map {
+            .init(bar: $0.attempt.bar, entry: "\($0.attempt.entry)", result: "\($0.attempt.result)",
+                  reason: "\($0.attempt.reason)", decision: $0.decision, recoveredSoFar: $0.recovered)
+        }, outstandingOffer: outstanding)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return (try? encoder.encode(copy)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+}
+
+extension Attempt.Entry {
+    var name: String {
+        switch self {
+        case .start: "Start"
+        case .join: "Join"
+        }
+    }
+}
+
+extension Attempt.Result {
+    var name: String {
+        switch self {
+        case .clean: "Clean"
+        case .recovered: "Recovered"
+        case .broken: "Broken"
+        case .notSure: "Not sure"
+        }
+    }
+}
+
+extension Attempt {
+    /// The reason in plain words.
+    var explanation: String {
+        switch reason {
+        case .firstTry: "Right at the first try."
+        case .wrongKey: "A wrong key, then played on."
+        case .longGap: "A long wait, then played on."
+        case .groupSkipped: "The repeated notes skipped, played on."
+        case .startedOver: "Got stuck, started over, then clean."
+        case .stopped: result == .broken ? "Got stuck, then stopped." : "Stopped too early to judge."
+        case .moreMistakes: "More mistakes, but played on."
+        case .wrongKeyBeforeStart: "A wrong key just before the start."
+        case .interrupted: "Paused to listen, change settings or leave."
+        case .unclearApproach: "Unclear how the bar was reached."
+        case .gapTooLong: "The wait was too long to judge."
+        case .unknownPace: "Too few notes to know the pace."
+        case .microphone: "Trouble heard by microphone."
+        case .repeatedNoteSkipped: "One repeated note skipped, played on."
+        case .laterSlip: "A slip after a clean first note."
+        }
+    }
+}
