@@ -158,6 +158,7 @@ extension Attempt {
         case .unknownPace: "Too few notes to know the pace."
         case .microphone: "Trouble heard by microphone."
         case .repeatedNoteSkipped: "One repeated note skipped, played on."
+        case .chordIncomplete: "Not all keys of a chord were played."
         case .laterSlip: "A slip after a clean first note."
         }
     }
