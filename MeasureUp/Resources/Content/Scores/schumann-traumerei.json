@@ -85,6 +85,15 @@
     {"kind": "fermata", "start": 98, "hand": "L"},
     {"kind": "fermata", "start": 98, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 3, "sure": true},
+    {"start": 19, "sure": true},
+    {"start": 35.5, "sure": true},
+    {"start": 51.5, "sure": true},
+    {"start": 67, "sure": false},
+    {"start": 83, "sure": true},
+    {"start": 93, "sure": false}
+  ],
   "events": [
     {"start": 3, "beats": 1, "midi": [60], "hand": "R", "finger": 2},
     {"start": 4, "beats": 2, "midi": [65], "hand": "R", "finger": 5},

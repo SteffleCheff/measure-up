@@ -78,6 +78,23 @@
     {"kind": "pedal", "start": 151.5, "end": 152.875},
     {"kind": "pedal", "start": 153, "end": 154.375}
   ],
+  "phrases": [
+    {"start": 1, "sure": true},
+    {"start": 12.75, "sure": true},
+    {"start": 22, "sure": true},
+    {"start": 33.75, "sure": false},
+    {"start": 45, "sure": false},
+    {"start": 52.5, "sure": false},
+    {"start": 56.5, "sure": true},
+    {"start": 68.25, "sure": true},
+    {"start": 77.5, "sure": true},
+    {"start": 90, "sure": true},
+    {"start": 102, "sure": false},
+    {"start": 115.5, "sure": false},
+    {"start": 123, "sure": true},
+    {"start": 134.25, "sure": true},
+    {"start": 143.5, "sure": true}
+  ],
   "events": [
     {"start": 1, "beats": 0.25, "midi": [76], "hand": "R"},
     {"start": 1.25, "beats": 0.25, "midi": [75], "hand": "R", "names": ["D#"]},

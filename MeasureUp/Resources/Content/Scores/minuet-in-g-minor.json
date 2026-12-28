@@ -15,6 +15,16 @@
     {"kind": "mordent", "start": 64, "hand": "R"},
     {"kind": "mordent", "start": 90, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 12, "sure": true},
+    {"start": 24, "sure": true},
+    {"start": 36, "sure": true},
+    {"start": 48, "sure": true},
+    {"start": 60, "sure": true},
+    {"start": 72, "sure": true},
+    {"start": 84, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [82], "hand": "R"},
     {"start": 0, "beats": 3, "midi": [55], "hand": "L"},
