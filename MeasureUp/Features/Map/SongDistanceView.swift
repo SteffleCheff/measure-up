@@ -16,6 +16,7 @@ struct SongDistanceView: View {
     @State private var journal = PieceJournal()
     @State private var play: MapPlay?
     @State private var saveFailed = false
+    @State private var phraseSong: Score?
 
     var body: some View {
         Group {
@@ -31,6 +32,7 @@ struct SongDistanceView: View {
         .toolbarBackground(Color.appBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .mapCover($play)
+        .sheet(item: $phraseSong) { PhraseStartsView(score: $0) }
         .onChange(of: play == nil, initial: true) { _, isVisible in
             if isVisible, let score = path.song(id)?.score, let piece = PilotPiece(score: score) {
                 bookmark = piece.memory()
@@ -65,6 +67,16 @@ struct SongDistanceView: View {
                     favouriteButton
                     requirements(score, demands: demands, distance: distance)
                     buttons(score, distance: distance)
+                    if app.library.importedIDs.contains(score.id) {
+                        Button("Edit phrase starts") {
+                            preview.stop()
+                            phraseSong = score
+                        }
+                        .font(.headline)
+                        .foregroundStyle(Color.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityIdentifier("path-song-phraseStarts")
+                    }
                 }
             }
             .padding(20)
