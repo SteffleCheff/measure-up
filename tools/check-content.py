@@ -131,6 +131,25 @@ def check_signs(score, where, end):
             errors.append(f"{at}: midi belongs to grace notes, and only to them")
 
 
+def check_phrases(score, where):
+    phrases = score.get("phrases")
+    if phrases is None:
+        return
+    if not (isinstance(phrases, list) and phrases and all(isinstance(phrase, dict) and is_number(phrase.get("start"))
+                                                          and type(phrase.get("sure")) is bool for phrase in phrases)):
+        errors.append(f"{where}: phrases needs a start and sure (true or false) for each phrase")
+        return
+    starts = [phrase["start"] for phrase in phrases]
+    if starts != sorted(set(starts)):
+        errors.append(f"{where}: phrases are not sorted by start, or one is there twice")
+    played = [event["start"] for event in score["events"] if not event.get("tie")]
+    if starts[0] != min(played, default=None):
+        errors.append(f"{where}: the first phrase must start on the first note")
+    for start in starts:
+        if start not in played:
+            errors.append(f"{where}: phrase at beat {start} does not start on a played note")
+
+
 def check_score(score, where):
     if not need(score, ["id", "title", "composer", "source", "key", "timeSignature", "tempo", "events"], where):
         return None
@@ -210,6 +229,7 @@ def check_score(score, where):
             errors.append(f"{where}: hand {event['hand']}, tie at beat {event['start']} does not continue the note before it")
     end = max(event["start"] + event["beats"] for event in events)
     check_signs(score, where, end)
+    check_phrases(score, where)
     chords = score.get("chords", [])
     for index, chord in enumerate(chords):
         parsed = parse_chord(chord.get("name", ""))

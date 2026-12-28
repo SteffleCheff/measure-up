@@ -102,6 +102,11 @@ It must report no errors. Fix warnings unless there is a reason.
   - on a note: `staccato`, `tenuto`, `accent`, `fermata`, `trill`, `mordent`, `turn`, `arpeggio`
   - `grace`: small notes before the note at `start`, with `"midi": [71, 72]`
   - `hand`: `R` or `L`. Leave it out for loudness and pedal.
+- `phrases`: optional, where each phrase begins, read from the score by hand, sorted by `start`:
+  `[{"start": 1, "sure": true}, {"start": 12.75, "sure": false}]`. Include the notes that lead into the
+  phrase. The first one is the first note of the song, and each starts on a played note. Use
+  `"sure": false` where it is a matter of taste. Without the list the app finds the phrases by rules,
+  which miss many.
 - `difficulty`: optional, 1 to 4. The app computes a rough difficulty from the
   score to sort songs in the skill path. Set it only for a song the formula
   places clearly wrong.
