@@ -55,7 +55,7 @@ Microphone notes can arrive out of order, so sort by time. If a take has both MI
 **Offer:** passage, start or join, date offered, date declined.
 
 - **Place:** `Application Support/Teacher/au-clair-de-la-lune.json`. UI tests use a temporary folder, as imported songs do (`MeasureUpApp.swift:39`).
-- **Size and deletion:** about 2 KB per take. Keep the newest 50 takes with at least one press, whatever bars they reached, about 100 KB, with at most 300 presses each. The inspector gets a "Delete recorded takes" button. No audio is stored.
+- **Size and deletion:** about 2 KB per take. Keep 50 takes with at least one press, about 100 KB, with at most 300 presses each. When there are more, the oldest take without an attempt goes first (one that reached neither passage, an exercise, practice in time or with one hand), then the oldest of the rest. So short takes of the opening do not push out the ones needed for the check on a later day. The inspector gets a "Delete recorded takes" button. No audio is stored.
 - **Existing progress:** the database and the saved keys (`phrase.1.*`, `teacher.last.*`, `teacher.journal.*`) keep their format. The new file starts empty. New fields in `PieceJournal` must be optional: if decoding fails, the journal silently starts empty (`PiecePlan.swift:19-22`).
 
 ## 3. The rules
@@ -66,20 +66,28 @@ After the take, line up the presses with the score using the fewest possible dif
 |---|---|
 | **Clean** | The first note of the passage is right at the first try, without a long gap (joins only), and the next 3 notes are clean. |
 | **Recovered** | Trouble at the first note, then the next 3 notes are clean. Trouble is a wrong key (corrected or not), a long gap, or skipping the whole group of repeated notes. |
-| **Broken** | Trouble, and the next 3 notes are not clean. Or at least 2 wrong keys and then a stop. |
+| **Broken** | Trouble, and the next 3 notes are not clean. Or at least 2 wrong keys and then a stop. The reason tells if the learner stopped, or made more mistakes and played on. |
 | **Not sure** | Everything else. For example: trouble heard by microphone, a pause for listening or settings, under 80% of the notes before a join matching, a stop before the passage, or a slip just after a clean first note. |
 
-Two broken attempts at the same passage, both starts or both joins, with no clean one between them, make an offer due. A recovered or "not sure" attempt is silent: it neither counts nor resets the count. If both passages are due, bar 9 goes first.
+Two broken attempts at the same passage, both starts or both joins, with no clean one between them, make an offer due. A recovered or "not sure" attempt is silent: it neither counts nor resets the count. If both passages are due, bar 9 goes first. If a start and a join at the same bar are due, the start goes first.
 
 The inspector still records and shows recovered attempts, and says how many there were at the same passage. The piano test can then show if ignoring them is right.
 
-**Long gap:** the wait is more than 1.5 times the expected time *and* at least 2.5 s longer than it. Expected time is the written length at the learner's own median pace in this take, from at least 4 other notes. More than 15 s extra is "not sure". The wait before a start is recorded but not judged.
+**Long gap:** the wait is more than 1.5 times the expected time *and* at least 2.5 s longer than it. Expected time is the written length at the learner's own median pace in this take, from at least 4 other notes. More than 15 s extra is "not sure". With fewer notes the pace is unknown, and an otherwise clean join is "not sure". The wait before a start is recorded but not judged.
 
 The current pause rule (`PhraseFlow.swift:21`) needs 3 times the expected time and ignores gaps from 15 s. Bars 9 and 13 both follow a four-beat note. At half speed it fires there only between 14.4 and 15 s, and below that speed never.
 
-**Limit:** bar 9 opens with four Ds and bar 13 with three Cs. If one is skipped, nobody can tell which one. The inspector says "one repeated note skipped, played on", and the result is "not sure".
+**Going back in one take:** playing an earlier bar again is not a mistake. When the keys that count as wrong at the passage are the notes from the start of an earlier bar on (the first 4 notes, or all until the learner stops), only the last pass is judged. So bars 5–8, back to 5 and on to 16 is a clean join at 9. The last C of bar 8 bouncing before a clean bar 9 is clean too. If the take begins at bar 9 or 13 but the learner played from an earlier bar, the start is "not sure".
 
-**Guesses to test:** that a recovered attempt does not reset the count, two attempts, 3 notes, 1.5 times, 2.5 s, 15 s, 5 s and 80%. The 2.5 s, 15 s and 80% come from existing rules.
+A learner who gets stuck, starts the bar over or goes back, and then plays into the passage cleanly in the same take got going alone: recovered, not broken.
+
+This has a price: a few real mistakes sound like going back, for example C C and a stop at bar 9 (the start of bar 5). They are "not sure". Bars 5–8 and 13–16 are the same tune, so stuck at 13, back to 5 and stuck at 13 again in one take counts as recovered.
+
+**Limit:** bar 9 opens with four Ds and bar 13 with three Cs. If one is skipped, nobody can tell which one. The inspector says "one repeated note skipped, played on", and the result is "not sure". This also holds after trouble at the first note: a long wait before bar 9, then three of the four Ds and a clean rest, is not sure. Another wrong key in the next 3 notes still makes it broken.
+
+**Keys before the start:** a wrong key in the 5 s before a start makes it "not sure", never trouble. Keys within 1 s after the last press of the take before are left out, because they still belong to that take, like a bouncing last C.
+
+**Guesses to test:** that a recovered attempt does not reset the count, two attempts, 3 notes, 1.5 times, 2.5 s, 15 s, 5 s, 1 s and 80%. The 2.5 s, 15 s and 80% come from existing rules.
 
 ## 4. Living with the old rules
 
@@ -124,7 +132,15 @@ The rules are one function: take and score in, attempts and reasons out. Times a
 | Broken, clean, broken | Silence |
 | Long gap into 9 at half speed, then plays on; twice | Recovered, silence |
 | Slow but even playing | Clean, silence |
+| Bars 5–8, back to 5, then 5–16 without a mistake | Clean, silence |
+| Bars 5–8, back to 5, three Cs, then a stop; twice | Not sure, silence |
+| Take 9–16, but played from bar 1 or 5 | Start at 9 not sure, silence |
+| Any clean replay: stop at any note, back to the start of any earlier bar | Never broken |
+| Wrong key at 13, starts the bar over, plays on; twice | Recovered, silence |
 | One of four Ds skipped, plays on | Not sure, silence |
+| Long gap into 9, one of four Ds skipped, plays on; twice | Not sure, silence |
+| One wrong key instead of the first D, then the other three Ds, plays on; twice | Recovered, silence |
+| Wrong key before a clean start; or the last note bounces, then a clean start | Not sure; clean |
 | All four Ds skipped, plays on; twice | Recovered, silence |
 | Stop after bar 8; or wrong notes by microphone, twice | Not sure, silence |
 | Offer due for a join, then a clean whole-piece run | Offer withdrawn, also on Home |
@@ -154,7 +170,7 @@ One PR each, into `feat/new-path` until that branch is merged.
 | PR | Scope | Accepted when |
 |---|---|---|
 | **1. Record** | Take, file, the line in `handle`, saving on finish, restart, leave and background | Tests show that ignored presses are stored, the 50-take limit works, and old progress still loads. The follower tests pass unchanged. |
-| **2. Understand** | `PassageTeacher` rules and test takes. Once the rules can tell whether a take reached bar 9 or 13, decide whether takes that reached neither are dropped first, so short takes of the opening do not push out the ones needed for the check on a later day. No visible change. | Every test take that needs no offer history gives the expected result. |
+| **2. Understand** | `PassageTeacher` rules and test takes. Takes without an attempt are dropped first. No visible change. | Every test take that needs no offer history gives the expected result. |
 | **3. Inspector** | Results and reasons for both passages, including silence and "would offer", and the number of recovered attempts at each passage. Also after "Play the whole piece" when the developer switch is on. Copy and delete buttons. | Each take shows one reason per passage it reached. With the switch off, all screens are the same as before. |
 | *Piano test 1* | Section 7 | You agree with the results, or we change the values and add your takes as tests. |
 | **4. Offer and check** | Section 4 changes, texts, "Not now", check in the piece, later visit | All test takes pass. UI tests cover accept and decline on iPhone and iPad. |

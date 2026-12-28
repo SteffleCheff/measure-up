@@ -45,6 +45,7 @@ struct TakeRecorder {
     /// Keys kept by `NoteInput` this long before a take starts belong to it: a wrong first key shows a hard start.
     static let leadIn: TimeInterval = 5
 
+    let score: Score
     var file = standardFile
     private(set) var take: Take?
 
@@ -85,9 +86,13 @@ struct TakeRecorder {
     }
 
     private func save(_ take: Take) {
-        let kept = (takes().filter { $0.date != take.date } + [take]).suffix(Self.keptTakes)
+        var kept = takes().filter { $0.date != take.date } + [take]
+        if kept.count > Self.keptTakes {
+            // Many short takes of the opening must not push out the ones the teacher needs on a later day.
+            kept.remove(at: kept.firstIndex { PassageTeacher.attempts(in: $0, score: score).isEmpty } ?? 0)
+        }
         // A take that cannot be written is lost. Practice goes on.
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(Array(kept)).write(to: file, options: .atomic)
+        try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
     }
 }
