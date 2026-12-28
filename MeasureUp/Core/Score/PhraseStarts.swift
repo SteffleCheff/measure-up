@@ -8,59 +8,52 @@ nonisolated struct PhraseStart: Codable, Hashable, Sendable {
 
     /// In quarter-note beats from the start of the piece, like `ScoreEvent.start`.
     let beat: Double
-    /// false when the notes only suggest a start here, or when it is a matter of taste.
+    /// true for the first note of the song and for a start that somebody chose. false for a start that a rule found, and for a
+    /// matter of taste.
     let isSure: Bool
 }
 
 nonisolated extension Score {
     /// The phrases read from the score by hand where the song has them, otherwise found by general rules from the notes and signs.
-    /// A rule is dropped when its place is closer than one short phrase to a start that is already there, so the clearest come first.
+    /// A rule can be wrong, so of its starts only the first note is sure. A place closer than one short phrase to a start that is
+    /// already there is dropped, so the clearest rules come first.
     /// shortcut: the tune is the top note of the right hand, upgrade when songs with the tune in the left hand need more starts.
     func phraseStarts() -> [PhraseStart] {
         if let phrases { return phrases }
         let played = events.filter { !$0.isTied }
         let onsets = Set(played.map(\.start)).sorted()
         guard let opening = onsets.first, let end = events.map(\.end).max() else { return [] }
-        let held = Set(events.filter(\.isTied).map(\.start))
         let tune = Dictionary(grouping: played.filter { $0.hand == .right }, by: \.start)
             .map { TuneNote(beat: $0.key, pitch: $0.value.flatMap(\.midi).max()!) }
             .sorted { $0.beat < $1.beat }
         let repeats = repeats(in: tune)
-        var found: [PhraseStart] = []
+        var found: [Double] = []
         var copied = 0
 
-        func add(_ beat: Double, isSure: Bool) {
+        func add(_ beat: Double) {
             guard let start = onsets.first(where: { $0 >= beat }), start == opening || start <= end - shortPhrase(at: start),
-                  !found.contains(where: { abs($0.beat - start) < shortPhrase(at: min($0.beat, start)) }) else { return }
-            found.append(PhraseStart(beat: start, isSure: isSure && (start == opening || !held.contains(start))))
+                  !found.contains(where: { abs($0 - start) < shortPhrase(at: min($0, start)) }) else { return }
+            found.append(start)
         }
         /// Adds the first note from each beat on, then the same places wherever the music comes again.
-        func add(_ beats: [Double], isSure: Bool) {
-            for beat in beats { add(beat, isSure: isSure) }
+        func add(_ beats: [Double]) {
+            for beat in beats { add(beat) }
             while copied < found.count {
-                let start = found[copied]
-                for passage in repeats where passage.start <= start.beat && start.beat <= passage.end - Self.shortestPhrase {
-                    // A repeat within four bars can be a short figure inside one phrase.
-                    add(start.beat + passage.shift, isSure: start.isSure && passage.shift >= 4 * barLength(at: start.beat))
+                for passage in repeats where passage.start <= found[copied] && found[copied] <= passage.end - Self.shortestPhrase {
+                    add(found[copied] + passage.shift)
                 }
                 copied += 1
             }
         }
 
+        // The opening goes first, so its return wins over a new key close to it.
+        add([opening])
         let newKeysAndMeters = (changes ?? []).filter { $0.key != nil || $0.timeSignature != nil }.map(\.start)
         // Both hands stop.
         let pauses = zip(onsets, onsets.dropFirst()).filter { $1 - $0 >= max(2, barLength(at: $0) * 0.75) }.map(\.1)
-        let slurs = (marks ?? []).filter { $0.kind == .slur && $0.hand != .left && $0.end ?? 0 >= $0.start + shortPhrase(at: $0.start) }.map(\.start)
-        let patterns = patternChanges(in: played)
-        let returns = repeats.flatMap { [$0.start, $0.start + $0.shift] }
-        // The music goes on in another way after a repeat, so something new begins there.
-        let endings = repeats.flatMap(\.next)
-        // A long slur can begin inside a phrase, so it is sure only where the notes agree.
-        let agreed = Set(patterns + returns + endings)
-
-        add([opening] + newKeysAndMeters + pauses + slurs.filter(agreed.contains), isSure: true)
-        add(slurs, isSure: false)
-        add(patterns, isSure: false)
+        add(newKeysAndMeters + pauses)
+        add((marks ?? []).filter { $0.kind == .slur && $0.hand != .left && $0.end ?? 0 >= $0.start + shortPhrase(at: $0.start) }.map(\.start))
+        add(patternChanges(in: played))
         add(repeats.flatMap { passage -> [Double] in
             // Where the tune rests on the bar line, the other hand begins the phrase.
             let line = startBeat(ofBar: bar(atBeat: passage.start))
@@ -69,9 +62,10 @@ nonisolated extension Score {
                 let line = startBeat(ofBar: bar(atBeat: beat))
                 return beat == line || tuneRests && onsets.contains(line) ? line : nil
             }
-        }, isSure: false)
-        add(endings, isSure: false)
-        return found.sorted { $0.beat < $1.beat }
+        })
+        // The music goes on in another way after a repeat, so something new begins there.
+        add(repeats.flatMap(\.next))
+        return found.sorted().map { PhraseStart(beat: $0, isSure: $0 == opening) }
     }
 
     private static var shortestPhrase: Double { 8 }
