@@ -48,6 +48,27 @@ struct PassageOfferTests {
         return recorder
     }
 
+    /// The saved takes keep their attempts, but a file without them, or with some that cannot be read, gives the same offer.
+    @Test func judgesTheTakesAgainWhenTheirAttemptsAreMissing() throws {
+        var recorder = offeredJoin()
+        let takes = recorder.takes()
+        let json = try NSData(contentsOf: recorder.file).decompressed(using: .lzfse) as Data
+        var saved = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])
+        for index in saved.indices {
+            #expect(saved[index]["judgement"] != nil)
+            saved[index]["judgement"] = Data("other rules".utf8).base64EncodedString()
+        }
+        try (JSONSerialization.data(withJSONObject: saved) as NSData).compressed(using: .lzfse).write(to: recorder.file)
+        #expect(recorder.takes() == takes)
+        #expect(recorder.dueOffer(at: day1 + 60) == join)
+        // As the app saved them before takes were stored whole.
+        try JSONEncoder().encode(takes).write(to: recorder.file)
+        #expect(recorder.takes() == takes)
+        #expect(recorder.dueOffer(at: day1 + 60) == join)
+        play(1...16, on: day1 + 120, in: &recorder)
+        #expect(recorder.dueOffer(at: day1 + 120) == nil)
+    }
+
     /// The offer as the journal keeps it after the result card.
     private func journal(_ place: Place, from: Int = 5) -> PieceJournal {
         var journal = PieceJournal()

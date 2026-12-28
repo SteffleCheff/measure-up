@@ -12,8 +12,6 @@ struct Take: Codable, Equatable {
         let source: NoteInput.Source
     }
 
-    static let keptPresses = 300
-
     let scoreID: String
     let date: Date
     let bars: ClosedRange<Int>
@@ -30,9 +28,46 @@ struct Take: Codable, Equatable {
     func milliseconds(at moment: Date) -> Int { Int((moment.timeIntervalSince(date) * 1000).rounded()) }
 
     mutating func add(_ noteOn: NoteInput.NoteOn) {
-        guard presses.count < Self.keptPresses else { return }
         presses.append(Press(note: noteOn.note, time: milliseconds(at: noteOn.time), source: noteOn.source))
     }
+}
+
+/// A take as the file keeps it. With the presses as columns and the attempts next to them, 50 long takes read quickly.
+private struct SavedTake: Codable {
+    /// Without its presses.
+    let take: Take
+    let notes: [Int]
+    let times: [Int]
+    let sources: [NoteInput.Source]
+    /// `Judgement` as JSON, so that one from other rules can never make the takes unreadable.
+    var judgement: Data?
+
+    init(_ take: Take) {
+        notes = take.presses.map(\.note)
+        times = take.presses.map(\.time)
+        sources = take.presses.map(\.source)
+        var take = take
+        take.presses = []
+        self.take = take
+    }
+
+    var whole: Take {
+        var take = take
+        take.presses = zip(zip(notes, times), sources).map { .init(note: $0.0, time: $0.1, source: $1) }
+        return take
+    }
+
+    /// The attempts, if they were judged with the present rules.
+    var attempts: [Attempt]? {
+        guard let judgement = judgement.flatMap({ try? JSONDecoder().decode(Judgement.self, from: $0) }),
+              judgement.rules == PassageTeacher.rules else { return nil }
+        return judgement.attempts
+    }
+}
+
+private struct Judgement: Codable {
+    let rules: Int
+    let attempts: [Attempt]
 }
 
 /// Holds the open take and keeps the takes of the teacher piece in one local file.
@@ -78,15 +113,27 @@ struct TakeRecorder {
         ended.usedHints = usedHints
         // The microphone can report notes out of order.
         ended.presses.sort { $0.time < $1.time }
-        save(ended)
-        if ending != .background { check(ended) }
+        let attempts = save(ended)
+        if ending != .background { check(attempts, of: ended) }
         saves += 1
         if ending != .background { take = nil }
     }
 
     /// Empty when the file is missing or damaged.
-    func takes() -> [Take] {
-        (try? JSONDecoder().decode([Take].self, from: Data(contentsOf: file))) ?? []
+    func takes() -> [Take] { savedTakes().map(\.whole) }
+
+    private func savedTakes() -> [SavedTake] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        guard let json = try? (data as NSData).decompressed(using: .lzfse) as Data else {
+            // A file from before takes were stored whole.
+            return ((try? JSONDecoder().decode([Take].self, from: data)) ?? []).map(SavedTake.init)
+        }
+        return (try? JSONDecoder().decode([SavedTake].self, from: json)) ?? []
+    }
+
+    private func attempts(of index: Int, in saved: [SavedTake]) -> [Attempt] {
+        saved[index].attempts
+            ?? PassageTeacher.attempts(in: saved[index].whole, after: index > 0 ? saved[index - 1].whole : nil, score: score)
     }
 
     /// Removes the recordings only. A take still being played is saved when it ends.
@@ -107,7 +154,8 @@ struct TakeRecorder {
     }
 
     func dueOffer(at now: Date = .now) -> Place? {
-        PassageTeacher.due(after: takes(), offers: offers(), at: now, score: score)
+        let saved = savedTakes()
+        return PassageTeacher.due(after: saved.indices.map { (saved[$0].take.date, attempts(of: $0, in: saved)) }, offers: offers(), at: now)
     }
 
     /// The exercises the learner answered with "Not now" today.
@@ -152,9 +200,8 @@ struct TakeRecorder {
     }
 
     /// Notes how the first attempts after an exercise went. An attempt that is not sure says nothing.
-    private func check(_ take: Take) {
+    private func check(_ attempts: [Attempt], of take: Take) {
         var offers = offers()
-        let attempts = PassageTeacher.attempts(in: take, after: takes().last { $0.date < take.date }, score: score)
         for attempt in attempts where attempt.result != .notSure {
             guard let index = offers.lastIndex(where: { $0.place == Place(bar: attempt.bar, entry: attempt.entry) }),
                   let exercised = offers[index].exercised, take.date > exercised else { continue }
@@ -171,14 +218,28 @@ struct TakeRecorder {
         try? JSONEncoder().encode(offers).write(to: offersFile, options: .atomic)
     }
 
-    private func save(_ take: Take) {
-        var kept = takes().filter { $0.date != take.date } + [take]
+    /// Writes before it returns, so a take is not lost when the app goes to the background. Gives the attempts in the take.
+    private func save(_ take: Take) -> [Attempt] {
+        var kept = savedTakes().filter { $0.take.date != take.date } + [SavedTake(take)]
+        /// Judges the takes that are new, or that were judged with other rules.
+        func judge() {
+            for index in kept.indices where kept[index].attempts == nil {
+                kept[index].judgement = try? JSONEncoder().encode(Judgement(rules: PassageTeacher.rules, attempts: attempts(of: index, in: kept)))
+            }
+        }
+        judge()
+        let new = kept.last?.attempts ?? []
         if kept.count > Self.keptTakes {
             // Many short takes of the opening must not push out the ones the teacher needs on a later day.
-            kept.remove(at: kept.firstIndex { PassageTeacher.attempts(in: $0, score: score).isEmpty } ?? 0)
+            let dropped = kept.firstIndex { $0.attempts?.isEmpty != false } ?? 0
+            kept.remove(at: dropped)
+            // The next one follows another take now, which can change what its keys before the start mean.
+            if kept.indices.contains(dropped), kept[dropped].times.contains(where: { $0 < 0 }) { kept[dropped].judgement = nil }
+            judge()
         }
         // A take that cannot be written is lost. Practice goes on.
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
+        try? (JSONEncoder().encode(kept) as NSData).compressed(using: .lzfse).write(to: file, options: .atomic)
+        return new
     }
 }

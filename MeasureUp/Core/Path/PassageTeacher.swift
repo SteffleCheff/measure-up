@@ -1,12 +1,12 @@
 import Foundation
 
-/// How the learner got into bar 9 or 13 in one take. Calculated from the take and never stored,
-/// so a better rule also improves old takes.
-struct Attempt: Equatable {
+/// How the learner got into bar 9 or 13 in one take. Calculated from the take, and again when `PassageTeacher.rules`
+/// changes, so a better rule also improves old takes.
+struct Attempt: Codable, Equatable {
     /// `start`: the take begins at the bar. `join`: the learner plays into it from an earlier bar.
     enum Entry: String, CaseIterable, Codable { case start, join }
-    enum Result { case clean, recovered, broken, notSure }
-    enum Reason {
+    enum Result: String, Codable { case clean, recovered, broken, notSure }
+    enum Reason: String, Codable {
         case firstTry
         // The trouble the learner recovered from.
         case wrongKey, longGap, groupSkipped
@@ -68,6 +68,8 @@ struct PassageOffer: Codable, Equatable {
 enum PassageTeacher {
     /// The left thumb takes over in bar 9, the right thumb in bar 13. The first one goes first when both are due.
     static let bars = [9, 13]
+    /// Count this up with every change of the rules or of `bars`, so the saved takes are judged again.
+    static let rules = 1
 
     // Guesses, to change after the piano test. `TakeRecorder.leadIn` is one too.
     static let brokenForOffer = 2
@@ -94,12 +96,8 @@ enum PassageTeacher {
     }
 
     /// The offer due at `now`, from the saved takes and what the learner answered before.
-    static func due(after takes: [Take], offers: [PassageOffer], at now: Date, score: Score) -> Place? {
-        var previous: Take?
-        return dueOffer(after: takes.flatMap { take in
-            defer { previous = take }
-            return attempts(in: take, after: previous, score: score).filter { counts($0, on: take.date, offers: offers, at: now) }
-        })
+    static func due(after takes: [(date: Date, attempts: [Attempt])], offers: [PassageOffer], at now: Date) -> Place? {
+        dueOffer(after: takes.flatMap { take in take.attempts.filter { counts($0, on: take.date, offers: offers, at: now) } })
     }
 
     /// Whether an attempt still counts towards an offer. "Not now" silences every offer whose exercise overlaps the
