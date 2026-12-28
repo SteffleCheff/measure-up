@@ -959,8 +959,8 @@ nonisolated struct SystemMusic {
             for head in heads {
                 if case .head(4) = head.symbol {
                     if let index = stemless.firstIndex(where: { abs($0[0].x - head.x) < gap * 0.5 }) { stemless[index].append(head) } else { stemless.append([head]) }
-                } else if let stem = Self.stem(of: head, in: stems, gap: gap, excluding: Set(groups.filter { $0.value.contains { abs($0.x - head.x) < gap * 0.3 && abs($0.y - head.y) < gap * 0.3 } }.keys))
-                            ?? Self.stem(of: head, in: stems, gap: gap) {
+                } else if let stem = Self.stem(of: head, in: stems, heads: heads, gap: gap, excluding: Set(groups.filter { $0.value.contains { abs($0.x - head.x) < gap * 0.3 && abs($0.y - head.y) < gap * 0.3 } }.keys))
+                            ?? Self.stem(of: head, in: stems, heads: heads, gap: gap) {
                     groups[stem, default: []].append(head)
                 } else {
                     throw SheetMusicPDF.ReadError("MeasureUp found a note without a stem and cannot tell how long it is.")
@@ -1256,7 +1256,7 @@ nonisolated struct SystemMusic {
     }
 
     /// The stem a notehead sits on: a vertical line at its left or right edge that reaches past it.
-    static func stem(of head: Mark, in stems: [PDFPageContent.Path], gap: CGFloat, excluding taken: Set<Int> = []) -> Int? {
+    static func stem(of head: Mark, in stems: [PDFPageContent.Path], heads: [Mark], gap: CGFloat, excluding taken: Set<Int> = []) -> Int? {
         stems.indices.filter { index in
             let stem = stems[index].bounds
             guard !taken.contains(index) else { return false }
@@ -1268,7 +1268,10 @@ nonisolated struct SystemMusic {
             // edge or down from its left edge.
             func distance(_ stem: CGRect) -> CGFloat {
                 let left = abs(stem.midX - head.x), right = abs(stem.midX - head.x - head.width)
-                let isStemUp = head.y - stem.minY < stem.maxY - head.y
+                // The top head of a wide chord is past the middle of its stem. Such a stem goes on above the head, and
+                // starts at a head on its left.
+                let isStemUp = head.y - stem.minY < stem.maxY - head.y || stem.maxY - head.y > gap * 1.5
+                    && heads.contains { abs(stem.midX - $0.x - $0.width) < gap * 0.4 && abs($0.y - stem.minY) < gap * 0.5 }
                 return min(left, right) + (isStemUp == (right < left) ? 0 : gap * 0.3)
             }
             return distance(stems[index].bounds) < distance(stems[other].bounds)

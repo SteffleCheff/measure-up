@@ -90,6 +90,21 @@ struct SheetMusicPDFTests {
         ])
     }
 
+    /// A treble staff in 4/4 with its bar line at x 240.
+    var fourFour: String {
+        TestPDF.staff(bottom: 700) + TestPDF.glyph("\u{E050}", 55, 705)
+            + TestPDF.glyph("\u{E084}", 90, 715) + TestPDF.glyph("\u{E084}", 90, 705) + TestPDF.line(240, 700, 240, 720)
+    }
+
+    @Test func theTopHeadOfAWideChordKeepsItsStemWhenTheNextNoteIsClose() throws {
+        // Two octaves E4 E5 close together, then a half note.
+        let chord = { (x: Double, stem: Double) in
+            TestPDF.glyph(black, x, 700) + TestPDF.glyph(black, x, 717.5) + TestPDF.line(stem, 700, stem, 732.5)
+        }
+        let score = try score(fourFour + chord(110, 116.3) + chord(117.8, 124.1) + TestPDF.note(half, 170, 705))
+        #expect(events(score, .right) == ["0.0 1.0 [64, 76]", "1.0 1.0 [64, 76]", "2.0 2.0 [67]"])
+    }
+
     @Test func readsTwoStavesAsTwoHands() throws {
         // Treble from 700 to 720, bass from 640 to 660, joined by the line at the start of the system.
         let grandStaff = TestPDF.staff(bottom: 700) + TestPDF.staff(bottom: 640) + TestPDF.line(50, 640, 50, 720)
