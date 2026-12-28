@@ -152,13 +152,17 @@ struct SongPracticeView: View {
     }
 
     private var canInspect: Bool { showInspector }
+    /// Guided practice, and every way of playing the piece whose takes are recorded.
+    private var hasInspector: Bool { canInspect && (pilot != nil || score.id == PilotPiece.starter) }
+    /// The inspector stands beside the music on an iPad, and is a sheet on a phone or in a narrow window.
+    private var showsDrawer: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
     private var hasPianoInput: Bool { midi.isConnected || microphone.isListening }
     private var showsFallingNotes: Bool { settings.view == .fallingNotes }
 
     var body: some View {
         HStack(spacing: 0) {
             practiceContent
-            if inspecting && horizontalSizeClass == .regular {
+            if inspecting && showsDrawer {
                 inspector.frame(width: 290).padding(.trailing, 10)
             }
         }
@@ -168,15 +172,15 @@ struct SongPracticeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { titleView }
-            if pilot != nil && canInspect {
+            if hasInspector {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Teacher decisions", systemImage: "stethoscope") { inspecting.toggle() }
                         .accessibilityIdentifier("teacher-toggle")
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { inspecting && horizontalSizeClass != .regular }, set: { inspecting = $0 })) {
-            inspector.padding().presentationDetents([.medium, .large])
+        .sheet(isPresented: Binding(get: { inspecting && !showsDrawer }, set: { inspecting = $0 })) {
+            inspector.padding().presentationDetents(verticalSizeClass == .compact ? [.large] : [.medium, .large])
         }
         .settingsButton { recorder.interrupt() }
         .sheet(isPresented: $showsSettings, onDismiss: applySettings) {
@@ -275,8 +279,9 @@ struct SongPracticeView: View {
     }
 
     private var inspector: some View {
-        TeacherInspector(traces: traces, passage: passage, input: inputName ?? "Waiting for input",
-                         evidence: liveEvidence, close: { inspecting = false })
+        TeacherInspector(traces: traces, passage: passage, input: inputName ?? "none yet",
+                         evidence: liveEvidence,
+                         recorder: score.id == PilotPiece.starter ? recorder : nil, close: { inspecting = false })
     }
 
     private var liveEvidence: String {

@@ -1,0 +1,96 @@
+import SwiftUI
+import UIKit
+
+/// The saved takes and how the teacher judged them, for the developer inspector.
+struct RecordedTakes: View {
+    let recorder: TakeRecorder
+    @State private var reports: [TakeReport] = []
+    /// The take that was newest when the inspector opened. It starts open.
+    @State private var newest: Date?
+    /// What the tester opened or closed since.
+    @State private var expanded: [Date: Bool] = [:]
+    @State private var copied: Date?
+    @State private var asksToDelete = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Recorded takes").font(.headline).foregroundStyle(Color.accent)
+                .accessibilityAddTraits(.isHeader)
+            if reports.isEmpty {
+                Text("No recorded takes yet.").font(.footnote).foregroundStyle(Color.textSecondary)
+            }
+            ForEach(reports) { report in
+                DisclosureGroup(isExpanded: Binding(get: { expanded[report.id] ?? (report.id == newest) },
+                                                    set: { expanded[report.id] = $0 })) {
+                    content(of: report)
+                } label: {
+                    Text(report.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.textPrimary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .accessibilityIdentifier("teacher-take")
+                }
+            }
+            if !reports.isEmpty {
+                Button(role: .destructive) { asksToDelete = true } label: {
+                    Text("Delete recorded takes").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .font(.subheadline)
+                .accessibilityIdentifier("teacher-delete")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            load()
+            newest = reports.first?.id
+        }
+        .onChange(of: recorder.saves) { load() }
+        .alert("Delete all recorded takes?", isPresented: $asksToDelete) {
+            Button("Delete", role: .destructive) {
+                recorder.deleteTakes()
+                load()
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func content(of report: TakeReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if report.passages.isEmpty {
+                Text(report.notJudged ?? "No passage reached.").font(.footnote)
+            }
+            ForEach(report.passages) { passage in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(passage.title).font(.subheadline.weight(.semibold))
+                    Text(passage.attempt.explanation).font(.footnote)
+                    Text(passage.decision).font(.footnote)
+                    Text(passage.recoveredLine).font(.footnote).foregroundStyle(Color.textSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+            if let outstanding = report.outstanding {
+                Text(outstanding).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                UIPasteboard.general.string = report.copyText
+                copied = report.id
+                AccessibilityNotification.Announcement("Copied").post()
+            } label: {
+                Label("Copy take", systemImage: "doc.on.doc").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .font(.subheadline)
+            .accessibilityLabel("Copy take from \(report.take.date.formatted(date: .abbreviated, time: .standard))")
+            .accessibilityIdentifier("teacher-copy")
+            if copied == report.id {
+                Text("Copied").font(.footnote).foregroundStyle(Color.textSecondary)
+            }
+        }
+        .foregroundStyle(Color.textPrimary)
+        .padding(.bottom, 6)
+    }
+
+    private func load() {
+        reports = TakeReport.reports(for: recorder.takes(), score: recorder.score)
+    }
+}
