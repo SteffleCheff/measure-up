@@ -50,12 +50,12 @@ Microphone notes can arrive out of order, so sort by time. If a take has both MI
 
 **Take:** score id, date, bars, hands, tempo (none = own pace), exercise or not, hints used, how it ended, interruptions, and the presses. **Press:** note, milliseconds from the start, source.
 
-**Attempt:** passage, start or join, result, reason. It is calculated from the take and never stored, so a better rule also improves old takes.
+**Attempt:** passage, start or join, result, reason. It is calculated from the take, so a better rule also improves old takes. The file keeps the attempts next to each take to save time; when the rules change (`PassageTeacher.rules`), they are calculated again.
 
 **Offer:** passage, start or join, date offered, date declined.
 
 - **Place:** `Application Support/Teacher/au-clair-de-la-lune.json`. UI tests use a temporary folder, as imported songs do (`MeasureUpApp.swift:39`).
-- **Size and deletion:** about 2 KB per take. Keep 50 takes with at least one press, about 100 KB, with at most 300 presses each. When there are more, the oldest take without an attempt goes first (one that reached neither passage, an exercise, practice in time or with one hand), then the oldest of the rest. So short takes of the opening do not push out the ones needed for the check on a later day. The inspector gets a "Delete recorded takes" button. No audio is stored.
+- **Size and deletion:** at most 10 KB for a take of 1000 keys. Keep 50 takes with at least one press, each with every key of the piece. The file is compressed; older files without compression are still read. When there are more, the oldest take without an attempt goes first (one that reached neither passage, an exercise, practice in time or with one hand), then the oldest of the rest. So short takes of the opening do not push out the ones needed for the check on a later day. The inspector gets a "Delete recorded takes" button. No audio is stored.
 - **Existing progress:** the database and the saved keys (`phrase.1.*`, `teacher.last.*`, `teacher.journal.*`) keep their format. The new file starts empty. New fields in `PieceJournal` must be optional: if decoding fails, the journal silently starts empty (`PiecePlan.swift:19-22`).
 
 ## 3. The rules
@@ -68,6 +68,12 @@ After the take, line up the presses with the score using the fewest possible dif
 | **Recovered** | Trouble at the first note, then the next 3 notes are clean. Trouble is a wrong key (corrected or not), a long gap, or skipping the whole group of repeated notes. |
 | **Broken** | Trouble, and the next 3 notes are not clean. Or at least 2 wrong keys and then a stop. The reason tells if the learner stopped, or made more mistakes and played on. |
 | **Not sure** | Everything else. For example: trouble heard by microphone, a pause for listening or settings, under 80% of the notes before a join matching, a stop before the passage, or a slip just after a clean first note. |
+
+**Keys written together** count as one step, and the learner may play them in any order. In the table, "note" means such a step. A wrong key among them counts as a wrong key. A key or a whole chord struck again within 0.3 s is no mistake. A stop between the keys of the first chord counts like a long gap: from 2.5 s it is trouble, over 15 s "not sure". When a key of a chord is missing and the learner plays on, the attempt is "not sure".
+
+**The next 3 notes** become the rest of the beat when that has more notes. A beat is the lower number of the time signature, so an eighth note in 3/8.
+
+These two rules leave the results in Au clair as they were: it has one key per step and one step per beat. They are tested with other pieces, but the teacher judges only Au clair.
 
 Two broken attempts at the same passage, both starts or both joins, with no clean one between them, make an offer due. A recovered or "not sure" attempt is silent: it neither counts nor resets the count. If both passages are due, bar 9 goes first. If a start and a join at the same bar are due, the start goes first.
 
