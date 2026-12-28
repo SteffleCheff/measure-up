@@ -106,6 +106,11 @@ enum PathProgress {
         let analysis = SongAnalysis(score: score)
         // An exercise trains only its own skill, not the song skills its notes happen to have.
         let isExercise = Practice.exercises[score.id] != nil
+        // With one hand, a song trains only what that hand plays of it.
+        let right = SongAnalysis(score: score.part(of: .right)), left = SongAnalysis(score: score.part(of: .left))
+        let trains = { (skill: Skill, hands: Hands) in
+            skill.trainedBy?(analysis) == true && (hands == .both || skill.trainedBy?(hands == .right ? right : left) == true)
+        }
         return Skill.all.filter { skill in
             switch skill.test {
             case .exercises(let exercises):
@@ -113,12 +118,13 @@ enum PathProgress {
                 return runPasses(score, bars: 1...score.barCount, hands: .both, cleanBars: cleanBars, tempo: tempo)
                     && exercises.filter { $0.score.id != score.id }.allSatisfy { bestsPass($0.score, bests: otherBests($0.score), bothHands: true) }
             case .song(let bothHands):
-                guard !isExercise, skill.trainedBy?(analysis) == true, let tempo, !bothHands || hands == .both else { return false }
+                guard !isExercise, trains(skill, hands), let tempo, !bothHands || hands == .both else { return false }
                 // The first pass may come from bars played in different runs. Later only a good run counts as a re-test.
                 return runPasses(score, bars: bars, hands: hands, cleanBars: cleanBars, tempo: tempo)
-                    || (!passed.contains(skill.id) && bestsPass(score, bests: bests, bothHands: bothHands))
+                    || (!passed.contains(skill.id) && bestsPass(score, bests: bests.filter { best in Hands(rawValue: best.hands).map { trains(skill, $0) } == true },
+                                                               bothHands: bothHands))
             case .reading:
-                return !isExercise && wasUnseen && tempo == nil && skill.trainedBy?(analysis) == true
+                return !isExercise && wasUnseen && tempo == nil && trains(skill, hands)
                     && readingPasses(score, bars: bars, hands: hands, cleanBars: cleanBars)
             case .game:
                 return false

@@ -27,8 +27,18 @@ final class PathModel {
     func read(_ scores: [Score]) async {
         let new = scores.filter { demands[Self.key($0)] == nil }
         let map = map
-        let read = await Task.detached(priority: .userInitiated) { new.map { SongDemands(score: $0, map: map) } }.value
-        for (score, demand) in zip(new, read) { demands[Self.key(score)] = demand }
+        // Side by side: one after the other, the songbook waits for them.
+        let read = await withTaskGroup(of: (String, SongDemands).self) { group in
+            for score in new {
+                let key = Self.key(score)
+                group.addTask(priority: .userInitiated) { (key, SongDemands(score: score, map: map)) }
+            }
+            var all: [String: SongDemands] = [:]
+            for await (key, demand) in group { all[key] = demand }
+            return all
+        }
+        // Merged: another read may have finished in the meantime.
+        demands.merge(read) { $1 }
         isReady = true
     }
 
@@ -38,7 +48,8 @@ final class PathModel {
     func refresh(songs scores: [Score], plays: [PlayRecord], passed: [String: Date], lastSongID: Score.ID,
                  isFinished: @escaping (Score) -> Bool) -> [(id: Thing.ID, day: Date)] {
         songs = scores.compactMap { score in demands[Self.key(score)].map { (score, $0) } }
-        states = MapProgress.states(map: map, history: .init(plays: plays, passed: passed, songs: songs))
+        states = MapProgress.states(map: map, history: .init(plays: plays, passed: passed, songs: songs,
+                                                                  handsCountFrom: MapProgress.handsCountFrom()))
         stage = MapProgress.currentStage(map: map, states: states)
         today = MapPlan.today(map: map, states: states, songs: songs, lastSongID: lastSongID, isFinished: isFinished)
         nextSong = MapPlan.nextPiece(songs: songs, stage: stage, states: states, lastSongID: nil) { $0.id == lastSongID || isFinished($0) }?.score

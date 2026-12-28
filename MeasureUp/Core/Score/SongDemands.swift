@@ -8,6 +8,9 @@ nonisolated struct SongDemands: Codable, Equatable, Sendable {
         let thing: Thing.ID
         /// From 1, in order, never empty.
         let bars: [Int]
+        /// The bars where one hand alone plays it. Empty in both when it takes the two hands.
+        var right: [Int] = []
+        var left: [Int] = []
     }
 
     enum StageSource: String, Codable, Sendable {
@@ -40,9 +43,15 @@ nonisolated extension SongDemands {
     /// Reads the notes and the signs of the song. The bars of a thing are the ones where a teacher would point at it.
     init(score: Score, map: LearningMap = .bundled) {
         let finder = DemandFinder(score: score)
+        func found(by hand: ScoreEvent.Hand) -> [Thing.ID: Set<Int>] {
+            // In a song for one hand, that hand plays all of it.
+            score.events.contains { $0.hand != hand } ? DemandFinder(score: score.part(of: hand)).found : finder.found
+        }
+        let right = found(by: .right), left = found(by: .left)
         demands = map.things.compactMap { thing in
             guard thing.found != nil, let bars = finder.found[thing.id], !bars.isEmpty else { return nil }
-            return Demand(thing: thing.id, bars: bars.sorted())
+            return Demand(thing: thing.id, bars: bars.sorted(),
+                          right: bars.intersection(right[thing.id] ?? []).sorted(), left: bars.intersection(left[thing.id] ?? []).sorted())
         }
         if let stage = score.stage {
             self.stage = stage

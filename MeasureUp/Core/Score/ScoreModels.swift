@@ -19,7 +19,7 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     var chords: [ScoreChord]? = nil
     /// Where the key, time signature or tempo changes, in order.
     var changes: [ScoreChange]? = nil
-    let events: [ScoreEvent]
+    var events: [ScoreEvent]
     /// Only set on songs the learner imported.
     var importedAt: Date? = nil
     /// Imported songs only: true when the sheet music printed no tempo, so `tempo` is a guess.
@@ -41,6 +41,15 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
 
     /// In quarter-note beats, so 6/8 is 3. Of the first bar, see `beatsPerBar(ofBar:)`.
     var beatsPerBar: Double { Self.beats(in: timeSignature) }
+
+    /// The song as if the other hand were not there. Chord names go too: a melody does not play the chords over it.
+    func part(of hand: ScoreEvent.Hand) -> Score {
+        var part = self
+        part.events = events.filter { $0.hand == hand }
+        part.clefs = clefs?.filter { $0.hand == hand }
+        part.chords = nil
+        return part
+    }
 
     static func beats(in timeSignature: [Int]) -> Double { Double(timeSignature[0]) * 4 / Double(timeSignature[1]) }
 

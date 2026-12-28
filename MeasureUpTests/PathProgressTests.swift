@@ -56,6 +56,33 @@ struct PathProgressTests {
         #expect(tooSlow.isEmpty)
     }
 
+    @Test func oneHandPassesOnlyWhatThatHandPlays() {
+        // The right hand stays in place, the left one leaps.
+        let events: [ScoreEvent] = (0..<8).flatMap { (bar: Int) -> [ScoreEvent] in
+            let start = Double(bar) * 4, low: Int = bar % 2 == 0 ? 36 : 55
+            return [ScoreEvent(start: start, beats: 4, midi: [60], hand: .right, finger: nil),
+                    ScoreEvent(start: start, beats: 4, midi: [low], hand: .left, finger: nil)]
+        }
+        let score = Score(id: "leaping", title: "Leaping", composer: "C", arranger: nil, source: "s", key: "C",
+                          timeSignature: [4, 4], tempo: 90, events: events)
+        let passes = { (hands: Hands) -> Bool in
+            PathProgress.skillsPassed(bySong: score, bars: 1...8, hands: hands, cleanBars: Set(1...8), tempo: 0.8,
+                                      bests: [], wasUnseen: false, passed: []).contains { $0.id == "leaps" }
+        }
+        #expect(!passes(.right))
+        #expect(passes(.left))
+        #expect(passes(.both))
+
+        // Clean bars of the right hand do not count for the leaps, also after a run with the leaping hand.
+        let after = { (hands: Hands, clean: Hands) in
+            PathProgress.skillsPassed(bySong: score, bars: 1...8, hands: hands, cleanBars: [], tempo: 0.8,
+                                      bests: Self.bests(score, hands: clean, tempo: 0.8), wasUnseen: false, passed: []).contains { $0.id == "leaps" }
+        }
+        #expect(!after(.left, .right))
+        #expect(!after(.both, .right))
+        #expect(after(.both, .left))
+    }
+
     @Test func barsFromDifferentRunsPassTheFirstTimeOnly() {
         let bests = (1...8).map { bar in
             let best = SongBarBest(songID: "waltz", bar: bar, hands: .right)

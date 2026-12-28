@@ -12,8 +12,9 @@ struct MapProgressTests {
         PlayRecord(date: day(offset), item: "game:\(game.rawValue):\(level)", result: result)
     }
 
-    private func run(_ score: Score, _ result: Double = 1, tempo: Double? = 1, bars: ClosedRange<Int>? = nil, on offset: Int) -> PlayRecord {
-        PlayRecord(date: day(offset), item: "song:\(score.id)", result: result, bars: bars ?? 1...score.barCount, hands: .both, tempo: tempo)
+    private func run(_ score: Score, _ result: Double = 1, tempo: Double? = 1, bars: ClosedRange<Int>? = nil, hands: Hands = .both,
+                     on offset: Int) -> PlayRecord {
+        PlayRecord(date: day(offset), item: "song:\(score.id)", result: result, bars: bars ?? 1...score.barCount, hands: hands, tempo: tempo)
     }
 
     private func state(_ id: Thing.ID, plays: [PlayRecord] = [], passed: [String: Date] = [:], songs: [MapProgress.DemandingSong] = []) -> ThingProgress {
@@ -110,6 +111,43 @@ struct MapProgressTests {
     }
 
     // MARK: What comes next
+
+    private var mary: MapProgress.DemandingSong {
+        let song = SongLibrary.loadBundled().songs.first { $0.id == "mary-had-a-little-lamb" }!
+        return (song, SongDemands(score: song))
+    }
+
+    /// The things a clean run of the song counts as used.
+    private func used(_ song: MapProgress.DemandingSong, _ hands: Hands, on offset: Int = -1, ruleFrom: Int = -5) -> Set<Thing.ID> {
+        let history = MapProgress.History(plays: [run(song.score, hands: hands, on: offset)], songs: [song], handsCountFrom: day(ruleFrom))
+        let states = MapProgress.states(history: history, now: now)
+        return Set(song.demands.things.filter { states[$0]!.done.contains(.use) })
+    }
+
+    @Test func oneHandShowsOnlyWhatThatHandPlays() {
+        let song = mary, right = used(song, .right), left = used(song, .left)
+        #expect(used(song, .both) == Set(song.demands.things))
+        #expect(!right.contains("both-staves") && !right.contains("major-minor-chords"))
+        #expect(!left.contains("both-staves") && !left.contains("steps-skips"))
+        // What sits in one hand counts with that hand alone.
+        #expect(right.contains("steps-skips") && left.contains("major-minor-chords"))
+    }
+
+    @Test func aRunFromBeforeTheHandsRuleKeepsItsCredit() {
+        let song = mary
+        #expect(used(song, .right, on: -6).contains("both-staves"))
+        #expect(!used(song, .right, on: -4).contains("both-staves"))
+        // Without a saved day every run counts as before.
+        let states = MapProgress.states(history: .init(plays: [run(song.score, hands: .right, on: -1)], songs: [song]), now: now)
+        #expect(states["both-staves"]!.done.contains(.use))
+    }
+
+    @Test func theDayOfTheHandsRuleDoesNotMove() {
+        let defaults = UserDefaults(suiteName: "hands-rule-test")!
+        defaults.removePersistentDomain(forName: "hands-rule-test")
+        #expect(MapProgress.handsCountFrom(in: defaults, now: day(0)) == day(0))
+        #expect(MapProgress.handsCountFrom(in: defaults, now: day(3)) == day(0))
+    }
 
     @Test func theFirstDaysMixTheAreas() {
         let states = MapProgress.states(history: .init(), now: now)
