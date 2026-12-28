@@ -96,6 +96,11 @@ struct SheetMusicPDFTests {
             + TestPDF.glyph("\u{E084}", 90, 715) + TestPDF.glyph("\u{E084}", 90, 705) + TestPDF.line(240, 700, 240, 720)
     }
 
+    /// A tie curve under the heads at height `y`.
+    func tieCurve(from x1: Double, to x2: Double, _ y: Double) -> String {
+        "\(x1) \(y - 2) m \(x1 + 1) \(y - 5) \(x2 - 1) \(y - 5) \(x2) \(y - 2) c f\n"
+    }
+
     @Test func theTopHeadOfAWideChordKeepsItsStemWhenTheNextNoteIsClose() throws {
         // Two octaves E4 E5 close together, then a half note.
         let chord = { (x: Double, stem: Double) in
@@ -103,6 +108,13 @@ struct SheetMusicPDFTests {
         }
         let score = try score(fourFour + chord(110, 116.3) + chord(117.8, 124.1) + TestPDF.note(half, 170, 705))
         #expect(events(score, .right) == ["0.0 1.0 [64, 76]", "1.0 1.0 [64, 76]", "2.0 2.0 [67]"])
+    }
+
+    @Test func aHeldNoteInAChordWithANewOneIsNotAskedForAgain() throws {
+        // A half note F4 tied to a chord F4 C5.
+        let chord = TestPDF.note(half, 170, 702.5) + TestPDF.glyph(half, 170, 712.5)
+        let score = try score(fourFour + TestPDF.note(half, 110, 702.5) + tieCurve(from: 117, to: 168, 702.5) + chord)
+        #expect(events(score, .right) == ["0.0 2.0 [65]", "2.0 2.0 [72]", "2.0 2.0 [65] tie"])
     }
 
     @Test func readsTwoStavesAsTwoHands() throws {
