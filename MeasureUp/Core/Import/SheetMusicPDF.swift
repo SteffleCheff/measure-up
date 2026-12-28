@@ -213,7 +213,11 @@ nonisolated enum SheetMusicPDF {
                 shortBar = filled + length < barLength - 0.001 ? (number, filled + length, index == system.bars.count - 1) : nil
                 if bar.contains(where: { $0.tuplet?.first == 3 }) { knowsTriplets = true }
                 for (item, time) in zip(bar, times) {
-                    let start = BeatGrid.snap(position + time), end = BeatGrid.snap(start + (item.beats ?? barLength))
+                    // A dot past the head of another voice counts where the voice goes on right after the longer note.
+                    let next = zip(bar, times).filter { $0.staff == item.staff && $0.isStemUp == item.isStemUp && $1 > time + 0.001 }.map(\.1).min()
+                    let isDottedBeside = next.flatMap { next in item.besideBeats.map { abs(next - time - $0) < 0.001 } } ?? false
+                    let beats = isDottedBeside ? item.besideBeats : item.beats
+                    let start = BeatGrid.snap(position + time), end = BeatGrid.snap(start + (beats ?? barLength))
                     if item.beats != nil { columns.append((item.x, start, end, item.staff)) }
                     notes += item.notes.map { TimedNote(start: start, end: end, note: $0, staff: item.staff, isStemUp: item.isStemUp, tuplet: item.tuplet) }
                 }
@@ -880,7 +884,8 @@ nonisolated struct SystemMusic {
         bars = Array(repeating: [], count: boundaries.count - 1)
         let stems = verticals.filter { path in path.bounds.width < gap * 0.3 && path.bounds.height < gap * 12 && !barLines.contains { abs($0 - path.bounds.midX) < 0.01 } }
         let beams = page.paths.filter { Self.beamThickness($0).map { (gap * 0.3...gap * 0.9).contains($0) } ?? false }
-        let curves = page.paths.filter { $0.hasCurves && $0.bounds.width > gap && $0.bounds.height < gap * 3 }
+        // The half of a tie at the end of a line can be shorter than a staff space.
+        let curves = page.paths.filter { $0.hasCurves && $0.bounds.width > gap * 0.7 && $0.bounds.height < gap * 3 }
 
         let octaveLines = Self.octaveLines(in: words, paths: page.paths, staves: staves)
 
@@ -1050,8 +1055,11 @@ nonisolated struct SystemMusic {
                     let tieStart = curves.contains { curve in
                         let start = curve.points.min { $0.x < $1.x }!
                         // The tie of an inner note of a chord can start after its dot.
-                        let end = dots.filter { $0.x > head.x + head.width && $0.x < head.x + head.width + gap && abs($0.y - head.y) < gap * 0.7 }
-                            .map { $0.x + $0.width }.max() ?? head.x + head.width
+                        // The dot can also stand past a head drawn beside it, of its chord or of another voice.
+                        let beside = [head] + heads.filter { $0.x > head.x + head.width * 0.5 && $0.x < head.x + head.width + gap && abs($0.y - head.y) < gap * 4 }
+                        let end = dots.filter { dot in
+                            abs(dot.y - head.y) < gap * 0.7 && beside.contains { dot.x > $0.x + $0.width && dot.x < $0.x + $0.width + gap }
+                        }.map { $0.x + $0.width }.max() ?? head.x + head.width
                         return start.x > head.x + head.width * 0.3 && start.x < end + gap * 1.2 && abs(start.y - head.y) < gap * 1.2
                             && !item.heads.contains { $0.y != head.y && abs(start.y - $0.y) < abs(start.y - head.y) }
                     }
