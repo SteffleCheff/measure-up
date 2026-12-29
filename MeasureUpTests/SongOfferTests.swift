@@ -96,6 +96,18 @@ struct SongOfferTests {
         #expect(recorder.visit(at: day2 + 60) == nil)
     }
 
+    /// The sheet opens with the bar before the phrase at the top, or in a low view with the phrase itself.
+    @Test func theSheetOpensAtTheOffer() {
+        let lines = [1...2, 3...4, 5...6, 7...8], heights: [CGFloat] = [150, 170, 160, 150]
+        func top(_ bar: Int, in height: CGFloat) -> Int? { GrandStaffView.topLine(toShow: bar, lines: lines, heights: heights, in: height) }
+        #expect(top(5, in: 500) == 1)
+        #expect(top(5, in: 300) == 2)
+        #expect(top(4, in: 330) == 1)
+        #expect(top(1, in: 500) == 0)
+        #expect(top(8, in: 500) == 3)
+        #expect(top(9, in: 500) == nil)
+    }
+
     // MARK: Which phrases
 
     @Test func onlySureStartsCount() throws {

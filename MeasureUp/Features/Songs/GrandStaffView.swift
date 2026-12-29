@@ -9,7 +9,7 @@ struct GrandStaffView: View {
     var hands: Hands = .both
     /// Start beat of the moment to play or hear now.
     var cursor: Double?
-    /// A line before the notes at this beat, where a phrase starts.
+    /// A line before the notes at this beat, where a phrase starts. Without a cursor the view opens there.
     var startLine: Double?
     /// Focused notes that start before this beat are shown as played.
     var playedBefore: Double?
@@ -39,7 +39,12 @@ struct GrandStaffView: View {
             let layout = cache.layout(for: score)
             let lines = cache.systems(for: layout, width: geometry.size.width, spacing: spacing, barsPerLine: barsPerLine)
             let ranges = lines.map(\.bars)
-            let evenHeight = showsWholeLines ? lines.map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }.max() : nil
+            let heights = lines.map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }
+            let evenHeight = showsWholeLines ? heights.max() : nil
+            // Where the phrase of the start line shows, unless the cursor leads.
+            let phrase = cursor == nil ? startLine.flatMap {
+                Self.topLine(toShow: score.bar(atBeat: $0), lines: ranges, heights: heights, in: geometry.size.height)
+            } : nil
             ScrollViewReader { proxy in
                 ScrollView {
                     // Lazy: each song card on iPad shows the first bars only, and drawing every line of every song froze the app.
@@ -56,9 +61,9 @@ struct GrandStaffView: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(LineSnap(lineHeight: evenHeight))
-                .onAppear { scroll(proxy, lines: ranges, animated: false) }
-                .onChange(of: ranges) { scroll(proxy, lines: ranges, animated: false) }
-                .onChange(of: scrollTarget) { scroll(proxy, lines: ranges, animated: true) }
+                .onAppear { scroll(proxy, lines: ranges, phrase: phrase, animated: false) }
+                .onChange(of: ranges) { scroll(proxy, lines: ranges, phrase: phrase, animated: false) }
+                .onChange(of: scrollTarget) { scroll(proxy, lines: ranges, phrase: phrase, animated: true) }
             }
         }
         .accessibilityElement()
@@ -95,8 +100,16 @@ struct GrandStaffView: View {
         cursor.map(score.bar(atBeat:)) ?? circledBars.min() ?? focusBars?.lowerBound ?? 1
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, lines: [ClosedRange<Int>], animated: Bool) {
-        guard let line = lines.firstIndex(where: { $0.contains(scrollTarget) }) else { return }
+    /// The line to scroll to the top so that a bar shows with the bar before and after it, or the line of the bar itself where
+    /// the view is too low for that.
+    static func topLine(toShow bar: Int, lines: [ClosedRange<Int>], heights: [CGFloat], in height: CGFloat) -> Int? {
+        guard let line = lines.firstIndex(where: { $0.contains(bar) }) else { return nil }
+        let before = lines.firstIndex { $0.contains(bar - 1) } ?? line, after = lines.firstIndex { $0.contains(bar + 1) } ?? line
+        return heights[before...after].reduce(0, +) <= height ? before : line
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy, lines: [ClosedRange<Int>], phrase: Int?, animated: Bool) {
+        guard let line = phrase ?? lines.firstIndex(where: { $0.contains(scrollTarget) }) else { return }
         // The line to play at the top, so the lines after it are in view to read ahead.
         withAnimation(animated ? .easeInOut(duration: 0.3) : nil) { proxy.scrollTo(line, anchor: .top) }
     }

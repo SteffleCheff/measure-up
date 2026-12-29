@@ -784,7 +784,8 @@ struct SongPracticeView: View {
 
     /// The sheet music on a page of its own.
     private var sheet: some View {
-        GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
+        GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor,
+                       startLine: offer.map { $0.place.beat ?? score.startBeat(ofBar: $0.place.bar) }, playedBefore: playedBefore,
                        wrongNote: flashedNote, marks: marks,
                        circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
                        spacing: staffSpacing, barsPerLine: isCompactHeight ? 4 : horizontalSizeClass == .regular ? (isLandscape ? 6 : 4) : 3)
