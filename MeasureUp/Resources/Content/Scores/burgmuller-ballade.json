@@ -230,6 +230,27 @@
     {"kind": "staccato", "start": 140, "hand": "R"},
     {"kind": "sf", "start": 141}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 3, "sure": true},
+    {"start": 15, "sure": true},
+    {"start": 28.5, "sure": false},
+    {"start": 34.5, "sure": false},
+    {"start": 45, "sure": true},
+    {"start": 51, "sure": true},
+    {"start": 57, "sure": true},
+    {"start": 62.5, "sure": false},
+    {"start": 66.5, "sure": false},
+    {"start": 69, "sure": false},
+    {"start": 78, "sure": true},
+    {"start": 84, "sure": true},
+    {"start": 87, "sure": true},
+    {"start": 99, "sure": true},
+    {"start": 112.5, "sure": false},
+    {"start": 118.5, "sure": false},
+    {"start": 129, "sure": true},
+    {"start": 136.5, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 0.5, "midi": [60, 63, 67], "hand": "R"},
     {"start": 0.5, "beats": 0.5, "midi": [60, 63, 67], "hand": "R"},

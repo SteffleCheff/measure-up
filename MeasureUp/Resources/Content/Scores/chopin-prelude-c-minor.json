@@ -39,6 +39,13 @@
     {"kind": "fermata", "start": 48, "hand": "L"},
     {"kind": "fermata", "start": 48, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 4, "sure": false},
+    {"start": 8, "sure": false},
+    {"start": 16, "sure": true},
+    {"start": 32, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [55, 60, 63, 67], "hand": "R", "voice": 3},
     {"start": 0, "beats": 1, "midi": [36, 48], "hand": "L"},

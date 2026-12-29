@@ -24,6 +24,16 @@
     {"start": 29, "name": "C7"},
     {"start": 30, "name": "F"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 4, "sure": true},
+    {"start": 8, "sure": true},
+    {"start": 12, "sure": true},
+    {"start": 16, "sure": true},
+    {"start": 20, "sure": true},
+    {"start": 24, "sure": true},
+    {"start": 28, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 0.5, "midi": [72], "hand": "R", "finger": 5},
     {"start": 0.5, "beats": 0.5, "midi": [69], "hand": "R", "finger": 3},

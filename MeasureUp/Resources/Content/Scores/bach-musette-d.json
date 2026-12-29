@@ -11,6 +11,11 @@
     {"kind": "fermata", "start": 15, "hand": "L"},
     {"kind": "fermata", "start": 15, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 8, "sure": true},
+    {"start": 16, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [81], "hand": "R"},
     {"start": 0, "beats": 0.5, "midi": [38], "hand": "L"},

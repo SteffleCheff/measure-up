@@ -8,6 +8,11 @@
   "timeSignature": [4, 4],
   "tempo": 60,
   "stage": 2,
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 8, "sure": true},
+    {"start": 24, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [50], "hand": "L"},
     {"start": 1, "beats": 1, "midi": [45], "hand": "L"},

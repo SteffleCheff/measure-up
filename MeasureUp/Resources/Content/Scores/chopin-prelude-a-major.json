@@ -31,6 +31,16 @@
     {"kind": "pedal", "start": 45, "end": 50},
     {"kind": "grace", "start": 46, "hand": "R", "midi": [69]}
   ],
+  "phrases": [
+    {"start": 2, "sure": true},
+    {"start": 8, "sure": true},
+    {"start": 14, "sure": true},
+    {"start": 20, "sure": true},
+    {"start": 26, "sure": true},
+    {"start": 32, "sure": true},
+    {"start": 38, "sure": true},
+    {"start": 44, "sure": true}
+  ],
   "events": [
     {"start": 2, "beats": 1, "midi": [64], "hand": "R"},
     {"start": 3, "beats": 0.75, "midi": [73], "hand": "R"},
