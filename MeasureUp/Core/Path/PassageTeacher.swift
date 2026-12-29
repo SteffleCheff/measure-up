@@ -1,9 +1,9 @@
 import Foundation
 
-/// How the learner got into bar 9 or 13 in one take. Calculated from the take, and again when `PassageTeacher.rules`
-/// changes, so a better rule also improves old takes.
-struct Attempt: Codable, Equatable {
-    /// `start`: the take begins at the bar. `join`: the learner plays into it from an earlier bar.
+/// How the learner got into a phrase in one take, in the app only into bar 9 or 13. Calculated from the take, and again
+/// when `PassageTeacher.rules` changes, so a better rule also improves old takes.
+nonisolated struct Attempt: Codable, Equatable {
+    /// `start`: the take begins in the bar where the phrase starts. `join`: the learner plays into it from an earlier bar.
     enum Entry: String, CaseIterable, Codable { case start, join }
     enum Result: String, Codable { case clean, recovered, broken, notSure }
     enum Reason: String, Codable {
@@ -23,12 +23,24 @@ struct Attempt: Codable, Equatable {
     let entry: Entry
     let result: Result
     let reason: Reason
+    /// See `Place.beat`.
+    var beat: Double?
+    /// The first place in the piece with the same music, when this is a later one.
+    var repeats: Place?
+
+    /// Where the phrase starts, in quarter notes from the start of the piece.
+    func start(in score: Score) -> Double { beat ?? score.startBeat(ofBar: bar) }
+
+    /// The place this counts for. The same music is one place.
+    var place: Place { repeats ?? Place(bar: bar, entry: entry, beat: beat) }
 }
 
 /// A passage and how the learner got into it: what an offer is about.
-struct Place: Codable, Equatable {
+nonisolated struct Place: Codable, Equatable {
     let bar: Int
     let entry: Attempt.Entry
+    /// Where the phrase starts, in quarter notes from the start of the piece like `PhraseStart.beat`. None: on the bar line.
+    var beat: Double?
 
     /// The exercise. A join needs the bar before it too.
     var bars: ClosedRange<Int> { (entry == .join ? bar - 1 : bar)...bar + 1 }
@@ -46,7 +58,7 @@ struct Place: Codable, Equatable {
 }
 
 /// One offered exercise and what became of it, saved next to the takes. New fields must be optional.
-struct PassageOffer: Codable, Equatable {
+nonisolated struct PassageOffer: Codable, Equatable {
     let place: Place
     let offered: Date
     var declined: Date?
@@ -65,7 +77,7 @@ struct PassageOffer: Codable, Equatable {
 
 /// The rules for the two places in Au clair de la lune where the other hand takes over.
 /// See docs/teacher-first-milestone.md, section 3.
-enum PassageTeacher {
+nonisolated enum PassageTeacher {
     /// The left thumb takes over in bar 9, the right thumb in bar 13. The first one goes first when both are due.
     static let bars = [9, 13]
     /// Count this up with every change of the rules, a value below, `bars` or the score of Au clair de la lune, so the saved
@@ -90,13 +102,12 @@ enum PassageTeacher {
 
     /// The passage and entry to offer an exercise for. `attempts` are in the order they were played.
     static func dueOffer(after attempts: [Attempt]) -> Place? {
-        for bar in bars {
-            for entry in Attempt.Entry.allCases {
-                let sinceClean = attempts.reversed().filter { $0.bar == bar && $0.entry == entry }.prefix { $0.result != .clean }
-                if sinceClean.count(where: { $0.result == .broken }) >= brokenForOffer { return Place(bar: bar, entry: entry) }
-            }
+        let due = attempts.map(\.place).filter { place in
+            let sinceClean = attempts.reversed().filter { $0.place == place }.prefix { $0.result != .clean }
+            return sinceClean.count { $0.result == .broken } >= brokenForOffer
         }
-        return nil
+        // The first place in the piece, and its start before its join.
+        return due.min { ($0.bar, $0.beat ?? 0, $0.entry == .start ? 0 : 1) < ($1.bar, $1.beat ?? 0, $1.entry == .start ? 0 : 1) }
     }
 
     /// The offer due at `now`, from the saved takes and what the learner answered before.
@@ -108,11 +119,10 @@ enum PassageTeacher {
     /// declined one, the start and the join alike, for the rest of that day. From the next day on only the attempts
     /// made after it count. A clean exercise starts the count of its own place again.
     static func counts(_ attempt: Attempt, on date: Date, offers: [PassageOffer], at now: Date) -> Bool {
-        let place = Place(bar: attempt.bar, entry: attempt.entry)
-        return !offers.contains { offer in
-            if let declined = offer.declined, declined <= now, isDeclined(place.bars, by: [offer.place.bars]),
+        !offers.contains { offer in
+            if let declined = offer.declined, declined <= now, isDeclined(attempt.place.bars, by: [offer.place.bars]),
                date <= declined || Calendar.current.isDate(date, inSameDayAs: declined) { return true }
-            if offer.place == place, let exercised = offer.exercised, exercised <= now, date <= exercised { return true }
+            if offer.place == attempt.place, let exercised = offer.exercised, exercised <= now, date <= exercised { return true }
             return false
         }
     }
@@ -133,39 +143,72 @@ enum PassageTeacher {
     static func attempts(in take: Take, after previous: Take? = nil, score: Score) -> [Attempt] {
         guard take.scoreID == PilotPiece.starter, score.id == take.scoreID,
               !take.isExercise, take.tempo == nil, take.hands == .both else { return [] }
-        return attempts(at: bars, in: take, after: previous, score: score)
+        return attempts(at: bars.map(score.startBeat(ofBar:)), in: take, after: previous, score: score)
     }
 
-    /// The rules for any bars of any song. Only the tests use it outside Au clair de la lune.
-    static func attempts(at bars: [Int], in take: Take, after previous: Take? = nil, score: Score) -> [Attempt] {
+    /// The rules for the phrases that start at `beats`, in any song. Only the tests use it outside Au clair de la lune.
+    static func attempts(at beats: [Double], in take: Take, after previous: Take? = nil, score: Score) -> [Attempt] {
         let hasMIDI = take.presses.contains { $0.source == .midi }
         let presses = take.presses.filter { !hasMIDI || $0.source != .microphone }
-        let moments = moments(in: score, bars: take.bars, hands: take.hands)
+        let piece = moments(in: score, hands: take.hands)
+        let moments = piece.filter { take.bars.contains($0.bar) }
         let played = presses.filter { $0.time >= 0 }
-        let steps = align(played, with: moments)
+        let lineup = Lineup(played, with: moments)
+        let steps = lineup.steps(from: (0, 0))
         let early = presses.filter { $0.time < 0 && !isLeftover($0, of: take, after: previous) }
 
-        return bars.compactMap { bar in
-            guard let first = moments.firstIndex(where: { score.bar(atBeat: $0.start) == bar }),
+        let bars = Dictionary(grouping: piece, by: \.bar)
+
+        return beats.compactMap { beat in
+            let bar = score.bar(atBeat: beat)
+            guard let first = moments.firstIndex(where: { $0.bar == bar && $0.start >= beat }),
                   first == 0 ? !steps.isEmpty : steps.contains(where: { $0.moment == first - 1 && $0.kind != .extra }) else { return nil }
-            var (result, reason) = first == 0 && early.contains { !moments[0].notes.contains($0.note) }
+            // A take begins at a bar line, so a start can have keys of the phrase before it.
+            let isStart = moments[0].bar == bar
+            var (result, reason) = isStart && early.contains { !moments[0].notes.contains($0.note) }
                 ? (.notSure, .wrongKeyBeforeStart)
-                : judgeLastPass(into: first, in: moments, presses: played, interruptions: take.interruptions)
-            if first == 0, result != .clean {
+                : judgeLastPass(into: first, in: lineup, steps: steps, interruptions: take.interruptions)
+            if isStart, result != .clean {
                 // The learner may have played from an earlier bar than the take begins with.
-                let upToHere = self.moments(in: score, bars: 1...take.bars.upperBound, hands: take.hands)
-                let start = upToHere.count - moments.count
-                if let place = place(of: played[...], in: upToHere, upTo: start), place.index < start, place.steps > stepsAfter { (result, reason) = (.notSure, .unclearApproach) }
+                let start = piece.count { $0.bar < take.bars.lowerBound }
+                if let place = place(of: played[...], in: piece.prefix(start + moments.count),
+                                     barStarts: piece.indices.filter { piece[$0].opensBar }, upTo: start), place.index < start, place.steps > stepsAfter { (result, reason) = (.notSure, .unclearApproach) }
             }
-            return Attempt(bar: bar, entry: first == 0 ? .start : .join, result: result, reason: reason)
+            let entry = isStart ? Attempt.Entry.start : .join
+            let here = place(at: beat, entry, in: score)
+            return Attempt(bar: bar, entry: entry, result: result, reason: reason, beat: here.beat,
+                           repeats: beats.filter { $0 < beat }.sorted().map { place(at: $0, entry, in: score) }
+                               .first { isSameMusic($0, here, in: bars, of: score) })
         }
+    }
+
+    private static func place(at beat: Double, _ entry: Attempt.Entry, in score: Score) -> Place {
+        let bar = score.bar(atBeat: beat)
+        return Place(bar: bar, entry: entry, beat: beat == score.startBeat(ofBar: bar) ? nil : beat)
+    }
+
+    /// Whether two places have the same notes in the same rhythm, from the start of the phrase to the end of the bar after it.
+    /// For a join the way in must be the same too, from the bar before on.
+    private static func isSameMusic(_ a: Place, _ b: Place, in bars: [Int: [Moment]], of score: Score) -> Bool {
+        func music(_ place: Place) -> [(beat: Double, notes: Set<Int>)] {
+            let start = place.beat ?? score.startBeat(ofBar: place.bar)
+            return place.bars.flatMap { bars[$0] ?? [] }
+                .filter { place.entry == .join || $0.start >= start }.map { ($0.start - start, $0.notes) }
+        }
+        let a = music(a), b = music(b)
+        return a.count == b.count && zip(a, b).allSatisfy { $0.notes == $1.notes && abs($0.beat - $1.beat) < BeatGrid.tolerance }
     }
 
     /// Keys written together: one step, played in any order.
     private struct Moment {
         let start: Double
         let notes: Set<Int>
+        /// The same as `notes`, one bit for each: a long take asks for them millions of times.
+        let keys: UInt128
+        let bar: Int
+        /// The first step of its bar.
         let opensBar: Bool
+        let isOnBarLine: Bool
         /// The length of a beat here, in quarter notes like `start`.
         let beat: Double
 
@@ -176,13 +219,24 @@ enum PassageTeacher {
         }
     }
 
-    private static func moments(in score: Score, bars: ClosedRange<Int>, hands: Hands) -> [Moment] {
+    private static func key(_ note: Int) -> UInt128 { 1 << note }
+
+    private static func moments(in score: Score, hands: Hands) -> [Moment] {
         var last = 0
-        return ScoreMoment.moments(in: score, bars: bars, hands: hands).map {
+        return ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: hands).map {
             let bar = score.bar(atBeat: $0.start)
             defer { last = bar }
-            return Moment(start: $0.start, notes: $0.notes, opensBar: bar != last, beat: 4 / Double(score.timeSignature(ofBar: bar)[1]))
+            let notes = $0.notes
+            return Moment(start: $0.start, notes: notes, keys: notes.reduce(0) { $0 | key($1) }, bar: bar, opensBar: bar != last,
+                          isOnBarLine: $0.start == score.startBeat(ofBar: bar), beat: 4 / Double(score.timeSignature(ofBar: bar)[1]))
         }
+    }
+
+    /// The first step of a phrase. When it starts inside a bar, all steps up to the next bar line: they lead into the phrase,
+    /// so a slip there is trouble at its start.
+    private static func opening(of first: Int, in moments: ArraySlice<Moment>) -> Range<Int> {
+        guard !moments[first].isOnBarLine else { return first..<first + 1 }
+        return first..<(moments[(first + 1)...].firstIndex { $0.opensBar } ?? moments.endIndex)
     }
 
     private static func isLeftover(_ press: Take.Press, of take: Take, after previous: Take?) -> Bool {
@@ -192,46 +246,54 @@ enum PassageTeacher {
     }
 
     /// Going back to an earlier bar is not a mistake: when the wrong keys at the passage are the notes from
-    /// an earlier bar on, only the presses from there on are judged.
-    private static func judgeLastPass(into first: Int, in moments: [Moment], presses: [Take.Press],
-                                      interruptions: [Int]) -> (Attempt.Result, Attempt.Reason) {
-        let steps = align(presses, with: moments)
+    /// an earlier bar on, only the presses from there on are judged. Going back to the bar line of the same bar is
+    /// starting the phrase over, so that is never clean.
+    /// The pass begins with the press and the moment at `begin`.
+    private static func judgeLastPass(into first: Int, in lineup: Lineup, steps: [Step],
+                                      from begin: (press: Int, moment: Int) = (0, 0), interruptions: [Int]) -> (Attempt.Result, Attempt.Reason) {
+        let (presses, moments) = (lineup.presses, lineup.moments)
         let played = steps.filter { $0.press != nil }
-        if let wrong = played.firstIndex(where: { $0.moment == first && $0.kind != .right && $0.kind != .repeated }), wrong > 0 {
+        let opening = opening(of: first, in: moments[...])
+        if let wrong = played.firstIndex(where: { opening.contains($0.moment) && $0.kind != .right && $0.kind != .repeated }), wrong > 0 {
             // The first notes after going back can also fit the line-up, so the way back can be before the first wrong key.
             // It never starts between the keys of a chord.
             let passes = (1...wrong).filter { index in
                 let pair = played[(index - 1)...index]
                 return !(pair.allSatisfy { $0.kind == .right } && pair.first?.moment == pair.last?.moment)
             }.compactMap { index in
-                place(of: presses[index...], in: moments, upTo: first).map { (index: index, place: $0.index, end: index + $0.matched) }
-            }.filter { $0.place < first && $0.end >= min(wrong + stepsAfter + 1, presses.count) }
-            if let last = passes.max(by: { $0.end - $0.index < $1.end - $1.index }) {
-                return judgeLastPass(into: first - last.place, in: Array(moments[last.place...]), presses: Array(presses[last.index...]),
-                                     interruptions: interruptions)
+                place(of: presses[(begin.press + index)...], in: moments[begin.moment...], barStarts: lineup.barStarts, upTo: first)
+                    .map { (press: begin.press + index, moment: $0.index, matched: $0.matched) }
+            }.filter { $0.moment < first && $0.press + $0.matched >= min(begin.press + wrong + stepsAfter + 1, presses.count) }
+            if let last = passes.max(by: { $0.matched < $1.matched }) {
+                let judged = judgeLastPass(into: first, in: lineup, steps: lineup.steps(from: (last.press, last.moment)),
+                                           from: (last.press, last.moment), interruptions: interruptions)
+                let isSameBar = moments[last.moment].bar == moments[first].bar
+                return isSameBar && judged.0 == .clean ? (.recovered, .startedOver) : judged
             }
         }
-        let judged = judge(first, in: moments, steps: steps, interruptions: interruptions)
+        let judged = judge(first, in: moments[begin.moment...], steps: steps, interruptions: interruptions)
         guard judged.0 == .broken, let arrival = played.firstIndex(where: { $0.moment >= first }) else { return judged }
         // The learner got going alone when a later pass, from here or from an earlier bar, is clean.
-        let startedOver = presses.indices.dropFirst(arrival + 1).contains { index in
-            guard presses.count - index > stepsAfter, let place = place(of: presses[index...], in: moments, upTo: first)?.index else { return false }
-            let pass = Array(moments[place...])
-            return judge(first - place, in: pass, steps: align(Array(presses[index...]), with: pass),
+        let startedOver = presses.indices.dropFirst(begin.press + arrival + 1).contains { index in
+            guard presses.count - index > stepsAfter,
+                  let place = place(of: presses[index...], in: moments[begin.moment...], barStarts: lineup.barStarts, upTo: first)?.index else { return false }
+            return judge(first, in: moments[place...], steps: lineup.steps(from: (index, place)),
                          interruptions: interruptions.filter { $0 > presses[index].time }).0 == .clean
         }
         return startedOver ? (.recovered, .startedOver) : judged
     }
 
-    /// The start of the bar, not after `first`, that the presses follow the longest without a mistake.
+    /// The start of a bar before `first`, or `first` itself, that the presses follow the longest without a mistake.
     /// Of equally long ones, the last. They must follow it for the first step and the next 3, or until the learner stopped.
-    private static func place(of presses: ArraySlice<Take.Press>, in moments: [Moment], upTo first: Int) -> (index: Int, matched: Int, steps: Int)? {
-        let best = (0...first).filter { moments[$0].opensBar }
-            .map { place in
-                let (matched, steps) = follow(presses, in: moments[place...])
-                return (index: place, matched: matched, steps: steps)
-            }
-            .reversed().max { $0.matched < $1.matched }
+    /// `barStarts` are the first steps of the bars in `moments`.
+    private static func place(of presses: ArraySlice<Take.Press>, in moments: ArraySlice<Moment>, barStarts: [Int],
+                              upTo first: Int) -> (index: Int, matched: Int, steps: Int)? {
+        guard let begin = presses.first.map({ key($0.note) }) else { return nil }
+        var best: (index: Int, matched: Int, steps: Int)?
+        for place in barStarts + [first] where moments.startIndex...first ~= place && moments[place].keys & begin != 0 {
+            let (matched, steps) = follow(presses, in: moments[place...])
+            if matched >= best?.matched ?? 0 { best = (place, matched, steps) }
+        }
         return best.flatMap { $0.matched == presses.count || $0.steps > stepsAfter ? $0 : nil }
     }
 
@@ -240,12 +302,13 @@ enum PassageTeacher {
         var matched = 0, steps = 0
         var last: Moment?
         for moment in moments {
-            var due = moment.notes
-            while !due.isEmpty {
+            var due = moment.keys
+            while due != 0 {
                 guard matched < presses.count else { return (matched, steps) }
                 let index = presses.startIndex + matched
                 let isRepeated = matched > 0 && [last, moment].contains { $0?.isRepeated(presses[index], after: presses[index - 1]) == true }
-                guard due.remove(presses[index].note) != nil || isRepeated else { return (matched, steps) }
+                guard due & key(presses[index].note) != 0 || isRepeated else { return (matched, steps) }
+                due &= ~key(presses[index].note)
                 matched += 1
             }
             steps += 1
@@ -254,20 +317,21 @@ enum PassageTeacher {
         return (matched, steps)
     }
 
-    /// `first` is the index of the first note of the passage in `moments`.
-    private static func judge(_ first: Int, in moments: [Moment], steps: [Step],
+    /// `first` is the index of the first step of the phrase in `moments`, which begin where the pass begins.
+    private static func judge(_ first: Int, in moments: ArraySlice<Moment>, steps: [Step],
                               interruptions: [Int]) -> (Attempt.Result, Attempt.Reason) {
         let before = steps.filter { $0.moment < first }
         guard let arrival = steps.first(where: { $0.moment >= first && $0.press != nil }) else { return (.notSure, .stopped) }
 
-        let repeats = first..<(moments[first...].firstIndex { $0.notes != moments[first].notes } ?? moments.count)
+        let repeats = first..<(moments[first...].firstIndex { $0.notes != moments[first].notes } ?? moments.endIndex)
         let groupSkipped = steps.count { repeats.contains($0.moment) && $0.kind == .missing } == repeats.count
-        let next = groupSkipped ? repeats.upperBound : first + 1
+        let opening = opening(of: first, in: moments)
+        let next = max(groupSkipped ? repeats.upperBound : first + 1, opening.upperBound)
         // The next 3 steps, or the rest of the beat when it has more.
         let beatEnd = moments[next - 1].start + moments[next - 1].beat - 0.001
-        let end = max(next + stepsAfter, moments.firstIndex { $0.start >= beatEnd } ?? moments.count)
+        let end = max(next + stepsAfter, moments.firstIndex { $0.start >= beatEnd } ?? moments.endIndex)
         let following = steps.filter { (next..<end).contains($0.moment) }
-        let wrongKeys = steps.count { $0.moment == first && ($0.kind == .extra || $0.kind == .wrong) }
+        let wrongKeys = steps.count { opening.contains($0.moment) && ($0.kind == .extra || $0.kind == .wrong) }
 
         let left = before.last { $0.press != nil }
         let last = steps.last { $0.moment < end && $0.press != nil }?.press
@@ -276,14 +340,16 @@ enum PassageTeacher {
         var hasLongGap = false
         var knowsPace = true
         if let left, let from = left.press, let to = arrival.press {
-            guard Double(before.count { $0.kind == .right }) >= Double(moments[..<first].reduce(0) { $0 + $1.notes.count }) * approachMatched else { return (.notSure, .unclearApproach) }
+            // The keys before a start are few and belong to the phrase before. They say nothing about this one.
+            let isStart = moments.first?.bar == moments[first].bar
+            guard isStart || Double(before.count { $0.kind == .right }) >= Double(moments[..<first].reduce(0) { $0 + $1.notes.count }) * approachMatched else { return (.notSure, .unclearApproach) }
             if let pace = pace(of: steps, in: moments, without: first) {
                 let expected = pace * (moments[arrival.moment].start - moments[left.moment].start)
                 let gap = Double(to.time - from.time)
                 if gap > expected + gapTooLong { return (.notSure, .gapTooLong) }
                 hasLongGap = gap > expected * longGapFactor && gap >= expected + longGap
             } else {
-                knowsPace = false
+                knowsPace = isStart
             }
         }
 
@@ -293,7 +359,9 @@ enum PassageTeacher {
         if stop > gapTooLong { return (.notSure, .gapTooLong) }
         hasLongGap = hasLongGap || stop >= longGap
 
-        let slips = following.filter { [.wrong, .extra, .missing].contains($0.kind) }
+        // Playing on without the notes that lead into the phrase is one slip, not several.
+        let skipped = groupSkipped ? [] : steps.filter { opening.dropFirst().contains($0.moment) && $0.kind == .missing }
+        let slips = skipped + following.filter { [.wrong, .extra, .missing].contains($0.kind) }
         let isThrough = Set(following.map(\.moment)).count == end - next && !following.contains { $0.kind == .unfinished }
         // A chord without all its keys is neither clean nor trouble.
         let isIncomplete = steps.contains { $0.kind == .incomplete && (first..<end).contains($0.moment) }
@@ -316,7 +384,7 @@ enum PassageTeacher {
     }
 
     /// The learner's median milliseconds per beat, leaving out the way into the step `first`.
-    private static func pace(of steps: [Step], in moments: [Moment], without first: Int) -> Double? {
+    private static func pace(of steps: [Step], in moments: ArraySlice<Moment>, without first: Int) -> Double? {
         // A step is played when its first key goes down.
         var begun: Set<Int> = []
         let steps = steps.filter { $0.kind != .repeated && ($0.kind != .right || begun.insert($0.moment).inserted) }
@@ -344,66 +412,94 @@ enum PassageTeacher {
         let press: Take.Press?
     }
 
-    /// Lines up the presses with the score with the fewest differences. Notes after the last press are left out.
-    private static func align(_ presses: [Take.Press], with moments: [Moment]) -> [Step] {
-        /// The fewest differences from a press and a moment on.
-        var cost = Array(repeating: Array(repeating: 0, count: moments.count + 1), count: presses.count + 1)
+    /// Lines up the presses of a take with the score with the fewest differences. One table of costs serves every phrase and
+    /// every pass, because the cost from a press and a moment on does not depend on what came before.
+    private struct Lineup {
+        let presses: [Take.Press]
+        let moments: [Moment]
+        /// The first step of each bar.
+        let barStarts: [Int]
+        private let keys: [UInt128]
+        /// The fewest differences from a press and a moment on: a row for each press, and one after the last.
+        private var costs: [Int32]
+
+        init(_ presses: [Take.Press], with moments: [Moment]) {
+            self.presses = presses
+            self.moments = moments
+            barStarts = moments.indices.filter { moments[$0].opensBar }
+            keys = presses.map { key($0.note) }
+            costs = Array(repeating: 0, count: (presses.count + 1) * (moments.count + 1))
+            let width = moments.count + 1
+            for p in presses.indices.reversed() {
+                costs[p * width + moments.count] = Int32(presses.count - p)
+                for m in moments.indices.reversed() {
+                    let missing = costs[p * width + m + 1] + Int32(moments[m].notes.count)
+                    costs[p * width + m] = min(group(p, m).cost, costs[(p + 1) * width + m] + 1, missing)
+                }
+            }
+        }
+
+        private func cost(_ p: Int, _ m: Int) -> Int32 { costs[p * (moments.count + 1) + m] }
 
         /// The best number of presses to play a moment with, from press `p` on, and the differences from there on.
-        func group(_ p: Int, _ m: Int) -> (count: Int, cost: Int) {
-            let notes = moments[m].notes
-            var due = notes
+        private func group(_ p: Int, _ m: Int) -> (count: Int, cost: Int32) {
+            let size = moments[m].notes.count
+            var due = moments[m].keys
+            var missing = size
             // Wrong keys, and keys of the chord struck again.
             var surplus = 0
-            var best = (count: 0, cost: Int.max)
+            var best = (count: 0, cost: Int32.max)
             // More of them than the chord has notes never belong to it.
             for end in p + 1...presses.count {
-                guard !due.isEmpty, surplus <= notes.count else { break }
-                if due.remove(presses[end - 1].note) == nil { surplus += 1 }
+                guard missing > 0, surplus <= size else { break }
+                if due & keys[end - 1] != 0 {
+                    due &= ~keys[end - 1]
+                    missing -= 1
+                } else {
+                    surplus += 1
+                }
                 // A wrong key can take the place of a missing one. The end of the take leaves nothing missing.
-                let differences = (end == presses.count ? surplus : max(surplus, due.count)) + cost[end][m + 1]
+                let differences = Int32(end == presses.count ? surplus : max(surplus, missing)) + cost(end, m + 1)
                 if differences < best.cost { best = (end - p, differences) }
             }
             return best
         }
 
-        for p in presses.indices.reversed() {
-            cost[p][moments.count] = presses.count - p
-            for m in moments.indices.reversed() {
-                cost[p][m] = min(group(p, m).cost, cost[p + 1][m] + 1, cost[p][m + 1] + moments[m].notes.count)
-            }
-        }
-        var steps: [Step] = []
-        var p = 0, m = 0
-        // Of equally good ways, take the one where wrong keys come before the note they were meant for.
-        while p < presses.count {
-            let group = m < moments.count ? group(p, m) : nil
-            if let group, group.cost == cost[p][m], moments[m].notes.contains(presses[p].note) || cost[p][m] != cost[p + 1][m] + 1 {
-                let notes = moments[m].notes
-                let played = presses[p..<p + group.count]
-                steps += played.map { Step(kind: notes.contains($0.note) ? .right : .wrong, moment: m, press: $0) }
-                p += group.count
-                let due = notes.subtracting(played.map(\.note)).count
-                if due > 0, p == presses.count {
-                    if due < notes.count { steps.append(Step(kind: .unfinished, moment: m, press: nil)) }
-                } else if due > 0, played.count < notes.count {
-                    steps.append(Step(kind: .incomplete, moment: m, press: nil))
+        /// The line-up of one pass, which begins with the press and the moment at `begin`. Notes after the last press are left out.
+        func steps(from begin: (press: Int, moment: Int)) -> [Step] {
+            var steps: [Step] = []
+            var (p, m) = begin
+            // Of equally good ways, take the one where wrong keys come before the note they were meant for.
+            while p < presses.count {
+                let group = m < moments.count ? group(p, m) : nil
+                if let group, group.cost == cost(p, m), moments[m].notes.contains(presses[p].note) || cost(p, m) != cost(p + 1, m) + 1 {
+                    let notes = moments[m].notes
+                    let played = presses[p..<p + group.count]
+                    steps += played.map { Step(kind: notes.contains($0.note) ? .right : .wrong, moment: m, press: $0) }
+                    p += group.count
+                    let due = notes.subtracting(played.map(\.note)).count
+                    if due > 0, p == presses.count {
+                        if due < notes.count { steps.append(Step(kind: .unfinished, moment: m, press: nil)) }
+                    } else if due > 0, played.count < notes.count {
+                        steps.append(Step(kind: .incomplete, moment: m, press: nil))
+                    }
+                    m += 1
+                } else if cost(p, m) == cost(p + 1, m) + 1 {
+                    // When a single note after a chord is one of its keys, a repeat of the chord lines up after that note.
+                    let chord = m > begin.moment + 1 && moments[m - 1].notes.count == 1
+                        && moments[m - 1].notes.isSubset(of: moments[m - 2].notes) ? m - 2 : m - 1
+                    let before = steps.last { $0.kind == .repeated || $0.kind == .right && $0.moment == chord }?.press
+                    // If the same key was struck twice, the first one was the repeat and this one is the single note.
+                    let single = steps.last { $0.kind == .right && $0.moment == m - 1 && chord < m - 1 && $0.press?.note == presses[p].note }?.press
+                    let isRepeated = before.map { moments[chord].isRepeated(single ?? presses[p], after: $0) } ?? false
+                    steps.append(Step(kind: isRepeated ? .repeated : .extra, moment: isRepeated ? m - 1 : m, press: presses[p]))
+                    p += 1
+                } else {
+                    steps.append(Step(kind: .missing, moment: m, press: nil))
+                    m += 1
                 }
-                m += 1
-            } else if cost[p][m] == cost[p + 1][m] + 1 {
-                // When a single note after a chord is one of its keys, a repeat of the chord lines up after that note.
-                let chord = m > 1 && moments[m - 1].notes.count == 1 && moments[m - 1].notes.isSubset(of: moments[m - 2].notes) ? m - 2 : m - 1
-                let before = steps.last { $0.kind == .repeated || $0.kind == .right && $0.moment == chord }?.press
-                // If the same key was struck twice, the first one was the repeat and this one is the single note.
-                let single = steps.last { $0.kind == .right && $0.moment == m - 1 && chord < m - 1 && $0.press?.note == presses[p].note }?.press
-                let isRepeated = before.map { moments[chord].isRepeated(single ?? presses[p], after: $0) } ?? false
-                steps.append(Step(kind: isRepeated ? .repeated : .extra, moment: isRepeated ? m - 1 : m, press: presses[p]))
-                p += 1
-            } else {
-                steps.append(Step(kind: .missing, moment: m, press: nil))
-                m += 1
             }
+            return steps
         }
-        return steps
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MeasureUp
 
-/// The teacher's rules in music with chords. The app itself still judges only Au clair de la lune.
+/// The teacher's rules in music with chords and with phrases that start inside a bar. The app itself still judges only Au clair de la lune.
 struct PassageChordTests {
     /// The hard places of two songbook pieces.
     private static let places: [(song: String, bar: Int, entry: Attempt.Entry)] = [
@@ -13,15 +13,23 @@ struct PassageChordTests {
     ]
     private static let songs = SongLibrary.loadBundled().songs
 
-    /// A take that reaches the first step of the bar with the press at `index`.
+    /// A take that reaches the first step of the phrase with the press at `index`.
     private struct Played {
         let score: Score
+        /// Where the phrase starts.
+        let beat: Double
         let bar: Int
         let index: Int
         var take: Take
 
         init(_ score: Score, bar: Int, _ entry: Attempt.Entry, reversed: Bool = false) {
+            self.init(score, beat: score.startBeat(ofBar: bar), entry, reversed: reversed)
+        }
+
+        init(_ score: Score, beat: Double, _ entry: Attempt.Entry, reversed: Bool = false) {
+            let bar = score.bar(atBeat: beat)
             self.score = score
+            self.beat = beat
             self.bar = bar
             let bars = (entry == .start ? bar : max(1, bar - 4))...min(bar + 4, score.barCount)
             take = Take(scoreID: score.id, date: .now, bars: bars, hands: .both, tempo: nil, isExercise: false)
@@ -32,7 +40,12 @@ struct PassageChordTests {
                     Take.Press(note: $1, time: Int((moment.start - moments[0].start) * 1200) + $0 * 10, source: .midi)
                 }
             }
-            index = moments.prefix { score.bar(atBeat: $0.start) < bar }.reduce(0) { $0 + $1.notes.count }
+            index = moments.prefix { $0.start < beat }.reduce(0) { $0 + $1.notes.count }
+        }
+
+        /// How many keys the first step of the phrase has.
+        var firstStep: Int {
+            ScoreMoment.moments(in: score, bars: bar...bar, hands: .both).first { $0.start >= beat }?.notes.count ?? 0
         }
 
         /// Adds keys before the press at `index`, 300 ms apart, and moves the rest back.
@@ -48,7 +61,7 @@ struct PassageChordTests {
             }
         }
 
-        func result() -> Attempt? { PassageTeacher.attempts(at: [bar], in: take, score: score).first }
+        func result() -> Attempt? { PassageTeacher.attempts(at: [beat], in: take, score: score).first }
     }
 
     private func expect(_ played: Played, _ result: Attempt.Result, _ reason: Attempt.Reason, sourceLocation: SourceLocation = #_sourceLocation) {
@@ -117,6 +130,181 @@ struct PassageChordTests {
             wrong.insert([key], before: wrong.index)
             expect(wrong, .recovered, .wrongKey)
         }
+    }
+
+    /// One line-up serves all phrases of a take. The rules can run away from the main thread, so a long take need not block the screen.
+    @Test func aWholePieceIsJudgedInTheBackground() async throws {
+        let song = try #require(Self.songs.first { $0.id == "fur-elise" })
+        let beats = song.phraseStarts().map(\.beat)
+        var whole = Take(scoreID: song.id, date: .now, bars: 1...song.barCount, hands: .both, tempo: nil, isExercise: false)
+        whole.presses = ScoreMoment.moments(in: song, bars: whole.bars, hands: .both).flatMap { moment in
+            moment.notes.sorted().map { Take.Press(note: $0, time: Int(moment.start * 1200), source: .midi) }
+        }
+        // Wrong keys, and going back to the beginning.
+        for index in [700, 400, 100] { whole.presses.insert(.init(note: 105, time: whole.presses[index].time, source: .midi), at: index) }
+        let end = whole.presses[350].time
+        let take = whole.presses.prefix(350) + whole.presses.map { .init(note: $0.note, time: $0.time + end, source: .midi) }
+        whole.presses = Array(take)
+        let judged = await Task.detached { [whole] in PassageTeacher.attempts(at: beats, in: whole, score: song) }.value
+        #expect(judged.count == beats.count)
+        for (attempt, beat) in zip(judged, beats) {
+            let alone = PassageTeacher.attempts(at: [beat], in: whole, score: song).first
+            #expect(alone?.result == attempt.result && alone?.reason == attempt.reason, "\(beat)")
+        }
+    }
+
+    // MARK: Phrases that start inside a bar
+
+    /// Every phrase of two songbook pieces that starts inside a bar, away from the two ends of the piece.
+    private static let leadIns: [(score: Score, beat: Double)] = ["fur-elise", "schumann-traumerei"].flatMap { id in
+        songs.filter { $0.id == id }.flatMap { score in
+            score.phraseStarts().map(\.beat).filter {
+                let bar = score.bar(atBeat: $0)
+                return $0 != score.startBeat(ofBar: bar) && (2...score.barCount - 3).contains(bar)
+            }.map { (score, $0) }
+        }
+    }
+
+    /// The first press of each step from the start of the phrase to the next bar line.
+    private func stepsOfTheLeadIn(_ played: Played) -> [Int] {
+        let moments = ScoreMoment.moments(in: played.score, bars: played.bar...played.bar, hands: .both).filter { $0.start >= played.beat }
+        return moments.indices.map { step in moments[..<step].reduce(played.index) { $0 + $1.notes.count } }
+    }
+
+    @Test func aSlipInTheLeadInBelongsToTheNewPhrase() {
+        #expect(Self.leadIns.count == 13)
+        for (score, beat) in Self.leadIns {
+            for entry in Attempt.Entry.allCases {
+                let clean = Played(score, beat: beat, entry)
+                #expect(clean.result() == Attempt(bar: clean.bar, entry: entry, result: .clean, reason: .firstTry, beat: beat))
+                for step in stepsOfTheLeadIn(clean) {
+                    var slips = clean
+                    slips.insert([105], before: step)
+                    expect(slips, .recovered, .wrongKey)
+                    var stops = clean
+                    stops.insert(wrongKeys, before: step)
+                    stops.take.presses.removeSubrange((step + 2)...)
+                    expect(stops, .broken, .stopped)
+                }
+            }
+        }
+    }
+
+    @Test func aSlipJustBeforeTheLeadInDoesNot() {
+        for (score, beat) in Self.leadIns {
+            for entry in Attempt.Entry.allCases {
+                var slips = Played(score, beat: beat, entry)
+                slips.take.presses[slips.index - 1] = .init(note: 105, time: slips.take.presses[slips.index - 1].time, source: .midi)
+                expect(slips, .clean, .firstTry)
+            }
+        }
+    }
+
+    /// Stuck in the lead-in, then once more from the start of the phrase, not from a bar line.
+    @Test func startingThePhraseOverIsRecovered() {
+        for (score, beat) in Self.leadIns {
+            for entry in Attempt.Entry.allCases {
+                var over = Played(score, beat: beat, entry)
+                let again = over.take.presses[over.index...]
+                over.take.presses.removeSubrange((over.index + 1)...)
+                over.insert(wrongKeys, before: over.index)
+                let wait = over.take.presses.last!.time + 1000 - again.first!.time
+                over.take.presses += again.map { .init(note: $0.note, time: $0.time + wait, source: .midi) }
+                #expect(over.result()?.result == .recovered, "\(score.id) \(beat)")
+            }
+        }
+    }
+
+    /// Stops after the first step of the phrase, then goes back to the bar line of the same bar or to the phrase itself.
+    @Test func goingBackInsideTheBarIsLikeStartingThePhraseOver() throws {
+        for (score, beat) in Self.leadIns {
+            for entry in Attempt.Entry.allCases {
+                let whole = Played(score, beat: beat, entry)
+                let barLine = try #require(whole.take.presses.firstIndex {
+                    $0.time >= Int((score.startBeat(ofBar: whole.bar) - score.startBeat(ofBar: whole.take.bars.lowerBound)) * 1200)
+                })
+                let results = [barLine, whole.index].map { back in
+                    var over = whole
+                    over.take.presses.removeSubrange((whole.index + whole.firstStep)...)
+                    let wait = over.take.presses.last!.time + 8000 - whole.take.presses[back].time
+                    over.take.presses += whole.take.presses[back...].map { .init(note: $0.note, time: $0.time + wait, source: .midi) }
+                    return over.result()?.result
+                }
+                #expect(results[0] != .clean, "\(score.id) \(beat)")
+                #expect(results[0] == results[1], "\(score.id) \(beat)")
+            }
+        }
+    }
+
+    /// Stops after the first step, goes back to the bar line and stops anywhere again, without a wrong key.
+    @Test func replayingTheBarIsNeverBroken() throws {
+        for (score, beat) in Self.leadIns {
+            let whole = Played(score, beat: beat, .start)
+            let wait = whole.take.presses[whole.index].time + 1500
+            for again in 1...whole.index + 5 {
+                var over = whole
+                over.take.presses.removeSubrange((whole.index + whole.firstStep)...)
+                over.take.presses += whole.take.presses.prefix(again).map { .init(note: $0.note, time: $0.time + wait, source: .midi) }
+                #expect(over.result()?.result != .broken, "\(score.id) \(beat), \(again) keys")
+            }
+        }
+    }
+
+    /// Two phrases of the Nocturne start in bar 17, so the bar alone does not name the place.
+    @Test func twoPhrasesInOneBarAreTwoPlaces() throws {
+        let song = try #require(Self.songs.first { $0.id == "chopin-nocturne-e-flat" })
+        let beats = song.phraseStarts().map(\.beat).filter { song.bar(atBeat: $0) == 17 }
+        #expect(beats.count == 2)
+        let played = Played(song, beat: beats[1], .join)
+        #expect(PassageTeacher.attempts(at: beats, in: played.take, score: song).map { $0.start(in: song) } == beats)
+        let broken = beats.map { Attempt(bar: 17, entry: .join, result: .broken, reason: .stopped, beat: $0) }
+        #expect(PassageTeacher.dueOffer(after: broken) == nil)
+        #expect(PassageTeacher.dueOffer(after: broken + broken.suffix(1)) == broken.last?.place)
+    }
+
+    // MARK: Repeats
+
+    /// The bars of Für Elise where each phrase counts, when the learner starts there or plays into it.
+    private func places(_ entry: Attempt.Entry) throws -> [Int: Int] {
+        let song = try #require(Self.songs.first { $0.id == "fur-elise" })
+        let beats = song.phraseStarts().map(\.beat)
+        return beats.reduce(into: [:]) { places, beat in
+            let played = Played(song, beat: beat, entry)
+            places[played.bar] = PassageTeacher.attempts(at: beats, in: played.take, score: song).first { $0.bar == played.bar }?.place.bar
+        }
+    }
+
+    @Test func theSameMusicIsOnePlace() throws {
+        let starts = try places(.start)
+        #expect([1, 15, 38, 52, 96].allSatisfy { starts[$0] == 1 })
+        #expect([9, 46, 90].allSatisfy { starts[$0] == 9 })
+        #expect(starts[23] == 23)
+    }
+
+    /// Bar 38 has the tune of bar 15, but another way into it.
+    @Test func aJoinNeedsTheSameWayIn() throws {
+        let joins = try places(.join)
+        #expect([15, 52, 96].allSatisfy { joins[$0] == 15 })
+        #expect(joins[38] == 38)
+    }
+
+    @Test func troubleInRepeatedMusicCountsTogether() throws {
+        let song = try #require(Self.songs.first { $0.id == "fur-elise" })
+        let beats = song.phraseStarts().map(\.beat)
+        func attempt(_ bar: Int, _ entry: Attempt.Entry, wrong: [Int]) throws -> Attempt {
+            var played = Played(song, beat: try #require(beats.first { song.bar(atBeat: $0) == bar }), entry)
+            played.insert(wrong, before: played.index)
+            if wrong.count > 1 { played.take.presses.removeSubrange((played.index + wrong.count)...) }
+            return try #require(PassageTeacher.attempts(at: beats, in: played.take, score: song).first { $0.bar == bar })
+        }
+        let first = try attempt(15, .join, wrong: wrongKeys), again = try attempt(52, .join, wrong: wrongKeys)
+        #expect(PassageTeacher.dueOffer(after: [first]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, again]) == first.place)
+        // A clean one at the repeat starts the count again, a recovered one stays silent.
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(96, .join, wrong: []), again]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(52, .join, wrong: [105])]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(38, .join, wrong: wrongKeys)]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(52, .start, wrong: wrongKeys)]) == nil)
     }
 
     // MARK: Invented music
@@ -200,5 +388,17 @@ struct PassageChordTests {
         slip = Played(fast, bar: 1, .start)
         slip.take.presses[6] = .init(note: 50, time: slip.take.presses[6].time, source: .midi)
         expect(slip, .clean, .firstTry)
+    }
+
+    /// A run of six notes per beat that starts half a beat before bar 2: the look covers the beat after the last note of the lead-in.
+    @Test func theLookBeginsAfterTheLeadIn() {
+        var steps: [(start: Double, notes: [Int])] = [(0, [48]), (1, [50]), (2, [52]), (3, [53])]
+        for index in 0..<24 { steps.append((3.5 + Double(index) / 6, [60 + index])) }
+        let run = score(steps)
+        for (step, result, reason) in [(3, Attempt.Result.notSure, Attempt.Reason.laterSlip), (7, .notSure, .laterSlip), (8, .clean, .firstTry)] {
+            var slip = Played(run, beat: 3.5, .start)
+            slip.take.presses[slip.index + step] = .init(note: 40, time: slip.take.presses[slip.index + step].time, source: .midi)
+            expect(slip, result, reason)
+        }
     }
 }

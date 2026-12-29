@@ -2,7 +2,7 @@ import Foundation
 
 /// Every key the learner pressed between starting the piece and finishing, restarting or leaving it.
 /// New fields must be optional: a file that does not decode counts as empty.
-struct Take: Codable, Equatable {
+nonisolated struct Take: Codable, Equatable {
     enum Ending: String, Codable { case finished, restarted, left, background }
 
     struct Press: Codable, Equatable {
@@ -203,7 +203,7 @@ struct TakeRecorder {
     private func check(_ attempts: [Attempt], of take: Take) {
         var offers = offers()
         for attempt in attempts where attempt.result != .notSure {
-            guard let index = offers.lastIndex(where: { $0.place == Place(bar: attempt.bar, entry: attempt.entry) }),
+            guard let index = offers.lastIndex(where: { $0.place == attempt.place }),
                   let exercised = offers[index].exercised, take.date > exercised else { continue }
             offers[index].improved = offers[index].improved ?? (attempt.result == .clean)
             if !Calendar.current.isDate(take.date, inSameDayAs: exercised) {

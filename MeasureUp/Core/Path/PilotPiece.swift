@@ -16,7 +16,7 @@ struct SectionTrouble {
 
 /// A place to start. Playing can carry on through the whole score.
 struct PilotPiece {
-    static let starter = "au-clair-de-la-lune"
+    nonisolated static let starter = "au-clair-de-la-lune"
     static let ids: [String] = [
         starter, "ode-to-joy", "beethoven-symphony-7-allegretto",
         "mozart-twinkle-theme", "mary-had-a-little-lamb"
