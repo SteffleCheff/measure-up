@@ -132,6 +132,27 @@ struct PassageChordTests {
         }
     }
 
+    /// One line-up serves all phrases of a take. The rules can run away from the main thread, so a long take need not block the screen.
+    @Test func aWholePieceIsJudgedInTheBackground() async throws {
+        let song = try #require(Self.songs.first { $0.id == "fur-elise" })
+        let beats = song.phraseStarts().map(\.beat)
+        var whole = Take(scoreID: song.id, date: .now, bars: 1...song.barCount, hands: .both, tempo: nil, isExercise: false)
+        whole.presses = ScoreMoment.moments(in: song, bars: whole.bars, hands: .both).flatMap { moment in
+            moment.notes.sorted().map { Take.Press(note: $0, time: Int(moment.start * 1200), source: .midi) }
+        }
+        // Wrong keys, and going back to the beginning.
+        for index in [700, 400, 100] { whole.presses.insert(.init(note: 105, time: whole.presses[index].time, source: .midi), at: index) }
+        let end = whole.presses[350].time
+        let take = whole.presses.prefix(350) + whole.presses.map { .init(note: $0.note, time: $0.time + end, source: .midi) }
+        whole.presses = Array(take)
+        let judged = await Task.detached { [whole] in PassageTeacher.attempts(at: beats, in: whole, score: song) }.value
+        #expect(judged.count == beats.count)
+        for (attempt, beat) in zip(judged, beats) {
+            let alone = PassageTeacher.attempts(at: [beat], in: whole, score: song).first
+            #expect(alone?.result == attempt.result && alone?.reason == attempt.reason, "\(beat)")
+        }
+    }
+
     // MARK: Phrases that start inside a bar
 
     /// Every phrase of two songbook pieces that starts inside a bar, away from the two ends of the piece.

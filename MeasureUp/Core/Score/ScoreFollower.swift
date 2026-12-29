@@ -3,7 +3,7 @@ import Observation
 
 /// All events of a passage that start at the same beat. The learner plays them together.
 /// Tied notes are left out: they are held, not played again.
-struct ScoreMoment: Hashable, Sendable {
+nonisolated struct ScoreMoment: Hashable, Sendable {
     let start: Double
     let events: [ScoreEvent]
 

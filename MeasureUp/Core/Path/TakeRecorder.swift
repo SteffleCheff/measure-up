@@ -2,7 +2,7 @@ import Foundation
 
 /// Every key the learner pressed between starting the piece and finishing, restarting or leaving it.
 /// New fields must be optional: a file that does not decode counts as empty.
-struct Take: Codable, Equatable {
+nonisolated struct Take: Codable, Equatable {
     enum Ending: String, Codable { case finished, restarted, left, background }
 
     struct Press: Codable, Equatable {

@@ -4,7 +4,7 @@ import Observation
 /// The one note stream of the app. MIDI, the microphone and the on-screen keyboard all feed it, so features never care where notes come from.
 @Observable
 final class NoteInput {
-    enum Source: String, Sendable, Codable { case midi, microphone, screen }
+    nonisolated enum Source: String, Sendable, Codable { case midi, microphone, screen }
 
     struct NoteOn: Equatable, Sendable {
         let id: Int
