@@ -79,6 +79,7 @@ struct TakeReportTests {
         let start = [broken(9...16, at: 9, minute: 0), broken(9...16, at: 9, minute: 1)]
         let report = TakeReport.reports(for: start + [take(5...8, minute: 2), take(5...16, minute: 3)], score: score)[0]
         #expect(report.passages.map(\.attempt.entry) == [.join, .join])
+        #expect(report.passages.map(\.id) == [9, 13].map(score.startBeat(ofBar:)))
         #expect(report.outstanding == "Would offer · Practise bars 9–10")
     }
 

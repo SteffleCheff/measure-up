@@ -81,7 +81,7 @@ struct PassageRulesTests {
             var take = Take(scoreID: score.id, date: date, bars: bars, hands: .both, tempo: nil, isExercise: false)
             take.presses = keys.map { .init(note: $0.note, time: $0.time, source: source) }
             take.interruptions = interruptions
-            let attempts = PassageTeacher.attempts(at: places, in: take, after: previous, score: score)
+            let attempts = PassageTeacher.attempts(at: places.map(score.startBeat(ofBar:)), in: take, after: previous, score: score)
             lines.append("\(name): " + attempts.map { "\($0.result) \($0.reason)" }.joined(separator: ", "))
         }
 

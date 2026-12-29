@@ -3,13 +3,14 @@ import Foundation
 /// One recorded take as the developer inspector shows it. Calculated from the saved takes, never stored.
 struct TakeReport: Identifiable {
     struct Passage: Identifiable {
+        /// Where the phrase starts: two phrases can start in one bar.
+        let id: Double
         let attempt: Attempt
         /// "Would offer · …" or "Silent · …".
         let decision: String
         /// Recovered attempts at this bar, up to and including this take.
         let recovered: Int
 
-        var id: Int { attempt.bar }
         var title: String { "Bar \(attempt.bar) · \(attempt.entry.name) · \(attempt.result.name)" }
         var recoveredLine: String { "Recovered at bar \(attempt.bar) so far · \(recovered)" }
     }
@@ -56,8 +57,8 @@ struct TakeReport: Identifiable {
                 let declined = offers.filter { offer in
                     offer.declined.map { $0 <= take.date && Calendar.current.isDate($0, inSameDayAs: take.date) } == true
                 }.map(\.place.bars)
-                let declinedToday = PassageTeacher.isDeclined(Place(bar: attempt.bar, entry: attempt.entry).bars, by: declined)
-                return Passage(attempt: attempt,
+                let declinedToday = PassageTeacher.isDeclined(attempt.place.bars, by: declined)
+                return Passage(id: attempt.start(in: score), attempt: attempt,
                                decision: declinedToday && attempt.result == .broken ? "Silent · Declined today" : decision(on: attempt, after: counted),
                                recovered: history.count { $0.attempt.bar == attempt.bar && $0.attempt.result == .recovered })
             }
@@ -74,7 +75,7 @@ struct TakeReport: Identifiable {
         case .notSure: return "Silent · Not sure"
         case .broken: break
         }
-        let same = history.filter { $0.bar == attempt.bar && $0.entry == attempt.entry }
+        let same = history.filter { $0.place == attempt.place }
         guard PassageTeacher.dueOffer(after: same) != nil, let due = PassageTeacher.dueOffer(after: history) else {
             return "Silent · First break"
         }
