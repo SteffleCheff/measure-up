@@ -5,7 +5,7 @@ import Testing
 /// Saved takes keep their results until `PassageTeacher.rules` goes up. These fixed takes lie just before and just after
 /// each limit, so a changed rule or value changes a result here.
 struct PassageRulesTests {
-    private static let expectedRules = 1
+    private static let expectedRules = 2
     private static let expected = """
         clean join: clean firstTry, clean firstTry
         wait 2.4 s: clean firstTry

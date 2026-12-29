@@ -82,7 +82,7 @@ nonisolated enum PassageTeacher {
     static let bars = [9, 13]
     /// Count this up with every change of the rules, a value below, `bars` or the score of Au clair de la lune, so the saved
     /// takes are judged again. `PassageRulesTests` fails when a result changes.
-    static let rules = 1
+    static let rules = 2
 
     // Guesses, to change after the piano test. `TakeRecorder.leadIn` is one too.
     static let brokenForOffer = 2
@@ -176,6 +176,11 @@ nonisolated enum PassageTeacher {
                 if let place = place(of: played[...], in: piece.prefix(start + moments.count),
                                      barStarts: piece.indices.filter { piece[$0].opensBar }, upTo: start), place.index < start, place.steps > stepsAfter { (result, reason) = (.notSure, .unclearApproach) }
             }
+            if result == .broken, let arrival = steps.first(where: { $0.moment >= first && $0.press != nil })?.press,
+               let index = played.firstIndex(of: arrival),
+               isReplay(played[index...], of: first, in: lineup) || isReplay(played[...], of: first, in: lineup) {
+                (result, reason) = (.notSure, .stopped)
+            }
             let entry = isStart ? Attempt.Entry.start : .join
             let here = place(at: beat, entry, in: score)
             return Attempt(bar: bar, entry: entry, result: result, reason: reason, beat: here.beat,
@@ -187,6 +192,23 @@ nonisolated enum PassageTeacher {
     private static func place(at beat: Double, _ entry: Attempt.Entry, in score: Score) -> Place {
         let bar = score.bar(atBeat: beat)
         return Place(bar: bar, entry: entry, beat: beat == score.startBeat(ofBar: bar) ? nil : beat)
+    }
+
+    /// Whether the learner only stopped and began again, at the phrase or at a bar line before it, without one wrong key.
+    private static func isReplay(_ presses: ArraySlice<Take.Press>, of first: Int, in lineup: Lineup) -> Bool {
+        let moments = lineup.moments
+        // A pass can stop after any key, and the next one begins there.
+        var begins: Set = [presses.startIndex]
+        for index in presses.indices where begins.contains(index) {
+            for place in Set(lineup.barStarts.filter { $0 < first } + [first]) {
+                let (matched, steps) = follow(presses[index...], in: moments[place...])
+                // From an earlier bar it must reach the phrase or have two keys. One wrong key can be the first key of any bar.
+                guard moments[place].bar == moments[first].bar || place + steps >= first || matched > 1 else { continue }
+                if index + matched == presses.endIndex { return true }
+                begins.formUnion(index..<index + matched + 1)
+            }
+        }
+        return false
     }
 
     /// Whether two places have the same notes in the same rhythm, from the start of the phrase to the end of the bar after it.

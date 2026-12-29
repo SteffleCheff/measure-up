@@ -250,6 +250,32 @@ struct PassageChordTests {
         }
     }
 
+    /// Stops anywhere in the first step, also between the keys of a chord, goes back to a bar line or to the phrase and stops
+    /// anywhere again, without a wrong key.
+    @Test func goingBackAndStoppingAgainIsNeverBroken() {
+        for (score, beat) in Self.leadIns + Self.places.map({ place in
+            let score = Self.songs.first { $0.id == place.song }!
+            return (score, score.startBeat(ofBar: place.bar))
+        }) {
+            for entry in Attempt.Entry.allCases where entry == .start || beat > 0 {
+                let whole = Played(score, beat: beat, entry), keys = whole.take.presses
+                // The phrase, the bar line of its bar and the first bar played.
+                let barLine = Int((score.startBeat(ofBar: whole.bar) - score.startBeat(ofBar: whole.take.bars.lowerBound)) * 1200)
+                for back in Set([whole.index, keys.firstIndex { $0.time >= barLine } ?? 0, 0]) {
+                    for stop in 1...whole.firstStep {
+                        for again in 1...whole.index - back + whole.firstStep {
+                            var over = whole
+                            over.take.presses.removeSubrange((whole.index + stop)...)
+                            let wait = over.take.presses.last!.time + 1500 - keys[back].time
+                            over.take.presses += keys[back...].prefix(again).map { .init(note: $0.note, time: $0.time + wait, source: .midi) }
+                            #expect(over.result()?.result != .broken, "\(score.id) \(beat) \(entry), back to \(back), \(stop) and \(again) keys")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Two phrases of the Nocturne start in bar 17, so the bar alone does not name the place.
     @Test func twoPhrasesInOneBarAreTwoPlaces() throws {
         let song = try #require(Self.songs.first { $0.id == "chopin-nocturne-e-flat" })
