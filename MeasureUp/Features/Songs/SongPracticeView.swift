@@ -216,11 +216,7 @@ struct SongPracticeView: View {
         }
         .onDisappear {
             recorder.end(.left, usedHints: usedHints)
-            // Left before the card came: the next step is kept, and an offer waits for the next result.
-            if showing != nil {
-                showing?.cancel()
-                evaluate(offer: nil)
-            }
+            skipCard()
             saveGuidedAttempt()
             player.stop()
             accompaniment.stop()
@@ -536,6 +532,15 @@ struct SongPracticeView: View {
             await recorder.settled()
             if !Task.isCancelled { reveal(offer: recorder.dueOffer()) }
         }
+    }
+
+    /// The learner left or started again before the card came: the run still counts, its next step is kept, and an offer waits
+    /// for the next result.
+    private func skipCard() {
+        guard let showing else { return }
+        showing.cancel()
+        self.showing = nil
+        evaluate(offer: nil)
     }
 
     /// Saves the run and the skills of the path it passes.
@@ -1133,8 +1138,7 @@ struct SongPracticeView: View {
     /// Also ends the open take: whatever starts a passage again comes through here.
     private func clearAttempt() {
         recorder.end(.restarted, usedHints: usedHints)
-        showing?.cancel()
-        showing = nil
+        skipCard()
         recorded = false
         flow = PhraseFlow()
         evidence = ""
