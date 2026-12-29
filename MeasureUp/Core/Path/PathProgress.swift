@@ -103,13 +103,38 @@ enum PathProgress {
     static func skillsPassed(bySong score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, tempo: Double?,
                              bests: [SongBarBest], wasUnseen: Bool, passed: Set<String>,
                              otherBests: (Score) -> [SongBarBest] = { _ in [] }) -> [Skill] {
-        let analysis = SongAnalysis(score: score)
         // An exercise trains only its own skill, not the song skills its notes happen to have.
         let isExercise = Practice.exercises[score.id] != nil
         // With one hand, a song trains only what that hand plays of it.
-        let right = SongAnalysis(score: score.part(of: .right)), left = SongAnalysis(score: score.part(of: .left))
-        let trains = { (skill: Skill, hands: Hands) in
-            skill.trainedBy?(analysis) == true && (hands == .both || skill.trainedBy?(hands == .right ? right : left) == true)
+        func trainer(_ score: Score) -> (Skill, Hands) -> Bool {
+            let analysis = SongAnalysis(score: score)
+            let right = SongAnalysis(score: score.part(of: .right)), left = SongAnalysis(score: score.part(of: .left))
+            return { skill, hands in
+                skill.trainedBy?(analysis) == true && (hands == .both || skill.trainedBy?(hands == .right ? right : left) == true)
+            }
+        }
+        let trains = trainer(score)
+        // A run of some of the bars shows nothing about the music outside them.
+        let isWhole = bars.lowerBound <= 1 && bars.upperBound >= score.barCount
+        var played = score
+        if !isWhole { played.events = score.events(inBars: bars, hands: .both) }
+        let playedTrains = isWhole ? trains : trainer(played)
+        let runShows = { (skill: Skill) in isWhole || !skill.needsWholeSong && playedTrains(skill, hands) }
+        // The same for bars collected over runs: clean ones have to hold the music, also where it crosses a bar line.
+        let cleanShows = { (skill: Skill, bests: [SongBarBest]) in
+            skill.needsWholeSong || [Hands.right, .left, .both].contains { hands in
+                // A bar played clean with both hands was clean for each of them.
+                let clean = Set(bests.filter { $0.bestTempo >= PathTuning.songTempo - 0.001 && [hands.rawValue, Hands.both.rawValue].contains($0.hands) }
+                    .map(\.bar))
+                let noted = Set(ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: hands).map { score.bar(atBeat: $0.start) })
+                // Bars of rests between clean ones do not break a stretch.
+                return (1...score.barCount).split { noted.contains($0) && !clean.contains($0) }.contains { stretch in
+                    guard stretch.contains(where: clean.contains) else { return false }
+                    var part = score
+                    part.events = score.events(inBars: stretch.first!...stretch.last!, hands: .both)
+                    return trainer(part)(skill, hands)
+                }
+                }
         }
         return Skill.all.filter { skill in
             switch skill.test {
@@ -120,11 +145,11 @@ enum PathProgress {
             case .song(let bothHands):
                 guard !isExercise, trains(skill, hands), let tempo, !bothHands || hands == .both else { return false }
                 // The first pass may come from bars played in different runs. Later only a good run counts as a re-test.
-                return runPasses(score, bars: bars, hands: hands, cleanBars: cleanBars, tempo: tempo)
-                    || (!passed.contains(skill.id) && bestsPass(score, bests: bests.filter { best in Hands(rawValue: best.hands).map { trains(skill, $0) } == true },
-                                                               bothHands: bothHands))
+                if runShows(skill) && runPasses(score, bars: bars, hands: hands, cleanBars: cleanBars, tempo: tempo) { return true }
+                let trained = bests.filter { best in Hands(rawValue: best.hands).map { trains(skill, $0) } == true && (!bothHands || best.hands == Hands.both.rawValue) }
+                return !passed.contains(skill.id) && bestsPass(score, bests: trained, bothHands: bothHands) && cleanShows(skill, trained)
             case .reading:
-                return !isExercise && wasUnseen && tempo == nil && trains(skill, hands)
+                return !isExercise && wasUnseen && tempo == nil && trains(skill, hands) && runShows(skill)
                     && readingPasses(score, bars: bars, hands: hands, cleanBars: cleanBars)
             case .game:
                 return false

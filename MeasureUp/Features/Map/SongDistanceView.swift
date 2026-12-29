@@ -67,16 +67,7 @@ struct SongDistanceView: View {
                     favouriteButton
                     requirements(score, demands: demands, distance: distance)
                     buttons(score, distance: distance)
-                    if app.library.importedIDs.contains(score.id) {
-                        Button("Edit phrase starts") {
-                            preview.stop()
-                            phraseSong = score
-                        }
-                        .font(.headline)
-                        .foregroundStyle(Color.accent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .accessibilityIdentifier("path-song-phraseStarts")
-                    }
+                    if app.library.importedIDs.contains(score.id) { phraseSections(score) }
                 }
             }
             .padding(20)
@@ -378,6 +369,71 @@ struct SongDistanceView: View {
                     .accessibilityIdentifier("path-song-play")
             }
         }
+    }
+
+    /// The sections of an imported song: whole bars to practise, one for each phrase start the learner has.
+    private func phraseSections(_ score: Score) -> some View {
+        let parts = score.phraseParts()
+        let starts = parts.reduce(0) { $0 + $1.starts.count }
+        return VStack(alignment: .leading, spacing: 8) {
+            let title = Text("Sections").font(.cardTitle).accessibilityAddTraits(.isHeader)
+            let edit = Button("Edit phrase starts") {
+                preview.stop()
+                phraseSong = score
+            }
+            .font(.headline)
+            .foregroundStyle(Color.accent)
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("path-song-phraseStarts")
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    title
+                    Spacer()
+                    edit
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    edit
+                }
+            }
+            // With only the opening, the one part would be the whole song again.
+            if starts < 2 {
+                Text("Add a phrase start to practise a shorter part.").foregroundStyle(Color.textSecondary)
+            } else {
+                Text("Practise whole bars, including the notes leading into each phrase.").foregroundStyle(Color.textSecondary)
+                VStack(spacing: 0) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                        partRow(score, part: part).accessibilityIdentifier("path-song-part-\(index)")
+                        Divider()
+                    }
+                }
+                if starts == 2 {
+                    Text("Want a shorter part? Add a phrase start.").foregroundStyle(Color.textSecondary)
+                }
+            }
+        }
+        .foregroundStyle(Color.textPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+    }
+
+    private func partRow(_ score: Score, part: PhrasePart) -> some View {
+        Button { open(score, bars: part.bars) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(part.bars.count == 1 ? "Bar \(part.bars.lowerBound)" : "Bars \(part.bars.lowerBound)–\(part.bars.upperBound)")
+                ForEach(part.starts, id: \.beat) { start in
+                    Text(score.location(ofBeat: start.beat) + (start.isSure ? "" : " · Not sure"))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.textSecondary)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func open(_ score: Score, bars: ClosedRange<Int>) {
