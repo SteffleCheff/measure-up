@@ -9,6 +9,8 @@ struct GrandStaffView: View {
     var hands: Hands = .both
     /// Start beat of the moment to play or hear now.
     var cursor: Double?
+    /// A line before the notes at this beat, where a phrase starts.
+    var startLine: Double?
     /// Focused notes that start before this beat are shown as played.
     var playedBefore: Double?
     /// A wrong key the learner just pressed, drawn as a red note head at the cursor.
@@ -249,6 +251,14 @@ private struct SystemCanvas: View {
                 let bar = score.bar(atBeat: clef.start)
                 let clefX = score.startBeat(ofBar: bar) == clef.start ? barX(bar) - s * 1.1 : x(clef.start) - s * CGFloat(layout.lead(at: clef.start, staff: clef.hand) + 1.6)
                 drawClef(clef.clef, at: clefX, size: 0.7, y: { y($0, clef.hand) }, color: clefColor, in: context)
+            }
+
+            if let start = staff.startLine, bars.contains(score.bar(atBeat: start)) {
+                // Left of the signs of the first notes, on both staves.
+                let lead = staves.map { layout.lead(at: start, staff: $0) }.max() ?? 0
+                let lineX = x(start) - s * CGFloat(lead + 0.9)
+                context.stroke(line(from: CGPoint(x: lineX, y: y(Self.topLine + 3, .right)), to: CGPoint(x: lineX, y: bottom + s * 1.5)),
+                               with: .color(.accent), style: StrokeStyle(lineWidth: max(s * 0.3, 2), lineCap: .round))
             }
 
             for bar in bars where staff.circledBars.contains(bar) {
@@ -554,7 +564,7 @@ extension SystemCanvas: Equatable {
         let cursor = staff.cursor.flatMap { (start..<end).contains($0) ? $0 : nil }
         return [score, staff.focusBars, staff.hands, cursor, cursor == nil ? nil : staff.wrongNote, staff.marks.filter { (start..<end).contains($0.key) },
                 staff.playedBefore.map { min(max($0, start), end) }, staff.circledBars.filter(bars.contains),
-                staff.showsChords, staff.showsFingers, staff.showsBass, staff.spacing]
+                staff.showsChords, staff.showsFingers, staff.showsBass, staff.spacing, staff.startLine]
     }
 }
 
@@ -648,6 +658,8 @@ struct PhraseStaff: View {
     let bars: ClosedRange<Int>
     let hands: Hands
     let cursor: Double?
+    /// A line before the notes at this beat.
+    var startLine: Double? = nil
     @State private var cache = LayoutCache()
 
     var body: some View {
@@ -660,7 +672,7 @@ struct PhraseStaff: View {
             let header = CGFloat(layout.headerSpaces(before: bars.lowerBound))
             let weight = bars.reduce(0.0) { $0 + layout.weights[$1 - 1] }
             let spacing = min(geo.size.height / height, (geo.size.width - 1) / (header + CGFloat(weight) + 0.5))
-            let staff = GrandStaffView(score: score, hands: hands, cursor: cursor, showsBass: bass)
+            let staff = GrandStaffView(score: score, hands: hands, cursor: cursor, startLine: startLine, showsBass: bass)
             SystemCanvas(staff: staff, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
                 .frame(height: spacing * height)
                 .frame(maxHeight: .infinity)
