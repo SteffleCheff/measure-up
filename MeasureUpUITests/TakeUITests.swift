@@ -45,7 +45,7 @@ final class TakeUITests: XCTestCase {
 
         let takes = try saved(file)
         XCTAssertEqual(takes.map(\.ended), ["restarted", "finished", "left"])
-        XCTAssertEqual(takes.map(\.presses.count), [2, opening.count * 3 + middle.count, 1])
+        XCTAssertEqual(takes.map(\.notes.count), [2, opening.count * 3 + middle.count, 1])
     }
 
     /// The inspector, on the report of the unguided "Play the whole piece".
@@ -111,12 +111,13 @@ final class TakeUITests: XCTestCase {
     }
 
     private struct SavedTake: Decodable {
-        struct Press: Decodable {}
-        let ended: String
-        let presses: [Press]
+        struct Take: Decodable { let ended: String }
+        let take: Take
+        let notes: [Int]
+        var ended: String { take.ended }
     }
 
     private func saved(_ file: URL) throws -> [SavedTake] {
-        try JSONDecoder().decode([SavedTake].self, from: Data(contentsOf: file))
+        try JSONDecoder().decode([SavedTake].self, from: NSData(contentsOf: file).decompressed(using: .lzfse) as Data)
     }
 }

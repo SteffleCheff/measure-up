@@ -97,7 +97,7 @@ struct TakeRecorderTests {
         #expect(takes.first?.interruptions.count == 1)
     }
 
-    @Test func keepsTheNewestTakesAndTheFirstPresses() {
+    @Test func keepsTheNewestTakes() {
         var recorder = recorder()
         for i in 0..<(TakeRecorder.keptTakes + 2) {
             record(press(i, after: Double(i)), in: &recorder)
@@ -105,10 +105,30 @@ struct TakeRecorderTests {
         }
         #expect(recorder.takes().count == 50)
         #expect(recorder.takes().first?.presses.first?.note == 2)
-        for i in 0..<(Take.keptPresses + 1) { record(press(i, after: 100 + Double(i)), in: &recorder) }
+    }
+
+    @Test func aLongTakeIsStoredWholeInASmallFile() throws {
+        var recorder = recorder()
+        var random = SystemRandomNumberGenerator()
+        var time = 0.0
+        for _ in 0..<1000 {
+            record(press(Int.random(in: 40...80, using: &random), after: time), in: &recorder)
+            time += Double.random(in: 0.1...1, using: &random)
+        }
+        recorder.end(.finished, usedHints: false)
+        #expect(recorder.takes().first?.presses.count == 1000)
+        #expect(try Data(contentsOf: recorder.file).count < 10_000)
+    }
+
+    @Test func readsAndKeepsTheTakesOfAnOlderFile() throws {
+        var recorder = recorder()
+        let old = #"[{"scoreID":"au-clair-de-la-lune","date":799999000,"bars":[13,16],"hands":"both","isExercise":false,"usedHints":false,"ended":"finished","interruptions":[],"presses":[{"note":60,"time":0,"source":"midi"}]}]"#
+        try FileManager.default.createDirectory(at: recorder.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(old.utf8).write(to: recorder.file)
+        #expect(recorder.takes().map(\.presses) == [[.init(note: 60, time: 0, source: .midi)]])
+        record(press(62, after: 0), in: &recorder)
         recorder.end(.left, usedHints: false)
-        #expect(recorder.takes().last?.presses.count == 300)
-        #expect(recorder.takes().last?.presses.last?.note == 299)
+        #expect(recorder.takes().map { $0.presses.map(\.note) } == [[60], [62]])
     }
 
     @Test func dropsTakesThatReachedNeitherPassageFirst() {
