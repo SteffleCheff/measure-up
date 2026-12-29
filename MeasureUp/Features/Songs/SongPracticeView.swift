@@ -210,7 +210,10 @@ struct SongPracticeView: View {
         .task(id: playedKeys?.lastStrike) {
             guard playedKeys != nil else { return }
             try? await Task.sleep(for: .milliseconds(600))
-            if !Task.isCancelled { showsPlayedKeys = false }
+            // The next key cancels this, so only a pause is spoken and no old try is.
+            guard !Task.isCancelled, let playedKeys else { return }
+            showsPlayedKeys = false
+            AccessibilityNotification.Announcement(playedKeys.announcement(in: score)).post()
         }
         .task(id: follower.isFinished) {
             guard follower.isFinished, settings.repeats, !settings.inTime else { return }

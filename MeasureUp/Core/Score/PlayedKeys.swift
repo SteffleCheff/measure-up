@@ -49,4 +49,38 @@ struct PlayedKeys: Hashable {
         return (inTime || sheet, sheet)
     }
 
+    /// What VoiceOver says once the keys pause, the pitches low to high, spelled as they are on the sheet.
+    func announcement(in score: Score) -> String {
+        let matched = names(matched.sorted(), in: score), extras = names(extras.sorted(), in: score)
+        if isComplete { return "Played \(matched.joined(separator: ", ")). Correct." }
+        var sentences: [String] = []
+        if !matched.isEmpty { sentences.append("\(matched.formatted(.list(type: .and).locale(Self.english))) \(matched.count == 1 ? "matches" : "match").") }
+        if !extras.isEmpty {
+            sentences.append("\(extras.formatted(.list(type: .and).locale(Self.english))) extra.")
+            // With some notes right, say that they do not count on their own.
+            if !matched.isEmpty { sentences.append(moment.notes.count > 1 ? "Try the whole chord again." : "Try again.") }
+        }
+        return sentences.joined(separator: " ")
+    }
+
+    private static let english = Locale(identifier: "en_US")
+
+    /// "F sharp four".
+    private func names(_ notes: [Int], in score: Score) -> [String] {
+        let key = score.keySignature(ofBar: score.bar(atBeat: moment.start))
+        let chord = score.chords?.last { $0.start <= moment.start }?.name
+        let numbers = NumberFormatter()
+        numbers.locale = Self.english
+        numbers.numberStyle = .spellOut
+        return notes.map { midi in
+            let written = moment.events.lazy.compactMap { event -> String? in
+                guard let names = event.names, names.count == event.midi.count, let index = event.midi.firstIndex(of: midi) else { return nil }
+                return names[index]
+            }.first
+            let (diatonic, alteration) = written.flatMap { ScoreNotation.spelling(of: midi, named: $0) }
+                ?? ScoreNotation.spelling(of: midi, in: key, chord: moment.notes.contains(midi) ? chord : nil)
+            let sign = ["double flat ", "flat ", "", "sharp ", "double sharp "][min(max(alteration, -2), 2) + 2]
+            return "\(Array("CDEFGAB")[diatonic % 7]) \(sign)\(numbers.string(from: (diatonic / 7 - 1) as NSNumber) ?? "")"
+        }
+    }
 }
