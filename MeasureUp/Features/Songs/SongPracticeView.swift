@@ -357,8 +357,14 @@ struct SongPracticeView: View {
                                                                             declined: recorder.declinedBars()) }?.phrase.bars
     }
 
+    /// A part of an imported song, picked on its page. It has no guided practice, so a card comes only with an offer.
+    private var isImportedSection: Bool { score.importedAt != nil && settings.bars != 1...score.barCount }
+
     private func evaluate(offer place: Place?) {
-        guard let pilot else { return }
+        guard let pilot else {
+            if let place, !finishedRun.uncertain { suggestExercise(place) }
+            return
+        }
         var run = finishedRun
         if !settings.inTime && !heardMicrophone {
             let replaced = PassageTeacher.replacedBeats(in: score, hands: settings.hands, inTime: false)
@@ -383,6 +389,19 @@ struct SongPracticeView: View {
             }
         }
         suggest(run, previous: previous, offer: place)
+    }
+
+    /// In an imported song: offers the exercise, or says what comes after it.
+    private func suggestExercise(_ place: Place) {
+        if wholePassage == nil {
+            decision = PracticeTeacher.exercise(place, in: score)
+            recorder.offered(place)
+            offer = (place, finishedRun, nil)
+            offered = true
+        } else {
+            decision = PracticeTeacher.afterExercise(finishedRun, offered: true)
+            if decision?.action == .connect { recorder.exercised(place) }
+        }
     }
 
     /// Picks the next step and keeps it for Home and the bookmark. "Not now" comes here again for the same take.
@@ -445,7 +464,12 @@ struct SongPracticeView: View {
         recorder.declined(shown.place)
         trace("Not now", "Declined by the learner. Silent for the rest of the day.", at: shown.place.bar)
         offer = nil
-        suggest(shown.run, previous: shown.previous, offer: nil)
+        if pilot == nil {
+            decision = nil
+            report = paceReport
+        } else {
+            suggest(shown.run, previous: shown.previous, offer: nil)
+        }
     }
 
     private func isolate(_ line: PilotPhrase, hand: Hands) {
@@ -505,7 +529,9 @@ struct SongPracticeView: View {
         }
         guard wholePassage == nil else { return reveal(offer: recorder.openOffer(practising: settings.bars)) }
         // Nothing is offered in time or for one hand.
-        guard pilot != nil, PassageTeacher.teaches(score), !settings.inTime, settings.hands == .both else { return reveal(offer: nil) }
+        guard PassageTeacher.teaches(score), pilot != nil || isImportedSection, !settings.inTime, settings.hands == .both else {
+            return reveal(offer: nil)
+        }
         showing = Task {
             await recorder.settled()
             if !Task.isCancelled { reveal(offer: recorder.dueOffer()) }
