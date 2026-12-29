@@ -48,6 +48,18 @@
     {"start": 146, "name": "G7"},
     {"start": 148, "name": "C"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 16, "sure": true},
+    {"start": 28, "sure": false},
+    {"start": 44, "sure": false},
+    {"start": 60, "sure": true},
+    {"start": 76, "sure": false},
+    {"start": 92, "sure": true},
+    {"start": 108, "sure": true},
+    {"start": 120, "sure": false},
+    {"start": 136, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [72], "hand": "R"},
     {"start": 0, "beats": 1, "midi": [48], "hand": "L"},

@@ -57,6 +57,31 @@ class TempoTests(unittest.TestCase):
                 self.assertIn("song.json: tempo must be a positive whole number", output)
 
 
+class PhraseTests(unittest.TestCase):
+    def test_accepts_starts_on_played_notes(self):
+        code, output = check(phrases=[{"start": 0, "sure": True}, {"start": 4, "sure": False}])
+        self.assertEqual(code, 0, output)
+
+    def test_refuses_wrong_phrases(self):
+        first = {"start": 0, "sure": True}
+        for message, phrases in [
+            ("needs a start and sure", []),
+            ("needs a start and sure", [{"start": 0}]),
+            ("not sorted by start", [first, first]),
+            ("must start on the first note", [{"start": 4, "sure": True}]),
+            ("phrase at beat 2 does not start on a played note", [first, {"start": 2, "sure": True}]),
+        ]:
+            with self.subTest(phrases=phrases):
+                code, output = check(phrases=phrases)
+                self.assertEqual(code, 1, output)
+                self.assertIn(message, output)
+
+    def test_refuses_a_start_on_a_held_note(self):
+        code, output = check(events=[note(0, 4), note(4, 4, tie=True)], phrases=[{"start": 0, "sure": True}, {"start": 4, "sure": True}])
+        self.assertEqual(code, 1, output)
+        self.assertIn("phrase at beat 4 does not start on a played note", output)
+
+
 class RhythmTests(unittest.TestCase):
     def assert_accepts(self, events, **fields):
         code, output = check(events=events, **fields)

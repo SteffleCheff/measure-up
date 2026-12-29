@@ -49,6 +49,19 @@
     {"kind": "slur", "start": 50.5, "end": 52, "hand": "R"},
     {"kind": "slur", "start": 52, "end": 52.5, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 6, "sure": false},
+    {"start": 10, "sure": false},
+    {"start": 12, "sure": true},
+    {"start": 18, "sure": false},
+    {"start": 24, "sure": true},
+    {"start": 30, "sure": false},
+    {"start": 36, "sure": true},
+    {"start": 42, "sure": false},
+    {"start": 46.5, "sure": false},
+    {"start": 48, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 0.75, "midi": [73], "hand": "R"},
     {"start": 0, "beats": 1, "midi": [64], "hand": "L"},

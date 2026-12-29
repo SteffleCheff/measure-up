@@ -35,6 +35,8 @@ nonisolated struct Score: Codable, Identifiable, Hashable, Sendable {
     var clefs: [ScoreClef]? = nil
     /// Signs like loudness, slurs, dots, pedal and ornaments. They tell what a song teaches; playing ignores them.
     var marks: [ScoreMark]? = nil
+    /// Where the phrases begin, read from the score by hand. nil when the app has to find them. See `phraseStarts()`.
+    var phrases: [PhraseStart]? = nil
 
     /// By id only: a sonata movement has thousands of notes, and `PathProgress` looks up every song each time home appears.
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

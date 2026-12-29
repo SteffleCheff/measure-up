@@ -27,6 +27,14 @@
     {"kind": "slur", "start": 93, "end": 117, "hand": "R"},
     {"kind": "diminuendo", "start": 107, "end": 114}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 13, "sure": true},
+    {"start": 37, "sure": true},
+    {"start": 63, "sure": true},
+    {"start": 77, "sure": false},
+    {"start": 93, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 3, "midi": [43], "hand": "L", "voice": 2},
     {"start": 1, "beats": 2, "midi": [59, 62, 66], "hand": "L", "staff": "R"},
