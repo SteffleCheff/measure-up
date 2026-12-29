@@ -62,8 +62,7 @@ final class AppEnvironment {
         noteInput.sound = sound
         if Self.isUITesting {
             try? FileManager.default.removeItem(at: Self.importedSongs)
-            try? FileManager.default.removeItem(at: TakeRecorder.standardFile)
-            try? FileManager.default.removeItem(at: TakeRecorder.offersFile(beside: TakeRecorder.standardFile))
+            try? FileManager.default.removeItem(at: TakeRecorder.folder)
         }
         library.addImported(from: Self.importedSongs)
         // After the songs are loaded, because saving adds the song to the library.
@@ -125,6 +124,7 @@ final class AppEnvironment {
 
     func deleteImportedSong(_ score: Score) throws {
         try FileManager.default.removeItem(at: Self.importedSongs.appending(path: "\(score.id).json"))
+        TakeRecorder(score: score).deleteAll()
         library.removeImported(score)
     }
 }

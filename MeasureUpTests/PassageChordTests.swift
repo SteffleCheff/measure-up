@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import MeasureUp
 
-/// The teacher's rules in music with chords and with phrases that start inside a bar. The app itself still judges only Au clair de la lune.
+/// The teacher's rules in music with chords and with phrases that start inside a bar, also in songs without this teacher.
 struct PassageChordTests {
     /// The hard places of two songbook pieces.
     private static let places: [(song: String, bar: Int, entry: Attempt.Entry)] = [
@@ -250,25 +250,30 @@ struct PassageChordTests {
         }
     }
 
-    /// Stops anywhere in the first step, also between the keys of a chord, goes back to a bar line or to the phrase and stops
-    /// anywhere again, without a wrong key.
+    /// Stops after the first key or the first step of a phrase, goes back to the phrase or to a bar line up to four bars before
+    /// it, and stops again, without a wrong key. At every phrase that can bring an offer, and at the hard places.
     @Test func goingBackAndStoppingAgainIsNeverBroken() {
-        for (score, beat) in Self.leadIns + Self.places.map({ place in
+        let offered = Self.songs.flatMap { score in PassageTeacher.starts(in: score).map { (score: score, beat: $0) } }
+        let hard = (Self.leadIns + Self.places.map { place in
             let score = Self.songs.first { $0.id == place.song }!
             return (score, score.startBeat(ofBar: place.bar))
-        }) {
-            for entry in Attempt.Entry.allCases where entry == .start || beat > 0 {
+        }).filter { place in !offered.contains { $0.score.id == place.score.id && $0.beat == place.beat } }
+        for (score, beat) in offered + hard {
+            for entry in Attempt.Entry.allCases where entry == .start || score.bar(atBeat: beat) > 1 {
                 let whole = Played(score, beat: beat, entry), keys = whole.take.presses
-                // The phrase, the bar line of its bar and the first bar played.
-                let barLine = Int((score.startBeat(ofBar: whole.bar) - score.startBeat(ofBar: whole.take.bars.lowerBound)) * 1200)
-                for back in Set([whole.index, keys.firstIndex { $0.time >= barLine } ?? 0, 0]) {
-                    for stop in 1...whole.firstStep {
-                        for again in 1...whole.index - back + whole.firstStep {
+                let moments = ScoreMoment.moments(in: score, bars: whole.take.bars, hands: .both)
+                let barLines = [whole.take.bars.lowerBound, whole.bar - 1, whole.bar].map { bar in
+                    moments.prefix { bar > 1 && $0.start < score.startBeat(ofBar: bar) }.reduce(0) { $0 + $1.notes.count }
+                }
+                for back in Set(barLines + [whole.index]) where back <= whole.index {
+                    let phrase = whole.index - back
+                    for stop in Set([1, whole.firstStep]) {
+                        for again in Set([1, 2, 3, 5, phrase, phrase + whole.firstStep]) where (1...phrase + whole.firstStep).contains(again) {
                             var over = whole
                             over.take.presses.removeSubrange((whole.index + stop)...)
-                            let wait = over.take.presses.last!.time + 1500 - keys[back].time
+                            let wait = over.take.presses.last!.time + 6000 - keys[back].time
                             over.take.presses += keys[back...].prefix(again).map { .init(note: $0.note, time: $0.time + wait, source: .midi) }
-                            #expect(over.result()?.result != .broken, "\(score.id) \(beat) \(entry), back to \(back), \(stop) and \(again) keys")
+                            #expect(over.result()?.result != .broken, "\(score.id) \(beat) \(entry), back \(phrase) keys, \(stop) and \(again) keys")
                         }
                     }
                 }

@@ -103,11 +103,30 @@ enum PracticeTeacher {
         return piece.worst(of: repeated, trouble: Set(run.issues.keys), hands: hands)
     }
 
-    static func exercise(_ place: Place) -> TeachingDecision {
-        let bars = place.bars
-        return .init(action: .focus(bars, pulse: false), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
-                     message: place.message,
-                     reason: "Two attempts to \(place.entry == .start ? "start at" : "play into") bar \(place.bar) got stuck, with no clean one between them.")
+    /// "Practise bars 5–6", or "Practise bar 39" for one bar.
+    nonisolated static func title(_ bars: ClosedRange<Int>) -> String {
+        bars.count == 1 ? "Practise bar \(bars.lowerBound)" : "Practise bars \(bars.lowerBound)–\(bars.upperBound)"
+    }
+
+    static func exercise(_ place: Place, in score: Score) -> TeachingDecision {
+        .init(action: .focus(place.bars, pulse: false), title: title(place.bars), message: place.message(in: score),
+              reason: "Two attempts to \(place.entry == .start ? "start at" : "play into") bar \(place.bar) got stuck, with no clean one between them.")
+    }
+
+    private static let unclear = TeachingDecision(
+        action: .repeatTake, title: "Try again", message: "Some notes were unclear. How did that feel?",
+        reason: "Microphone input can miss notes. Unclear matches cannot establish a recurring difficulty.")
+
+    /// The next step after a few bars on their own. `offered`: they were the exercise of an offer.
+    static func afterExercise(_ run: TeacherRun, offered: Bool) -> TeachingDecision {
+        if run.uncertain { return unclear }
+        if !run.issues.isEmpty {
+            return .init(action: .repeatTake, title: "Try the change again", message: "Listen to the approach, then play through the change.",
+                         reason: "The short passage still has a slip. Listen is available, and you can return to the piece at any time.")
+        }
+        return .init(action: .connect, title: "Back to the piece",
+                     message: offered ? "Try it in the piece." : "That worked in isolation. Now play the change in context.",
+                     reason: "The focused passage was clean. Restore the original passage, hands and tempo to check the connection.")
     }
 
     /// `offer` is the due offer, or during an exercise the offer it practises.
@@ -116,12 +135,9 @@ enum PracticeTeacher {
         let score = piece.score
         let last = settings.bars.upperBound
         let full = settings.bars == 1...score.barCount
-        if run.uncertain {
-            return .init(action: .repeatTake, title: "Try again", message: "Some notes were unclear. How did that feel?",
-                         reason: "Microphone input can miss notes. Unclear matches cannot establish a recurring difficulty.")
-        }
+        if run.uncertain { return unclear }
         let offer = !settings.inTime && settings.hands == .both ? offer : nil
-        if !focused, let offer { return exercise(offer) }
+        if !focused, let offer { return exercise(offer, in: score) }
         if !focused, let worst = worstSection(piece: piece, hands: settings.hands, run: run, declined: declined) {
             let bars = worst.phrase.bars
             return .init(action: .focus(bars, pulse: false), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
@@ -133,15 +149,7 @@ enum PracticeTeacher {
                          message: run.matched == 0 ? "No notes matched the beat. Check the input before trying again." : "Try giving yourself more time between notes.",
                          reason: "Fewer than 80% of the expected moments matched. There’s too little evidence to isolate one change.")
         }
-        if focused {
-            if !run.issues.isEmpty {
-                return .init(action: .repeatTake, title: "Try the change again", message: "Listen to the approach, then play through the change.",
-                             reason: "The short passage still has a slip. Listen is available, and you can return to the piece at any time.")
-            }
-            return .init(action: .connect, title: "Back to the piece",
-                         message: offer?.bars == settings.bars ? "Try it in the piece." : "That worked in isolation. Now play the change in context.",
-                         reason: "The focused passage was clean. Restore the original passage, hands and tempo to check the connection.")
-        }
+        if focused { return afterExercise(run, offered: offer?.bars == settings.bars) }
         if let beat = repeatedBeat(piece: piece, hands: settings.hands, run: run, previous: previous, declined: declined), let kind = run.issues[beat] {
             let bar = score.bar(atBeat: beat)
             let bars = around(bar, in: score)

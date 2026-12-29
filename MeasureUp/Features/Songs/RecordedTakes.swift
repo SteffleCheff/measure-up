@@ -23,7 +23,7 @@ struct RecordedTakes: View {
                     .accessibilityAddTraits(.isHeader)
                 ForEach(offers.reversed(), id: \.offered) { offer in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Bar \(offer.place.bar) · \(offer.place.entry.name)").font(.subheadline.weight(.semibold))
+                        Text("\(TakeReport.name(offer.place, in: recorder.score)) · \(offer.place.entry.name)").font(.subheadline.weight(.semibold))
                         Text(offer.history.joined(separator: "\n")).font(.footnote)
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -76,6 +76,7 @@ struct RecordedTakes: View {
             ForEach(report.passages) { passage in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(passage.title).font(.subheadline.weight(.semibold))
+                    if let same = passage.sameAs { Text(same).font(.footnote) }
                     Text(passage.attempt.explanation).font(.footnote)
                     Text(passage.decision).font(.footnote)
                     Text(passage.recoveredLine).font(.footnote).foregroundStyle(Color.textSecondary)
