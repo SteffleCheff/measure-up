@@ -15,6 +15,8 @@ struct PieceJournal: Codable, Equatable {
     var last = 1
     var restoreOriginal: Bool?
     var savedAt: Date?
+    /// Set when `next` is an offered exercise, which Home only shows while the offer is still due.
+    var offer: Place?
 
     static func read(_ id: String, in defaults: UserDefaults = .standard) -> Self {
         guard let data = defaults.data(forKey: "teacher.journal." + id),
@@ -44,6 +46,7 @@ struct PieceJournal: Codable, Equatable {
             }
         }
         next = decision
+        offer = nil
         restoreOriginal = false
         hands = settings.hands.rawValue
         tempo = settings.inTime ? settings.tempo : nil
@@ -57,24 +60,33 @@ struct PieceJournal: Codable, Equatable {
 /// take priority, and never write progress until the learner plays.
 struct PiecePlan {
     private let piece: PilotPiece
+    private let recorder: TakeRecorder
     private let revisit: Int?
     var phrase: PilotPhrase { piece.phrase(at: revisit.flatMap { settings.bars.contains($0) ? $0 : nil } ?? start) }
     var settings: PracticeSettings
     var title: String
     var cue: String
     var actionTitle: String
+    /// Set when this plan is the one visit on a later day after an exercise.
+    private(set) var visit: Place?
     var start: Int { settings.bars.lowerBound }
     var hands: Hands { settings.hands }
 
     init(piece: PilotPiece, memory: PhraseMemory, selectedBar: Int? = nil,
-         journal supplied: PieceJournal? = nil, now: Date = .now) {
+         journal supplied: PieceJournal? = nil, recorder suppliedRecorder: TakeRecorder? = nil, now: Date = .now) {
         let score = piece.score
         let journal = supplied ?? PieceJournal.read(score.id)
         let bar = min(score.barCount, max(1, selectedBar ?? memory.start))
         let hand: Hands = piece.melodyFirst && !memory.melodyPlayed ? .right : .both
-        let line = piece.phrase(at: selectedBar ?? memory.revisit ?? bar)
+        let recorder = suppliedRecorder ?? TakeRecorder(score: score)
+        // The bookmark does not point into bars declined today either.
+        let declined = recorder.declinedBars(at: now)
+        // A join into a bar practises the bar before it too.
+        let bookmarked = memory.revisit.flatMap { PassageTeacher.isDeclined(max(1, $0 - 1)...$0, by: declined) ? nil : $0 }
+        let line = piece.phrase(at: selectedBar ?? bookmarked ?? bar)
         self.piece = piece
-        revisit = selectedBar == nil && memory.revisit.map({ $0 >= bar }) == true ? memory.revisit : nil
+        self.recorder = recorder
+        revisit = selectedBar == nil && bookmarked.map({ $0 >= bar }) == true ? bookmarked : nil
         settings = .lesson(score, from: bar, hands: hand, inTime: false)
         title = line.title
         cue = line.cue
@@ -82,7 +94,18 @@ struct PiecePlan {
         guard selectedBar == nil else { return }
         let returning = memory.lastVisit.map { !Calendar.current.isDate($0, inSameDayAs: now) } ?? false
         let fresh = (journal.savedAt ?? .distantPast) >= (memory.lastVisit ?? .distantPast)
-        if let revisit = memory.revisit {
+        // A later clean run, or deleting the recordings, withdraws an offer.
+        let pending = fresh && journal.offer != nil && recorder.dueOffer(at: now) == journal.offer
+        if !pending, let place = recorder.visit(at: now) {
+            let line = piece.phrase(at: place.visitBar)
+            visit = place
+            settings = .lesson(score, from: place.visitBar, hands: .both)
+            title = line.title
+            cue = line.cue
+            actionTitle = "Continue from bar \(place.visitBar)"
+            return
+        }
+        if let revisit = bookmarked {
             title = "Join into bar \(revisit)"
             cue = bar == revisit ? "Start slowly, then carry the pulse into the next bar." :
                 "Start in bar \(bar) and carry the beat through the change into bar \(revisit)."
@@ -102,12 +125,13 @@ struct PiecePlan {
         } else if returning {
             cue = "Try the opening of this section before you listen. " + line.cue
         }
-        guard fresh, let next = journal.next, journal.from >= 1, journal.last <= score.barCount,
+        guard fresh, journal.offer == nil || pending, let next = journal.next, journal.from >= 1, journal.last <= score.barCount,
               journal.from <= journal.last else { return }
         let original = Hands(rawValue: journal.hands ?? "") ?? hand
         switch next.action {
         case .focus(let bars, let pulse):
-            guard bars.lowerBound >= 1, bars.upperBound <= score.barCount else { return }
+            guard bars.lowerBound >= 1, bars.upperBound <= score.barCount,
+                  !PassageTeacher.isDeclined(bars, by: declined) else { return }
             settings = .lesson(score, from: bars.lowerBound, hands: original, inTime: pulse)
             settings.bars = bars
             settings.returnBars = journal.from...journal.last
@@ -147,9 +171,15 @@ struct PiecePlan {
             cue = "Play it again for pleasure, or choose another piece in the Songbook."
             return
         }
-        title = next.title
+        // For an offer the button already says which bars, so the heading keeps the name of the phrase.
+        title = journal.offer.map { piece.phrase(at: $0.bar).title } ?? next.title
         cue = next.message
         actionTitle = settings.inTime ? "Play with count-in" : "Start practice"
+    }
+
+    /// Practice started from this plan, so a visit on a later day is used up.
+    func useVisit() {
+        if let visit { recorder.returned(visit) }
     }
 }
 

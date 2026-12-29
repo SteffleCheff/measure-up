@@ -94,6 +94,10 @@ struct SongPracticeView: View {
         return PracticeTeacher.hint(wrong: count, microphone: heardMicrophone, timed: settings.inTime)
     }
     @State private var decision: TeachingDecision?
+    /// The offer on the result card, with what "Not now" needs to suggest the ordinary next step.
+    @State private var offer: (place: Place, run: TeacherRun, previous: TeacherRun?)?
+    /// Whether this result card has shown an offer. Its caption then names the passage only.
+    @State private var offered = false
     @State private var inspecting = false
     @State private var flow = PhraseFlow()
     @State private var traces: [TeacherTrace] = []
@@ -225,13 +229,15 @@ struct SongPracticeView: View {
             guard isFinished, !settings.inTime else { return }
             recorder.end(.finished, usedHints: usedHints)
             recordRun(cleanBars: follower.cleanBars(in: score), tempo: nil)
-            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection))
+            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection,
+                           declined: recorder.declinedBars()))
         }
         .onChange(of: beatFollower?.isFinished == true) { _, isFinished in
             guard isFinished, let beatFollower else { return }
             recorder.end(.finished, usedHints: usedHints)
             recordRun(cleanBars: beatFollower.cleanBars(in: score), tempo: tempo)
-            show(RunReport(bars: settings.bars, mistakes: beatFollower.mistakes(in: score), timing: beatFollower.summary, worstSection: worstSection))
+            show(RunReport(bars: settings.bars, mistakes: beatFollower.mistakes(in: score), timing: beatFollower.summary,
+                           worstSection: worstSection, declined: recorder.declinedBars()))
         }
     }
 
@@ -239,7 +245,8 @@ struct SongPracticeView: View {
         VStack(spacing: 0) {
             if let decision, let visibleReport {
                 if showsFallingNotes { fallingNotes } else { sheet }
-                GuidedResult(decision: decision, summary: resultSummary(visibleReport),
+                GuidedResult(decision: decision, summary: offered ? shortPassage : resultSummary(visibleReport),
+                             decline: decline,
                              focused: wholePassage != nil, timed: settings.inTime,
                              accept: { accept(decision.action) },
                              again: { accept(.repeatTake) }, changePace: {
@@ -327,17 +334,20 @@ struct SongPracticeView: View {
 
     /// The section of the finished run to practise, also when the song is played without the teacher.
     private var worstSection: ClosedRange<Int>? {
-        PilotPiece(score: score).flatMap { PracticeTeacher.worstSection(piece: $0, hands: settings.hands, run: finishedRun) }?.phrase.bars
+        PilotPiece(score: score).flatMap { PracticeTeacher.worstSection(piece: $0, hands: settings.hands, run: finishedRun,
+                                                                            declined: recorder.declinedBars()) }?.phrase.bars
     }
 
     private func evaluate() {
         guard let pilot else { return }
         var run = finishedRun
         if !settings.inTime && !heardMicrophone {
-            for beat in flow.gaps where run.issues[beat] == nil { run.issues[beat] = .pause }
+            let replaced = PassageTeacher.replacedBeats(in: score, hands: settings.hands, inTime: false)
+            for beat in flow.gaps.subtracting(replaced) where run.issues[beat] == nil { run.issues[beat] = .pause }
         }
         let previous = TeacherRun.previous(for: score.id)
-        let recommendation = PracticeTeacher.next(piece: pilot, settings: settings, run: run, previous: previous, focused: wholePassage != nil)
+        let focused = wholePassage != nil
+        let place = focused ? recorder.openOffer(practising: settings.bars) : recorder.dueOffer()
         let comparable = previous.map { $0.hands == run.hands && $0.tempo == run.tempo && $0.sufficient } ?? false
         evidence = "\(run.matched)/\(run.total) matched · \(run.issues.count) flagged · " + (comparable ? "Prior take comparable" : "No comparable prior take")
         if let beat = run.issues.keys.sorted().first, let issue = run.issues[beat] {
@@ -345,18 +355,7 @@ struct SongPracticeView: View {
             let local = (beat - score.startBeat(ofBar: bar) + 1).formatted()
             evidence += " · First flag at bar \(bar), beat \(local) (\(issue.rawValue))"
         }
-        decision = recommendation
-        if let original = wholePassage, recommendation.action == .connect {
-            var journal = PieceJournal.read(score.id)
-            journal.next = recommendation
-            journal.from = original.bars.lowerBound
-            journal.last = original.bars.upperBound
-            journal.tempo = original.inTime ? original.tempo : nil
-            journal.hands = original.hands.rawValue
-            journal.savedAt = .now
-            journal.restoreOriginal = true
-            journal.save(score.id)
-        } else if wholePassage == nil {
+        if !focused {
             run.save(for: score.id)
             if adaptHints, settings.hands == .both, settings.bars == 1...score.barCount, settings.view == .sheetMusic,
                !settings.inTime, run.issues.isEmpty, !run.usedHints {
@@ -364,19 +363,71 @@ struct SongPracticeView: View {
                 preference.observe(scoreID: score.id, hintsVisible: false)
                 preference.save()
             }
+        }
+        suggest(run, previous: previous, offer: place)
+    }
+
+    /// Picks the next step and keeps it for Home and the bookmark. "Not now" comes here again for the same take.
+    private func suggest(_ run: TeacherRun, previous: TeacherRun?, offer place: Place?) {
+        guard let pilot else { return }
+        let declined = recorder.declinedBars()
+        let recommendation = PracticeTeacher.next(piece: pilot, settings: settings, run: run, previous: previous,
+                                                  focused: wholePassage != nil, offer: place, declined: declined)
+        decision = recommendation
+        if let original = wholePassage {
+            if recommendation.action == .connect {
+                if let place, place.bars == settings.bars { recorder.exercised(place) }
+                var journal = PieceJournal.read(score.id)
+                journal.next = recommendation
+                journal.offer = nil
+                journal.from = original.bars.lowerBound
+                journal.last = original.bars.upperBound
+                journal.tempo = original.inTime ? original.tempo : nil
+                journal.hands = original.hands.rawValue
+                journal.savedAt = .now
+                journal.restoreOriginal = true
+                journal.save(score.id)
+            }
+        } else {
+            let offers = place.map { recommendation == PracticeTeacher.exercise($0) } ?? false
             var journal = PieceJournal.read(score.id)
             let clean = beatFollower?.cleanBars(in: score) ?? follower.cleanBars(in: score)
             journal.record(settings, score: score, run: run, decision: recommendation, cleanBars: clean)
-            journal.save(score.id)
-            if let bar = PracticeTeacher.revisitBar(piece: pilot, hands: settings.hands, run: run, previous: previous), settings.bars.upperBound == score.barCount,
+            if offers, let place {
+                recorder.offered(place)
+                offer = (place, run, previous)
+                offered = true
+                journal.offer = place
+                // The bookmark must not suggest another place than the offer.
+                var bookmark = pilot.memory()
+                if bookmark.revisit != nil {
+                    bookmark.revisit = nil
+                    pilot.save(bookmark)
+                }
+            } else if let bar = PracticeTeacher.revisitBar(piece: pilot, hands: settings.hands, run: run, previous: previous,
+                                                             declined: declined), settings.bars.upperBound == score.barCount,
                settings.hands == .both || (pilot.melodyFirst && settings.hands == .right) {
                 var bookmark = pilot.memory()
                 bookmark.start = max(1, bar - 1)
                 bookmark.revisit = bar
                 pilot.save(bookmark)
             }
+            journal.save(score.id)
         }
         trace(recommendation.title, recommendation.reason, at: settings.bars.upperBound)
+    }
+
+    private var decline: (() -> Void)? {
+        guard offer != nil else { return nil }
+        return { declineOffer() }
+    }
+
+    private func declineOffer() {
+        guard let shown = offer else { return }
+        recorder.declined(shown.place)
+        trace("Not now", "Declined by the learner. Silent for the rest of the day.", at: shown.place.bar)
+        offer = nil
+        suggest(shown.run, previous: shown.previous, offer: nil)
     }
 
     private func isolate(_ line: PilotPhrase, hand: Hands) {
@@ -1032,6 +1083,8 @@ struct SongPracticeView: View {
         flow = PhraseFlow()
         evidence = ""
         decision = nil
+        offer = nil
+        offered = false
         heardMicrophone = false
         usedHints = false
         inputName = nil

@@ -107,7 +107,7 @@ struct PilotPieceTests {
     @Test func repeatedMissesLeadIntoTheChangeAndClearAfterRecovery() throws {
         let lune = try piece()
         var state = PhraseMemory()
-        let error = lune.score.startBeat(ofBar: 9)
+        let error = lune.score.startBeat(ofBar: 9) + 1
         state.record(piece: lune, through: 10, hands: .both, misses: [error], from: 1)
         #expect(state.revisit == nil)
         state.record(piece: lune, through: 10, hands: .both, misses: [error], from: 9)
@@ -144,7 +144,7 @@ struct PilotPieceTests {
     @Test func theBookmarkReturnsToTheRepeatedMissInTheWorstSection() throws {
         let lune = try #require(PilotPiece(score: SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter }!))
         var state = PhraseMemory()
-        for _ in 1...2 { state.record(piece: lune, through: 14, hands: .both, misses: [3, 32, 36, 40], from: 1, nextBar: 15) }
+        for _ in 1...2 { state.record(piece: lune, through: 14, hands: .both, misses: [3, 33, 36, 40], from: 1, nextBar: 15) }
         #expect(state.revisit == 9)
         #expect(state.start == 8)
     }

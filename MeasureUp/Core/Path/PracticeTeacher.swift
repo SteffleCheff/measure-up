@@ -70,11 +70,12 @@ enum PracticeTeacher {
 
     /// The section that went worst, when at least half of its notes or chords were wrong or missed. One take is enough.
     /// Early, late and paused notes need a second take, because a steady lag would mark every section.
-    static func worstSection(piece: PilotPiece, hands: Hands, run: TeacherRun) -> SectionTrouble? {
+    static func worstSection(piece: PilotPiece, hands: Hands, run: TeacherRun,
+                             declined: [ClosedRange<Int>]) -> SectionTrouble? {
         let wrong = Set(run.issues.filter { $0.value == .pitch || $0.value == .missed }.keys)
         // A single wrong note stays a slip, also in a section with one or two notes.
         guard !run.uncertain, let worst = piece.sections(byTrouble: wrong, hands: hands)
-            .first(where: { $0.count >= 2 && $0.count * 2 >= $0.total }) else { return nil }
+            .first(where: { $0.count >= 2 && $0.count * 2 >= $0.total && !PassageTeacher.isDeclined($0.phrase.bars, by: declined) }) else { return nil }
         // In time, 80% of the other sections must be right. Otherwise the pulse was too fast for the whole passage.
         let others = run.total - worst.total
         guard run.sufficient || (others > 0 && (others - (wrong.count - worst.count)) * 5 >= others * 4) else { return nil }
@@ -82,17 +83,36 @@ enum PracticeTeacher {
     }
 
     /// The bar to come back to after a take: the start of the worst section, or else a repeated problem.
-    static func revisitBar(piece: PilotPiece, hands: Hands, run: TeacherRun, previous: TeacherRun?) -> Int? {
-        worstSection(piece: piece, hands: hands, run: run)?.phrase.bars.lowerBound
-            ?? repeatedBeat(piece: piece, hands: hands, run: run, previous: previous).map(piece.score.bar(atBeat:))
+    static func revisitBar(piece: PilotPiece, hands: Hands, run: TeacherRun, previous: TeacherRun?,
+                           declined: [ClosedRange<Int>] = []) -> Int? {
+        worstSection(piece: piece, hands: hands, run: run, declined: declined)?.phrase.bars.lowerBound
+            ?? repeatedBeat(piece: piece, hands: hands, run: run, previous: previous, declined: declined)
+                .map(piece.score.bar(atBeat:))
     }
 
-    private static func repeatedBeat(piece: PilotPiece, hands: Hands, run: TeacherRun, previous: TeacherRun?) -> Double? {
-        piece.worst(of: run.repeated(after: previous), trouble: Set(run.issues.keys), hands: hands)
+    /// The bars to practise for a problem in `bar`: with the approach and the exit.
+    private static func around(_ bar: Int, in score: Score) -> ClosedRange<Int> {
+        max(1, bar - 1)...min(score.barCount, bar + 1)
     }
 
+    private static func repeatedBeat(piece: PilotPiece, hands: Hands, run: TeacherRun, previous: TeacherRun?,
+                                     declined: [ClosedRange<Int>]) -> Double? {
+        let replaced = PassageTeacher.replacedBeats(in: piece.score, hands: hands, inTime: run.tempo != nil)
+        let repeated = run.repeated(after: previous).subtracting(replaced)
+            .filter { !PassageTeacher.isDeclined(around(piece.score.bar(atBeat: $0), in: piece.score), by: declined) }
+        return piece.worst(of: repeated, trouble: Set(run.issues.keys), hands: hands)
+    }
+
+    static func exercise(_ place: Place) -> TeachingDecision {
+        let bars = place.bars
+        return .init(action: .focus(bars, pulse: false), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
+                     message: place.message,
+                     reason: "Two attempts to \(place.entry == .start ? "start at" : "play into") bar \(place.bar) got stuck, with no clean one between them.")
+    }
+
+    /// `offer` is the due offer, or during an exercise the offer it practises.
     static func next(piece: PilotPiece, settings: PracticeSettings, run: TeacherRun, previous: TeacherRun?,
-                     focused: Bool) -> TeachingDecision {
+                     focused: Bool, offer: Place? = nil, declined: [ClosedRange<Int>] = []) -> TeachingDecision {
         let score = piece.score
         let last = settings.bars.upperBound
         let full = settings.bars == 1...score.barCount
@@ -100,7 +120,9 @@ enum PracticeTeacher {
             return .init(action: .repeatTake, title: "Try again", message: "Some notes were unclear. How did that feel?",
                          reason: "Microphone input can miss notes. Unclear matches cannot establish a recurring difficulty.")
         }
-        if !focused, let worst = worstSection(piece: piece, hands: settings.hands, run: run) {
+        let offer = !settings.inTime && settings.hands == .both ? offer : nil
+        if !focused, let offer { return exercise(offer) }
+        if !focused, let worst = worstSection(piece: piece, hands: settings.hands, run: run, declined: declined) {
             let bars = worst.phrase.bars
             return .init(action: .focus(bars, pulse: false), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
                          message: worst.phrase.cue,
@@ -116,12 +138,13 @@ enum PracticeTeacher {
                 return .init(action: .repeatTake, title: "Try the change again", message: "Listen to the approach, then play through the change.",
                              reason: "The short passage still has a slip. Listen is available, and you can return to the piece at any time.")
             }
-            return .init(action: .connect, title: "Back to the piece", message: "That worked in isolation. Now play the change in context.",
+            return .init(action: .connect, title: "Back to the piece",
+                         message: offer?.bars == settings.bars ? "Try it in the piece." : "That worked in isolation. Now play the change in context.",
                          reason: "The focused passage was clean. Restore the original passage, hands and tempo to check the connection.")
         }
-        if let beat = repeatedBeat(piece: piece, hands: settings.hands, run: run, previous: previous), let kind = run.issues[beat] {
+        if let beat = repeatedBeat(piece: piece, hands: settings.hands, run: run, previous: previous, declined: declined), let kind = run.issues[beat] {
             let bar = score.bar(atBeat: beat)
-            let bars = max(1, bar - 1)...min(score.barCount, bar + 1)
+            let bars = around(bar, in: score)
             let pulse = kind == .early || kind == .late
             let localBeat = (beat - score.startBeat(ofBar: bar) + 1).formatted()
             let message: String

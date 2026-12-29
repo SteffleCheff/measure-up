@@ -100,7 +100,10 @@ struct SongDistanceView: View {
 
             VStack(spacing: 10) {
                 if chosen {
-                    Button { practise(piece.score, settings: plan.settings) } label: {
+                    Button {
+                        plan.useVisit()
+                        practise(piece.score, settings: plan.settings)
+                    } label: {
                         Text(plan.actionTitle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.primary)
@@ -194,6 +197,7 @@ struct SongDistanceView: View {
             ForEach(piece.phrases, id: \.bars) { phrase in
                 let current = phrase.bars == plan.phrase.bars
                 Button {
+                    if current { plan.useVisit() }
                     let settings = current ? plan.settings : PiecePlan(
                         piece: piece, memory: bookmark, selectedBar: phrase.bars.lowerBound
                     ).settings

@@ -13,7 +13,8 @@ struct PracticeTeacherTests {
         let events = ScoreMoment.moments(in: p.score, bars: s.bars, hands: s.hands)
         var wrong = Array(repeating: 0, count: events.count)
         var marks = Array<BeatFollower.Mark?>(repeating: .onTime, count: events.count)
-        if let i = events.firstIndex(where: { $0.start == 32 }) {
+        // The second note of bar 9: the first one belongs to `PassageTeacher` in free practice.
+        if let i = events.firstIndex(where: { $0.start == 33 }) {
             switch mistake {
             case .late: marks[i] = .late
             case .early: marks[i] = .early
@@ -63,7 +64,7 @@ struct PracticeTeacherTests {
         let p = try piece()
         let settings = PracticeSettings.lesson(p.score, from: 1, hands: .both)
         var run = take(p, settings)
-        run.issues[32] = .pause
+        run.issues[33] = .pause
         #expect(PracticeTeacher.next(piece: p, settings: settings, run: run, previous: nil, focused: false).action == .removeHints)
         #expect(PracticeTeacher.next(piece: p, settings: settings, run: run, previous: run, focused: false).action == .focus(8...10, pulse: false))
     }
@@ -199,7 +200,7 @@ struct PracticeTeacherTests {
         #expect(PiecePlan(piece: p, memory: PhraseMemory(), journal: journal).settings.bars == 9...12)
 
         let mistakes = Dictionary(uniqueKeysWithValues: (1...16).map { ($0, [1: 6, 9: 3, 10: 1, 11: 2][$0] ?? 0) })
-        let worst = PracticeTeacher.worstSection(piece: p, hands: .both, run: run)?.phrase.bars
+        let worst = PracticeTeacher.worstSection(piece: p, hands: .both, run: run, declined: [])?.phrase.bars
         let report = RunReport(bars: 1...16, mistakes: mistakes, worstSection: worst)
         #expect(report.practiceBars == 9...12)
         #expect(report.weakBars == [9, 11])

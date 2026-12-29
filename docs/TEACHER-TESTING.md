@@ -8,7 +8,7 @@ Tap the **stethoscope** in practice. The panel stays beside the score on a full-
 
 1. Choose **Au clair de la lune**. Play D twice instead of the opening C, then play C. Watch the panel change from waiting, to offering a hint, to withdrawing it. Continue into the echo. There should be no break at bar 5.
 2. Finish all 16 bars. If you used highlights and the opening was the only difficult spot, accept **Play without hints**. You should stay in practice. The hints button can restore them immediately.
-3. For a shorter test, select the last phrase from **My progress** on Home. Play a wrong note at the first C, recover and finish. Tap **Play again**, repeat the same slip and finish. Expect **Practise bars 12–14**. Play those bars cleanly, then use **Back to the piece** to restore your original selection.
+3. For a shorter test, select the last phrase from **My progress** on Home. Play two wrong keys instead of the first C and tap **Restart**. Do this twice, then finish the phrase with one wrong key before the first C. Expect **Practise bars 13–14** (see below).
 4. Choose **Mary Had a Little Lamb**. Play the tune cleanly. Accept **Try both hands** and use the question mark to isolate the left hand. Go back to the piece. Both hands should return.
 5. Play a full piece with both hands, then open it on another day. If there is no pending difficult change, try recalling the opening with hints off.
 
@@ -17,6 +17,28 @@ Tap the **stethoscope** in practice. The panel stays beside the score on a full-
 - **Ode to Joy**. Does the transition from the right-hand melody to left-hand chords come at the right moment? Try the hand controls before the final phrase.
 - **Symphony No. 7 (Allegretto theme)**. In time, the pulse should continue through mistakes. Land slightly late at the same spot on two otherwise accurate takes at the same tempo. The panel distinguishes late notes from missed notes. Repeated lateness should lead to a focused passage with a click. A clean passage offers a return to the original tempo.
 - **Twinkle, Twinkle (Mozart's theme)**. Move up to G on the opening line. Ask for a slow example at the shift and see whether the approach gives enough context. The app can detect pitches, not the finger you used.
+
+## The offered exercise
+
+In Au clair de la lune, free practice with both hands, two places get their own exercise: bar 9 and bar 13. An attempt is **broken** when you get stuck there. Two broken attempts of the same kind (both starting at the bar, or both playing into it) with no clean one between them bring an offer on the next result card. A slip you recover from does not count.
+
+| Case | Message | Button |
+|---|---|---|
+| Start at bar 9 | Start bar 9 on D with your left thumb. Keep going. | Practise bars 9–10 |
+| Into bar 9 | Hold the long C. Get your left thumb ready over D for bar 9. | Practise bars 8–10 |
+| Start at bar 13 | Hear the tune return. Start bar 13 on middle C. | Practise bars 13–14 |
+| Into bar 13 | Hold the long G. Get your right thumb ready over middle C for bar 13. | Practise bars 12–14 |
+
+Check these:
+
+1. Nothing appears while you play. **Play the whole piece** ends with its usual report, and the offer waits for the next guided result.
+2. Accept, play the exercise cleanly and expect **Try it in the piece.** Tap **Back to the piece**: your earlier bars are back. Then play the same way again (start at the bar, or play into it).
+3. Tap **Not now** (on a phone in landscape it is in the menu). The card and Home show the normal next step. For the rest of that day nothing suggests bars that overlap the declined exercise: not the card, Home, the bookmark or the report after **Play the whole piece**, and not the other kind of attempt at that bar (start or into it). Other places can still be offered. From the next day only attempts made after **Not now** count, and two new broken ones bring an offer back. **Revisit** in My progress is unchanged.
+4. Leave an offer unanswered. Home keeps it. Then play the whole piece cleanly: it is gone from Home.
+5. On a later day after a clean exercise, Home offers **Continue from bar 13** (or 9) for a start, and bar 9 (or 5) for playing into the bar, once. **Play the whole piece** is still there.
+6. The inspector lists each offer: offered, declined, exercise done, improved in the piece, held on a later day.
+
+The older rules (a repeated problem, a repeated pause and the bookmark) no longer look at the first beat of bar 9 or 13 in free practice with both hands. They still apply elsewhere, in time and with one hand.
 
 ## Recorded takes in the inspector
 
@@ -28,14 +50,14 @@ The heading of a take says when it was played, the input (MIDI, Microphone or Sc
 |---|---|
 | Bar 9 · Join · Broken | **Start**: the take began at this bar. **Join**: you played into it. The result is Clean, Recovered, Broken or Not sure. |
 | Got stuck, then stopped. | Why the teacher chose this result. A broken attempt says either that you stopped, or that you made more mistakes and played on. |
-| Would offer · Practise bars 8–10 | The exercise the teacher would offer after this take. Nothing is offered to the learner yet. |
-| Silent · First break | No offer, and why: the attempt was Clean, Recovered or Not sure, it was the first break, or another offer goes first (bar 9 before bar 13, a start before a join). |
+| Would offer · Practise bars 8–10 | The offer that is due after this take. The learner sees it on the next guided result. |
+| Silent · First break | No offer, and why: the attempt was Clean, Recovered or Not sure, it was the first break, you tapped Not now that day, or another offer goes first (bar 9 before bar 13, a start before a join). |
 | Would offer, below the blocks | An offer that is still due after this take and that no block above shows. |
 | Recovered at bar 9 so far · 2 | Recovered attempts at this bar, starts and joins, in the saved takes up to this one. |
 
 **No passage reached** means the take stopped before bar 9 and bar 13. **Not judged** stands for exercises, practice in time and one hand.
 
-**Copy take** puts the take, the take before it and the judgements on the clipboard as text. Copy every take that was judged wrongly. **Delete recorded takes** removes the recordings and keeps your progress. The rules are in [teacher-first-milestone.md](teacher-first-milestone.md), section 3.
+**Copy take** puts the take, the take before it and the judgements on the clipboard as text. Copy every take that was judged wrongly. **Delete recorded takes** removes the recordings and keeps your progress and the list of offers. The rules are in [teacher-first-milestone.md](teacher-first-milestone.md), section 3.
 
 ## What to look for
 
@@ -47,13 +69,13 @@ The log holds up to 40 decisions during this visit. The last non-drill result an
 
 With a MIDI piano, tap the passage under the song title and turn on **MIDI shortcuts**. Assign **Next** to a single key outside the range of both hands. Release the other keys before pressing it after a run. It accepts the displayed recommendation. **Retry** repeats the take instead.
 
-## From Today to the full library
+## From Home to the full library
 
-Today opens on Au clair de la lune unless you chose another goal or switched to the daily plan. Your progress stays on the device. Tap **Choose goal** or **Change goal**, then **Browse the full Songbook**. Search for Für Elise, open its details and make it your goal. Return to Today and check the title. The five featured pieces have hand-written sections and cues. The other 57 use score analysis. Check whether a suggested boundary actually sounds like the end of a musical thought, especially in longer works.
+Home opens on Au clair de la lune unless you chose another goal or switched to the daily plan. Your progress stays on the device. Tap **Choose goal** or **Change goal**, then **Browse the full Songbook**. Search for Für Elise, open its details and make it your goal. Return to Home and check the title. The five featured pieces have hand-written sections and cues. The other 57 use score analysis. Check whether a suggested boundary actually sounds like the end of a musical thought, especially in longer works.
 
-Tap a bar range below the score. **Listen** previews that section. Starting practice there lets you continue to the end. Tap the section name during practice to jump elsewhere. Open the linked lesson from Today or explore **Your path** to see how a skill relates to your piece.
+Tap a bar range below the score. **Listen** previews that section. Starting practice there lets you continue to the end. Tap the section name during practice to jump elsewhere. Open the linked lesson from Home or explore **Your path** to see how a skill relates to your piece.
 
-Finish a take and leave the result without accepting the suggestion. Today should offer that exercise. Open **Your playing** to review previous progress. Starting another section manually takes priority. If you stop partway through a new take, check where Today suggests resuming.
+Finish a take and leave the result without accepting the suggestion. Home should offer that exercise. Open **My progress** to review previous progress. Starting another section manually takes priority. If you stop partway through a new take, check where Home suggests resuming.
 
 ## At the piano
 

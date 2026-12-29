@@ -53,9 +53,10 @@ struct PieceToday: View {
                 Text(plan.title).font(.subheadline).foregroundStyle(Color.textSecondary)
                     .accessibilityIdentifier("pilot-focus")
             }
-            Button { begin(plan.settings, nil) } label: {
+            Button { start(plan, nil) } label: {
                 Text(action(plan, whole: all)).frame(maxWidth: .infinity)
             }
+            .accessibilityLabel(action(plan, whole: all).replacingOccurrences(of: "–", with: " through "))
             .buttonStyle(.primary)
             .frame(maxWidth: 330)
             .accessibilityIdentifier("pilot-start")
@@ -74,8 +75,13 @@ struct PieceToday: View {
             if score.id == PilotPiece.starter { input.keepForTake(note) }
             guard note.source == .midi, !plan.settings.inTime,
                   first?.notes.contains(note.note) == true else { return }
-            begin(plan.settings, note.id)
+            start(plan, note.id)
         }
+    }
+
+    private func start(_ plan: PiecePlan, _ firstID: Int?) {
+        plan.useVisit()
+        begin(plan.settings, firstID)
     }
 
     private func action(_ plan: PiecePlan, whole: Bool) -> String {

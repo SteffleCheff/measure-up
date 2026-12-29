@@ -63,6 +63,7 @@ final class AppEnvironment {
         if Self.isUITesting {
             try? FileManager.default.removeItem(at: Self.importedSongs)
             try? FileManager.default.removeItem(at: TakeRecorder.standardFile)
+            try? FileManager.default.removeItem(at: TakeRecorder.offersFile(beside: TakeRecorder.standardFile))
         }
         library.addImported(from: Self.importedSongs)
         // After the songs are loaded, because saving adds the song to the library.

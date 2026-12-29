@@ -57,6 +57,8 @@ struct TeacherInspector: View {
 struct GuidedResult: View {
     let decision: TeachingDecision
     let summary: String
+    /// Set while the card shows an offer: "Not now".
+    let decline: (() -> Void)?
     let focused: Bool
     let timed: Bool
     let accept: () -> Void
@@ -68,17 +70,37 @@ struct GuidedResult: View {
     let finish: () -> Void
     let explain: (() -> Void)?
     @Environment(\.verticalSizeClass) private var height
+    @AccessibilityFocusState private var readsMessage: Bool
 
     var body: some View {
+        // Scrolls only when large text does not fit on a small screen. The priority gives the card its height
+        // before the music takes the rest.
+        ViewThatFits(in: .vertical) {
+            card
+            ScrollView { card }
+        }
+        .layoutPriority(1)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(timed ? "song-beatSummary" : "song-done")
+        .onAppear { if decline != nil { readsMessage = true } }
+        .onChange(of: decision) { readsMessage = true }
+    }
+
+    private var card: some View {
         VStack(spacing: 8) {
             Text(summary).font(.caption.monospacedDigit()).foregroundStyle(Color.textSecondary)
             Text(decision.message).font(.system(height == .compact ? .subheadline : .title3, design: .serif))
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("teacher-message")
+                .accessibilityFocused($readsMessage)
             HStack(spacing: 12) {
-                Button(decision.title, action: accept).buttonStyle(.primary)
+                Button(action: accept) {
+                    Text(decision.title).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }.buttonStyle(.primary)
+                    .accessibilityLabel(decline == nil ? decision.title : decision.title.replacingOccurrences(of: "–", with: " through "))
                     .accessibilityIdentifier("teacher-next")
                 Menu {
+                    if height == .compact, let decline { Button("Not now", action: decline) }
                     if decision.action != .repeatTake { Button("Play again", action: again) }
                     if focused && decision.action != .connect { Button("Back to the piece", action: connect) }
                     if decision.action != .timed {
@@ -92,17 +114,28 @@ struct GuidedResult: View {
                 }.accessibilityLabel("More options").accessibilityIdentifier("teacher-options")
             }
             if height != .compact {
-                HStack(spacing: 24) {
-                    if decision.action != .repeatTake {
-                        Button("Play again", action: again).accessibilityIdentifier("song-playAgain")
-                    }
-                    if decision.action != .finish { Button("Finish for today", action: finish) }
-                }.font(.subheadline).frame(minHeight: 44)
+                // Under one another when large text does not fit in a row.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 24) { below }
+                    VStack(spacing: 0) { below }
+                }.font(.subheadline)
             }
         }
         .foregroundStyle(Color.textPrimary).tint(Color.accent)
         .frame(maxWidth: 540).padding(.horizontal, 16).padding(.vertical, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(timed ? "song-beatSummary" : "song-done")
+    }
+
+    @ViewBuilder private var below: some View {
+        if let decline {
+            Button(action: decline) { Text("Not now").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                .accessibilityIdentifier("teacher-decline")
+        }
+        if decision.action != .repeatTake {
+            Button(action: again) { Text("Play again").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                .accessibilityIdentifier("song-playAgain")
+        }
+        if decision.action != .finish {
+            Button(action: finish) { Text("Finish for today").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+        }
     }
 }
