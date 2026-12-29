@@ -90,7 +90,8 @@ It must report no errors. Fix warnings unless there is a reason.
   names where that comes out wrong.
 - Gaps are rests and are drawn by the app, where no voice of the hand sounds. A
   pickup is written as a full first bar that starts with rests.
-- Write a repeat once, without its repeat sign.
+- Write a repeat once, without its repeat sign. Gymnopédie No. 1 is written out,
+  so that the song holds both endings.
 - `clefs`: optional, where a staff changes its clef, in order:
   `[{"start": 32, "hand": "L", "clef": "treble"}, {"start": 40, "hand": "L", "clef": "bass"}]`.
   `hand` is the staff. Without it the R staff has the treble clef and the L staff the bass clef.

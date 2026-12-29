@@ -17,8 +17,10 @@ struct ContentTests {
     @Test func inGymnopedie1TheLeftHandPlaysTheChordsAfterTheBass() throws {
         let library = SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self))
         let score = try #require(library.songs.first { $0.id == "gymnopedie-1" })
-        let chords = score.events(inBars: 1...36, hands: .both).filter { $0.midi.count > 1 }
-        #expect(chords.count == 36)
+        // The piece is played twice, so the chords of bars 1 to 36 come again in bars 40 to 75.
+        let chords = [1...36, 40...75].flatMap { score.events(inBars: $0, hands: .both) }.filter { $0.midi.count > 1 }
+        #expect(score.barCount == 78)
+        #expect(chords.count == 72)
         #expect(chords.allSatisfy { $0.hand == .left })
     }
 
