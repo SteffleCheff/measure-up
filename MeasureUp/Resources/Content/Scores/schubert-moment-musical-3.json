@@ -179,6 +179,21 @@
     {"kind": "fermata", "start": 154, "hand": "L"},
     {"kind": "fermata", "start": 154, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 4, "sure": true},
+    {"start": 20, "sure": true},
+    {"start": 36, "sure": true},
+    {"start": 52, "sure": true},
+    {"start": 68, "sure": true},
+    {"start": 76, "sure": false},
+    {"start": 84, "sure": true},
+    {"start": 92, "sure": false},
+    {"start": 100, "sure": true},
+    {"start": 116, "sure": false},
+    {"start": 124, "sure": false},
+    {"start": 136, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 0.5, "midi": [53], "hand": "L"},
     {"start": 0.5, "beats": 0.5, "midi": [60, 65], "hand": "L"},

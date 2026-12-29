@@ -228,6 +228,27 @@
     {"kind": "fermata", "start": 352, "hand": "L"},
     {"kind": "fermata", "start": 352, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 16, "sure": false},
+    {"start": 31, "sure": true},
+    {"start": 45, "sure": true},
+    {"start": 61, "sure": false},
+    {"start": 76, "sure": true},
+    {"start": 92, "sure": true},
+    {"start": 108, "sure": true},
+    {"start": 140, "sure": true},
+    {"start": 156, "sure": true},
+    {"start": 172, "sure": true},
+    {"start": 204, "sure": true},
+    {"start": 220, "sure": true},
+    {"start": 236, "sure": true},
+    {"start": 252, "sure": false},
+    {"start": 268, "sure": false},
+    {"start": 300, "sure": true},
+    {"start": 323, "sure": true},
+    {"start": 332, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 0.75, "midi": [77], "hand": "R"},
     {"start": 0, "beats": 0.5, "midi": [49], "hand": "L", "voice": 2},

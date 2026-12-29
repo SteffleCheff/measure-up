@@ -412,6 +412,24 @@
     {"kind": "slur", "start": 426, "end": 429, "hand": "R"},
     {"kind": "slur", "start": 429, "end": 433, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 2, "sure": true},
+    {"start": 27, "sure": false},
+    {"start": 51, "sure": true},
+    {"start": 75, "sure": true},
+    {"start": 99, "sure": true},
+    {"start": 123, "sure": true},
+    {"start": 152, "sure": false},
+    {"start": 194, "sure": true},
+    {"start": 219, "sure": true},
+    {"start": 243, "sure": true},
+    {"start": 267, "sure": false},
+    {"start": 290, "sure": true},
+    {"start": 315, "sure": false},
+    {"start": 339, "sure": true},
+    {"start": 363, "sure": true},
+    {"start": 392, "sure": false}
+  ],
   "events": [
     {"start": 2, "beats": 1, "midi": [78], "hand": "R", "finger": 4},
     {"start": 3, "beats": 0.5, "midi": [78], "hand": "R", "tie": true},

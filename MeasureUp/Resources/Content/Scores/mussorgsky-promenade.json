@@ -54,6 +54,15 @@
     {"kind": "tenuto", "start": 39, "hand": "R"},
     {"kind": "slur", "start": 42, "end": 44, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 11, "sure": true},
+    {"start": 22, "sure": true},
+    {"start": 33, "sure": true},
+    {"start": 44, "sure": false},
+    {"start": 61, "sure": false},
+    {"start": 119, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [67], "hand": "R"},
     {"start": 1, "beats": 1, "midi": [65], "hand": "R"},
