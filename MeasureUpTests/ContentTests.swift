@@ -22,6 +22,14 @@ struct ContentTests {
         #expect(chords.allSatisfy { $0.hand == .left })
     }
 
+    @Test func inGymnopedie3TheLeftHandPlaysTheChordsAfterTheBass() throws {
+        let library = SongLibrary.loadBundled(bundle: Bundle(for: AppEnvironment.self))
+        let score = try #require(library.songs.first { $0.id == "gymnopedie-3" })
+        let chords = score.events(inBars: 1...58, hands: .both).filter { $0.midi.count == 3 }
+        #expect(chords.count == 58)
+        #expect(chords.allSatisfy { $0.hand == .left })
+    }
+
     @Test func decodesAScore() throws {
         let scoreJSON = #"""
         {"id": "s", "title": "S", "composer": "C", "arranger": "MeasureUp", "source": "PD", "key": "F", "timeSignature": [6, 8], "tempo": 90,
