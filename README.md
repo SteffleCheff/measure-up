@@ -6,7 +6,7 @@ MeasureUp helps adults who learn the piano on their own. You practise real songs
 
 - **Home** offers a first tune on three white keys. You can also go straight to Songbook. Only a piece you choose becomes your goal.
 - **Songbook** lets you search, listen and choose **Learn this piece**. **Just play** leaves your goal alone. Star favourites to keep them near the top. The Games shelf offers short exercises. On the page of a song you imported, **Sections** lists the bars of each phrase to practise on their own, and **Edit phrase starts** lets you hear where the phrases begin and correct them.
-- **Practice** starts at your saved phrase. **Play the whole piece** starts at bar one with both hands at your pace. When offered alongside Continue, this separate run keeps your place. Sheet music fits the bars to the available space. Use **Play on screen** for falling notes with piano keys.
+- **Practice** starts at your saved phrase. **Play the whole piece** starts at bar one with both hands at your pace. When offered alongside Continue, this separate run keeps your place. Sheet music fits the bars to the available space. Use **Play on screen** for falling notes with piano keys. At your pace, the sheet rings each note you matched in green and shows every other key you played as a red cross.
 - **Lessons** opens the learning path. **My progress** shows your practice history and lets you pick a phrase to revisit.
 
 ## The look
