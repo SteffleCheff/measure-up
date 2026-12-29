@@ -3,6 +3,32 @@ import XCTest
 final class PhraseStartsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    /// The sections of the imported song: practise one, come back, and see the list follow a saved change.
+    @MainActor
+    func testPractiseASectionThatFollowsTheEdits() {
+        let app = launch(opensEditor: false)
+        let part = app.buttons["path-song-part-1"]
+        XCTAssertTrue(element(app, "screen-path-song").waitForExistence(timeout: uiTimeout))
+        for _ in 0..<12 where !(part.exists && part.isHittable) { app.swipeUp() }
+        XCTAssertEqual(part.label, "Bars 5–7, Bar 5, beat 1 · Not sure")
+        screenshot(app, "phrase-sections")
+        part.tapWhenStill()
+        let settings = element(app, "song-settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(settings.label.hasPrefix("Bars 5 to 7, both hands"), settings.label)
+        screenshot(app, "phrase-sections-practice")
+        app.buttons["closeCover"].tapWhenStill()
+
+        openPhraseStarts(app)
+        element(app, "phrase-1").tapWhenStill()
+        app.buttons["phrases-remove"].tapWhenStill()
+        app.buttons["phrases-save"].tapWhenStill()
+        XCTAssertTrue(app.staticTexts["Want a shorter part? Add a phrase start."].waitForExistence(timeout: uiTimeout))
+        let first = app.buttons["path-song-part-0"]
+        XCTAssertEqual(first.label, "Bars 1–7, Bar 1, beat 1")
+        screenshot(app, "phrase-sections-two")
+    }
+
     /// A move or a new start that was only listened to is not dropped without asking.
     @MainActor
     func testAsksAboutAPreviewedStart() {
@@ -81,16 +107,16 @@ final class PhraseStartsUITests: XCTestCase {
         XCTAssertEqual(row.label.components(separatedBy: ", ").prefix(2), moved.components(separatedBy: ", ").prefix(2))
     }
 
-    /// Opens the phrase starts of the imported song.
+    /// Opens the page of the imported song, and its phrase starts.
     @MainActor
-    private func launch(_ arguments: [String] = []) -> XCUIApplication {
+    private func launch(_ arguments: [String] = [], opensEditor: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting", "-withImportedSong", "-screen", "songs", "-AppleLanguages", "(en)"] + arguments
         app.launch()
         app.buttons["songs-startSearch"].tapWhenStill()
         app.buttons["songs-imports"].tapWhenStill()
         element(app, "song-imported-ode-to-joy").tapWhenStill()
-        openPhraseStarts(app)
+        if opensEditor { openPhraseStarts(app) }
         return app
     }
 
