@@ -323,4 +323,16 @@ struct PassageChordTests {
         slip.take.presses[6] = .init(note: 50, time: slip.take.presses[6].time, source: .midi)
         expect(slip, .clean, .firstTry)
     }
+
+    /// A run of six notes per beat that starts half a beat before bar 2: the look covers the beat after the last note of the lead-in.
+    @Test func theLookBeginsAfterTheLeadIn() {
+        var steps: [(start: Double, notes: [Int])] = [(0, [48]), (1, [50]), (2, [52]), (3, [53])]
+        for index in 0..<24 { steps.append((3.5 + Double(index) / 6, [60 + index])) }
+        let run = score(steps)
+        for (step, result, reason) in [(3, Attempt.Result.notSure, Attempt.Reason.laterSlip), (7, .notSure, .laterSlip), (8, .clean, .firstTry)] {
+            var slip = Played(run, beat: 3.5, .start)
+            slip.take.presses[slip.index + step] = .init(note: 40, time: slip.take.presses[slip.index + step].time, source: .midi)
+            expect(slip, result, reason)
+        }
+    }
 }
