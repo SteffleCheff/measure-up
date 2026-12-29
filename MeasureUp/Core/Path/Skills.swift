@@ -62,6 +62,8 @@ struct Skill: Identifiable {
     var level = PathLevel.foundations
     /// The songs this is true for train the skill. nil when no song is listed under the skill.
     var trainedBy: ((SongAnalysis) -> Bool)? = nil
+    /// Only a run of the whole song shows it, because its length is the point.
+    var needsWholeSong = false
 
     /// The pass mark in a few words, such as "90% right first time".
     var goal: String {
@@ -177,7 +179,7 @@ struct Skill: Identifiable {
         Skill(id: "leaps", name: "Leaps", why: "Jumps of more than an octave need the hand to find the keys without looking.", strand: .technique,
               test: .song(bothHands: false), trainedBy: { $0.largestLeap > PathTuning.leapSemitones }),
         Skill(id: "long-piece", name: "A long piece", why: "Playing a long piece through trains focus and stamina.", strand: .technique,
-              test: .song(bothHands: true), trainedBy: { $0.bars >= PathTuning.longPieceBars }),
+              test: .song(bothHands: true), trainedBy: { $0.bars >= PathTuning.longPieceBars }, needsWholeSong: true),
 
         Skill(id: "key-more", name: "Keys with 3 or 4 sharps or flats", why: "A, E flat, F sharp minor and C minor are common in classical pieces.",
               strand: .reading, test: .song(bothHands: false), trainedBy: { (3...4).contains($0.accidentals) }),

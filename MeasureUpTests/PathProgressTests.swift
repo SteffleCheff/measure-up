@@ -83,6 +83,83 @@ struct PathProgressTests {
         #expect(after(.both, .left))
     }
 
+    /// An imported song of 32 bars in 4/4 with both hands. The only leap is in bar 20.
+    static let longSong = song(leapIn: 20)
+
+    private static func song(leapIn: Int) -> Score {
+        let events = (1...32).flatMap { bar -> [ScoreEvent] in
+            let start = Double(bar - 1) * 4, top = bar == leapIn ? 76 : 62
+            return [ScoreEvent(start: start, beats: 2, midi: [60], hand: .right, finger: nil),
+                    ScoreEvent(start: start + 2, beats: 2, midi: [top], hand: .right, finger: nil),
+                    ScoreEvent(start: start, beats: 4, midi: [48], hand: .left, finger: nil)]
+        }
+        return Score(id: "imported-long", title: "Long", composer: "C", arranger: nil, source: "s", key: "C", timeSignature: [4, 4],
+                     tempo: 90, events: events, importedAt: now)
+    }
+
+    private func passedInTime(bars: ClosedRange<Int>) -> Set<String> {
+        Set(PathProgress.skillsPassed(bySong: Self.longSong, bars: bars, hands: .both, cleanBars: Set(bars), tempo: 0.8,
+                                      bests: [], wasUnseen: false, passed: []).map(\.id))
+    }
+
+    @Test func aPhraseOfASongPassesNothingThatNeedsTheRest() {
+        var song = Self.longSong
+        song.phrases = [PhraseStart(beat: 0, isSure: true), PhraseStart(beat: 4, isSure: false)]
+        let phrase = passedInTime(bars: song.phraseParts()[0].bars)
+        #expect(!phrase.contains("long-piece") && !phrase.contains("leaps"))
+        #expect(phrase.contains("hands-together"), "the played bar has both hands")
+        #expect(passedInTime(bars: 1...32).isSuperset(of: ["long-piece", "leaps", "hands-together"]))
+    }
+
+    @Test func barsChosenByHandPassOnlyTheMusicInThem() {
+        #expect(passedInTime(bars: 17...24).contains("leaps"), "bar 20 was played")
+        #expect(!passedInTime(bars: 21...32).contains("leaps"))
+        #expect(!passedInTime(bars: 1...31).contains("long-piece"), "only the whole song shows a long piece")
+    }
+
+    /// The run itself is in the bests already, as the app saves it first.
+    @Test func collectedBarsPassOnlyTheMusicInTheCleanOnes() {
+        let score = Self.song(leapIn: 30)
+        let passed = { (clean: ClosedRange<Int>) in
+            Set(PathProgress.skillsPassed(bySong: score, bars: clean, hands: .both, cleanBars: Set(clean), tempo: 0.8,
+                                          bests: Self.bests(score, hands: .both, tempo: 0.8).filter { clean.contains($0.bar) },
+                                          wasUnseen: false, passed: []).map(\.id))
+        }
+        let withoutTheLeap = passed(1...26)
+        #expect(!withoutTheLeap.contains("leaps"))
+        #expect(withoutTheLeap.isSuperset(of: ["long-piece", "hands-together"]))
+        #expect(passed(5...30).contains("leaps"))
+    }
+
+    /// The only leap of the right hand goes from bar 29 to bar 30, played with that hand and later with both.
+    @Test func aBarPlayedWithBothHandsCountsForEachHand() {
+        var score = Self.longSong
+        score.events = []
+        for bar in 1...32 {
+            let start = Double(bar - 1) * 4, note = bar < 30 ? 60 : 76
+            score.events.append(ScoreEvent(start: start, beats: 4, midi: [note], hand: .right, finger: nil))
+            score.events.append(ScoreEvent(start: start, beats: 4, midi: [48], hand: .left, finger: nil))
+        }
+        let leaps = { (withBoth: Int) -> Bool in
+            let right: [SongBarBest] = Self.bests(score, hands: .right, tempo: 0.8).filter { $0.bar < 30 }
+            let both: [SongBarBest] = Self.bests(score, hands: .both, tempo: 0.8).filter { $0.bar == withBoth }
+            let bests = right + both
+            return PathProgress.skillsPassed(bySong: score, bars: 1...1, hands: .right, cleanBars: [], tempo: 0.8,
+                                             bests: bests, wasUnseen: false, passed: []).contains { $0.id == "leaps" }
+        }
+        #expect(leaps(30))
+        #expect(!leaps(32), "bar 30 is not clean, so the leap is not")
+    }
+
+    @Test func aFirstReadingOfAFiveFingerPartIsNoReadingOfAWideSong() {
+        let read = { (bars: ClosedRange<Int>) in
+            PathProgress.skillsPassed(bySong: Self.longSong, bars: bars, hands: .right, cleanBars: Set(bars), tempo: nil,
+                                      bests: [], wasUnseen: true, passed: []).map(\.id)
+        }
+        #expect(!read(1...16).contains("read-wide"))
+        #expect(read(17...32).contains("read-wide"))
+    }
+
     @Test func barsFromDifferentRunsPassTheFirstTimeOnly() {
         let bests = (1...8).map { bar in
             let best = SongBarBest(songID: "waltz", bar: bar, hands: .right)
