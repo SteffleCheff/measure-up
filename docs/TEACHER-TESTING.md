@@ -20,7 +20,17 @@ Tap the **stethoscope** in practice. The panel stays beside the score on a full-
 
 ## The offered exercise
 
-In Au clair de la lune, free practice with both hands, two places get their own exercise: bar 9 and bar 13. An attempt is **broken** when you get stuck there. Two broken attempts of the same kind (both starting at the bar, or both playing into it) with no clean one between them bring an offer on the next result card. A slip you recover from does not count.
+In free practice with both hands, every song can offer an exercise for getting into a phrase. Only phrase starts that are sure count:
+
+- **Au clair de la lune**: bar 9 and bar 13.
+- **The other four featured pieces**: the start of each section of their guide.
+- **Songs with a list of phrases** in their file, like Für Elise and Gymnopédie No. 1: every start on the list, except those that are not sure.
+- **The other songs of the Songbook**: only the first note, until they get such a list.
+- **Imported songs**: the starts you added, moved or confirmed in **Edit phrase starts**. Suggested starts stay silent, also those without **Not sure**. The offer comes after you practise one of the **Sections**.
+
+An attempt is **broken** when you get stuck there. Two broken attempts of the same kind (both starting at the bar, or both playing into it) with no clean one between them bring an offer on the next result card. A slip you recover from does not count. Stopping and going back without a wrong key is **Not sure** and does not count either.
+
+In Au clair de la lune the message names the note:
 
 | Case | Message | Button |
 |---|---|---|
@@ -29,33 +39,46 @@ In Au clair de la lune, free practice with both hands, two places get their own 
 | Start at bar 13 | Hear the tune return. Start bar 13 on middle C. | Practise bars 13–14 |
 | Into bar 13 | Hold the long G. Get your right thumb ready over middle C for bar 13. | Practise bars 12–14 |
 
+In the other songs a line above the message names the place, like **Bar 5, beat 2**, and the message depends on how the phrase begins:
+
+| The phrase begins with | Start | Into it |
+|---|---|---|
+| A chord | Play the chord together. Keep going. | Play into the chord without stopping. |
+| Notes before the bar line | Play the lead-in notes and keep going. | Keep going through the lead-in notes. |
+| One note on the bar line | Get ready for the first note. Keep going. | Play through the change without stopping. |
+
+The exercise is the bar where the phrase starts and the next one. Playing into it adds the bar before. Very short bars get more bars, so there is enough music to hear the start.
+
+When the same music comes back, both places count together. In Für Elise, getting stuck at the start of bar 15 and later of bar 52 offers **Practise bars 1–2** with **Bar 1, beat 3 · Same tune**.
+
 Check these:
 
 1. Nothing appears while you play. **Play the whole piece** ends with its usual report, and the offer waits for the next guided result.
 2. Accept, play the exercise cleanly and expect **Try it in the piece.** Tap **Back to the piece**: your earlier bars are back. Then play the same way again (start at the bar, or play into it).
 3. Tap **Not now** (on a phone in landscape it is in the menu). The card and Home show the normal next step. For the rest of that day nothing suggests bars that overlap the declined exercise: not the card, Home, the bookmark or the report after **Play the whole piece**, and not the other kind of attempt at that bar (start or into it). Other places can still be offered. From the next day only attempts made after **Not now** count, and two new broken ones bring an offer back. **Revisit** in My progress is unchanged.
 4. Leave an offer unanswered. Home keeps it. Then play the whole piece cleanly: it is gone from Home.
-5. On a later day after a clean exercise, Home offers **Continue from bar 13** (or 9) for a start, and bar 9 (or 5) for playing into the bar, once. **Play the whole piece** is still there.
+5. On a later day after a clean exercise, Home offers **Continue from bar 13** (or 9) for a start, and bar 9 (or 5) for playing into the bar, once. In the other songs it is the bar before for playing into a phrase. Imported songs have no such visit. **Play the whole piece** is still there.
 6. The inspector lists each offer: offered, declined, exercise done, improved in the piece, held on a later day.
 
-The older rules (a repeated problem, a repeated pause and the bookmark) no longer look at the first beat of bar 9 or 13 in free practice with both hands. They still apply elsewhere, in time and with one hand.
+The older rules (a repeated problem, a repeated pause and the bookmark) no longer look at the first beat of these phrases in free practice with both hands. They still apply elsewhere, in time and with one hand.
 
 ## Recorded takes in the inspector
 
-To switch the inspector on, open **Settings** on Home and enable **Developer → Teacher decisions**. Open Au clair de la lune, also with **Play the whole piece**, and tap the **stethoscope**. **Recorded takes** lists the saved takes, newest first. A take appears when you finish, restart or leave it, or put the app in the background.
+To switch the inspector on, open **Settings** on Home and enable **Developer → Teacher decisions**. Open a song, also with **Play the whole piece**, and tap the **stethoscope**. **Recorded takes** lists the saved takes, newest first. A take appears when you finish, restart or leave it, or put the app in the background.
 
-The heading of a take says when it was played, the input (MIDI, Microphone or Screen keys), the bars and how it ended. Inside, there is one block for bar 9 and one for bar 13, if the take reached them:
+The heading of a take says when it was played, the input (MIDI, Microphone or Screen keys), the bars and how it ended. Inside, there is one block for each of these phrases that the take reached. The table shows Au clair de la lune:
 
 | Line | Meaning |
 |---|---|
 | Bar 9 · Join · Broken | **Start**: the take began at this bar. **Join**: you played into it. The result is Clean, Recovered, Broken or Not sure. |
 | Got stuck, then stopped. | Why the teacher chose this result. A broken attempt says either that you stopped, or that you made more mistakes and played on. |
 | Would offer · Practise bars 8–10 | The offer that is due after this take. The learner sees it on the next guided result. |
-| Silent · First break | No offer, and why: the attempt was Clean, Recovered or Not sure, it was the first break, you tapped Not now that day, or another offer goes first (bar 9 before bar 13, a start before a join). |
+| Silent · First break | No offer, and why: the attempt was Clean, Recovered or Not sure, it was the first break, you tapped Not now that day, or another offer goes first (the earlier place in the song, a start before a join). |
+| Same tune as Bar 1, beat 3 | This phrase counts for an earlier one with the same music. |
 | Would offer, below the blocks | An offer that is still due after this take and that no block above shows. |
 | Recovered at bar 9 so far · 2 | Recovered attempts at this bar, starts and joins, in the saved takes up to this one. |
 
-**No passage reached** means the take stopped before bar 9 and bar 13. **Not judged** stands for exercises, practice in time and one hand.
+**No passage reached** means the take stopped before the first of these phrases. **Not judged** stands for exercises, practice in time, one hand and takes that are too long: 10,000 keys, or fewer in a very long song.
 
 **Copy take** puts the take, the take before it and the judgements on the clipboard as text. Copy every take that was judged wrongly. **Delete recorded takes** removes the recordings and keeps your progress and the list of offers. The rules are in [teacher-first-milestone.md](teacher-first-milestone.md), section 3.
 
@@ -65,7 +88,7 @@ One take is enough when one section clearly went worst: at least half of its not
 
 Otherwise a problem has to come back. A recurring problem requires the same type of error at the same score position on consecutive comparable completed takes. The hands and tempo must match. At least 80% of expected onsets must match before a timed take can support a suggestion for a recurring problem. Among several recurring problems, the one in the section with the most trouble wins. An isolated drill does not replace the previous full take. Microphone runs with unclear matches are excluded from this comparison.
 
-The log holds up to 40 decisions during this visit. The last non-drill result and phrase bookmark for each piece stay on this device. The teacher stores no audio. For Au clair de la lune it also saves the keys of each take (see above). Timing, movement and recall are separate questions. The panel cannot tell where you looked, which hand actually played, or what you remember.
+The log holds up to 40 decisions during this visit. The last non-drill result and phrase bookmark for each piece stay on this device. The teacher stores no audio. It also saves the keys of each take: the newest 50 takes of a song, and fewer when they have more than 50,000 keys together. That is at most about 0.5 MB for a song. All songs together keep at most 20 MB. Beyond that the song played longest ago loses its takes. The app does not send them anywhere, but they are part of a backup of the device. Deleting an imported song deletes its takes. Timing, movement and recall are separate questions. The panel cannot tell where you looked, which hand actually played, or what you remember.
 
 With a MIDI piano, tap the passage under the song title and turn on **MIDI shortcuts**. Assign **Next** to a single key outside the range of both hands. Release the other keys before pressing it after a run. It accepts the displayed recommendation. **Retry** repeats the take instead.
 
