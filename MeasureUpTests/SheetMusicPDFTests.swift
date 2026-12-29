@@ -90,6 +90,88 @@ struct SheetMusicPDFTests {
         ])
     }
 
+    /// A treble staff in 4/4 with its bar line at x 240.
+    var fourFour: String {
+        TestPDF.staff(bottom: 700) + TestPDF.glyph("\u{E050}", 55, 705)
+            + TestPDF.glyph("\u{E084}", 90, 715) + TestPDF.glyph("\u{E084}", 90, 705) + TestPDF.line(240, 700, 240, 720)
+    }
+
+    /// A tie curve under the heads at height `y`.
+    func tieCurve(from x1: Double, to x2: Double, _ y: Double) -> String {
+        "\(x1) \(y - 2) m \(x1 + 1) \(y - 5) \(x2 - 1) \(y - 5) \(x2) \(y - 2) c f\n"
+    }
+
+    @Test func theTopHeadOfAWideChordKeepsItsStemWhenTheNextNoteIsClose() throws {
+        // Two octaves E4 E5 close together, then a half note.
+        let chord = { (x: Double, stem: Double) in
+            TestPDF.glyph(black, x, 700) + TestPDF.glyph(black, x, 717.5) + TestPDF.line(stem, 700, stem, 732.5)
+        }
+        let score = try score(fourFour + chord(110, 116.3) + chord(117.8, 124.1) + TestPDF.note(half, 170, 705))
+        #expect(events(score, .right) == ["0.0 1.0 [64, 76]", "1.0 1.0 [64, 76]", "2.0 2.0 [67]"])
+    }
+
+    @Test func aHeldNoteInAChordWithANewOneIsNotAskedForAgain() throws {
+        // A half note F4 tied to a chord F4 C5.
+        let chord = TestPDF.note(half, 170, 702.5) + TestPDF.glyph(half, 170, 712.5)
+        let score = try score(fourFour + TestPDF.note(half, 110, 702.5) + tieCurve(from: 117, to: 168, 702.5) + chord)
+        #expect(events(score, .right) == ["0.0 2.0 [65]", "2.0 2.0 [72]", "2.0 2.0 [65] tie"])
+    }
+
+    @Test func aTieShorterThanAStaffSpaceHolds() throws {
+        // Only the start of the tie is drawn, as at the end of a line.
+        let score = try score(fourFour + TestPDF.note(half, 110, 702.5) + tieCurve(from: 117, to: 121, 702.5) + TestPDF.note(half, 170, 702.5))
+        #expect(events(score, .right) == ["0.0 2.0 [65]", "2.0 2.0 [65] tie"])
+    }
+
+    @Test func aChordWithASecondTiesBothNotesFromAfterTheDots() throws {
+        // A dotted half A4 B4, the B4 drawn beside the stem with the dots after it, tied to a quarter.
+        let chord = { (head: String, x: Double) in
+            TestPDF.note(head, x, 707.5) + TestPDF.glyph(head, x + 5.9, 710)
+        }
+        let dots = TestPDF.glyph("\u{E1E7}", 123, 707.5) + TestPDF.glyph("\u{E1E7}", 123, 712.5)
+        let ties = tieCurve(from: 126, to: 168, 707.5) + tieCurve(from: 126, to: 168, 716)
+        let score = try score(fourFour + chord(half, 110) + dots + ties + chord(black, 170))
+        #expect(events(score, .right) == ["0.0 3.0 [69, 71]", "3.0 1.0 [69, 71] tie"])
+    }
+
+    @Test func aDotPastTheOtherVoiceCountsWhereTheVoiceGoesOnAfterIt() throws {
+        // Above, a dotted half B4 and a quarter. Below, beside the half note: two dotted quarters A4 and two eighths. The
+        // eighths of the bass make the bar full, with or without the dot.
+        let down = { (head: String, x: Double) in TestPDF.glyph(head, x, 707.5) + TestPDF.line(x, 707.5, x, 690) }
+        let dots = TestPDF.glyph("\u{E1E7}", 124, 712.5) + TestPDF.glyph("\u{E1E7}", 124, 707.5) + TestPDF.glyph("\u{E1E7}", 163, 707.5)
+        let lower = down(black, 115.5) + down(black, 155) + down(black, 205.5) + down(black, 220) + TestPDF.beams(1, from: 205.5, to: 220, y: 692.5)
+        let bass = TestPDF.staff(bottom: 640) + TestPDF.line(50, 640, 50, 720) + TestPDF.glyph("\u{E062}", 55, 655)
+            + TestPDF.glyph("\u{E084}", 90, 655) + TestPDF.glyph("\u{E084}", 90, 645) + TestPDF.line(240, 640, 240, 660)
+            + stride(from: 110.0, to: 230, by: 15).map { TestPDF.note(black, $0, 645) + TestPDF.beams(1, from: $0 + 5.4, to: $0 + 6.4, y: 662.5) }.joined()
+        let score = try score(fourFour + bass + TestPDF.note(half, 110, 710) + TestPDF.note(black, 200, 710) + lower + dots)
+        #expect(events(score, .right).filter { $0.hasSuffix("[71]") } == ["0.0 3.0 [71]", "3.0 1.0 [71]"])
+    }
+
+    @Test func aDotPastTheOtherVoiceStaysThereWhenTheVoiceGoesOnEarlier() throws {
+        // Above, a half note C5 tied to an eighth, an eighth and a quarter. Below, beside the half note, a dotted half B4
+        // with its dot in the space above, and a quarter. The quarter above starts where the dot would end.
+        let up = { (x: Double) in TestPDF.note(black, x, 712.5) + TestPDF.beams(1, from: x + 5.4, to: x + 6.4, y: 730) }
+        let lower = TestPDF.glyph(half, 115.5, 710) + TestPDF.line(115.5, 710, 115.5, 692.5) + TestPDF.glyph("\u{E1E7}", 124, 712.5)
+            + TestPDF.glyph(black, 205.5, 710) + TestPDF.line(205.5, 710, 205.5, 692.5)
+        let score = try score(fourFour + TestPDF.note(half, 110, 712.5) + up(170) + up(185) + TestPDF.note(black, 200, 712.5)
+            + lower + tieCurve(from: 117, to: 168, 712.5))
+        #expect(events(score, .right).filter { $0.contains("[72]") }
+            == ["0.0 2.0 [72]", "2.0 0.5 [72] tie", "2.5 0.5 [72]", "3.0 1.0 [72]"])
+    }
+
+    @Test func aDotPastAQuarterStaysWithTheOtherVoice() throws {
+        // Above, a quarter C5 tied to an eighth, an eighth and a half note. Below, beside the quarter, a dotted quarter
+        // B4, an eighth and a half note.
+        let up = { (x: Double) in TestPDF.note(black, x, 712.5) + TestPDF.beams(1, from: x + 5.4, to: x + 6.4, y: 730) }
+        let lower = TestPDF.glyph(black, 115.5, 710) + TestPDF.line(115.5, 710, 115.5, 692.5) + TestPDF.glyph("\u{E1E7}", 124, 712.5)
+            + TestPDF.glyph(black, 176, 710) + TestPDF.line(176, 710, 176, 692.5) + TestPDF.beams(1, from: 175.5, to: 176.5, y: 692.5)
+            + TestPDF.glyph(half, 203, 710) + TestPDF.line(203, 710, 203, 692.5)
+        let score = try score(fourFour + TestPDF.note(black, 110, 712.5) + up(150) + up(170) + TestPDF.note(half, 197, 712.5)
+            + lower + tieCurve(from: 117, to: 149, 712.5))
+        #expect(events(score, .right).filter { $0.contains("[72]") }
+            == ["0.0 1.0 [72]", "1.0 0.5 [72] tie", "1.5 0.5 [72]", "2.0 2.0 [72]"])
+    }
+
     @Test func readsTwoStavesAsTwoHands() throws {
         // Treble from 700 to 720, bass from 640 to 660, joined by the line at the start of the system.
         let grandStaff = TestPDF.staff(bottom: 700) + TestPDF.staff(bottom: 640) + TestPDF.line(50, 640, 50, 720)

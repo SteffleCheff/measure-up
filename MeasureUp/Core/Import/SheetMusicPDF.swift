@@ -213,7 +213,11 @@ nonisolated enum SheetMusicPDF {
                 shortBar = filled + length < barLength - 0.001 ? (number, filled + length, index == system.bars.count - 1) : nil
                 if bar.contains(where: { $0.tuplet?.first == 3 }) { knowsTriplets = true }
                 for (item, time) in zip(bar, times) {
-                    let start = BeatGrid.snap(position + time), end = BeatGrid.snap(start + (item.beats ?? barLength))
+                    // A dot past the head of another voice counts where the voice goes on right after the longer note.
+                    let next = zip(bar, times).filter { $0.staff == item.staff && $0.isStemUp == item.isStemUp && $1 > time + 0.001 }.map(\.1).min()
+                    let isDottedBeside = next.flatMap { next in item.besideBeats.map { abs(next - time - $0) < 0.001 } } ?? false
+                    let beats = isDottedBeside ? item.besideBeats : item.beats
+                    let start = BeatGrid.snap(position + time), end = BeatGrid.snap(start + (beats ?? barLength))
                     if item.beats != nil { columns.append((item.x, start, end, item.staff)) }
                     notes += item.notes.map { TimedNote(start: start, end: end, note: $0, staff: item.staff, isStemUp: item.isStemUp, tuplet: item.tuplet) }
                 }
@@ -402,18 +406,25 @@ nonisolated enum SheetMusicPDF {
             let here = notes.filter { $0.start == start }
             let longest = here.max { $0.end < $1.end }!, end = min(longest.end, following ?? .infinity)
             let allTied = here.allSatisfy(\.tied)
-            let sounding = Dictionary(here.filter { allTied || !$0.tied }.map { ($0.note.midi, $0.note) }) { first, _ in first }
-            let midi = sounding.keys.sorted()
             // A tie only holds when it continues notes that end right here, else the notes are played again.
-            let tied = allTied && (events + earlier.suffix(200)).contains { abs($0.end - start) < BeatGrid.tolerance && Set($0.midi).isSuperset(of: midi) }
-            let names = midi.map { sounding[$0]!.name }
-            // The app spells the notes of the key by itself.
-            let needsNames = zip(midi, names).contains { midi, name in
-                let own = ScoreNotation.spelling(of: midi, in: key), read = ScoreNotation.spelling(of: midi, named: name)
-                return read.map { $0 != own || $0.alteration != ScoreNotation.signature(of: key)[$0.diatonic % 7] } ?? false
+            let before = Set((events + earlier.suffix(200)).filter { abs($0.end - start) < BeatGrid.tolerance }.flatMap(\.midi))
+            let append = { (notes: [TimedNote], tied: Bool, voice: Int?) in
+                let sounding = Dictionary(notes.map { ($0.note.midi, $0.note) }) { first, _ in first }
+                let midi = sounding.keys.sorted()
+                let names = midi.map { sounding[$0]!.name }
+                // The app spells the notes of the key by itself.
+                let needsNames = zip(midi, names).contains { midi, name in
+                    let own = ScoreNotation.spelling(of: midi, in: key), read = ScoreNotation.spelling(of: midi, named: name)
+                    return read.map { $0 != own || $0.alteration != ScoreNotation.signature(of: key)[$0.diatonic % 7] } ?? false
+                }
+                events.append(ScoreEvent(start: start, beats: end - start, midi: midi, hand: .right, finger: nil, tie: tied && before.isSuperset(of: midi) ? true : nil, voice: voice,
+                                         tuplet: end == longest.end ? longest.tuplet : nil, names: needsNames ? names : nil))
             }
-            events.append(ScoreEvent(start: start, beats: end - start, midi: midi, hand: .right, finger: nil, tie: tied ? true : nil, voice: voice,
-                                     tuplet: end == longest.end ? longest.tuplet : nil, names: needsNames ? names : nil))
+            let struck = here.filter { allTied || !$0.tied }
+            append(struck, allTied, voice)
+            // The held keys of a chord with new ones are an event of their own, so they are not asked for again later.
+            let held = here.filter { note in !allTied && note.tied && before.contains(note.note.midi) && !struck.contains { $0.note.midi == note.note.midi } }
+            if !held.isEmpty { append(held, true, 3) }
         }
         return events
     }
@@ -873,7 +884,8 @@ nonisolated struct SystemMusic {
         bars = Array(repeating: [], count: boundaries.count - 1)
         let stems = verticals.filter { path in path.bounds.width < gap * 0.3 && path.bounds.height < gap * 12 && !barLines.contains { abs($0 - path.bounds.midX) < 0.01 } }
         let beams = page.paths.filter { Self.beamThickness($0).map { (gap * 0.3...gap * 0.9).contains($0) } ?? false }
-        let curves = page.paths.filter { $0.hasCurves && $0.bounds.width > gap && $0.bounds.height < gap * 3 }
+        // The half of a tie at the end of a line can be shorter than a staff space.
+        let curves = page.paths.filter { $0.hasCurves && $0.bounds.width > gap * 0.7 && $0.bounds.height < gap * 3 }
 
         let octaveLines = Self.octaveLines(in: words, paths: page.paths, staves: staves)
 
@@ -959,8 +971,8 @@ nonisolated struct SystemMusic {
             for head in heads {
                 if case .head(4) = head.symbol {
                     if let index = stemless.firstIndex(where: { abs($0[0].x - head.x) < gap * 0.5 }) { stemless[index].append(head) } else { stemless.append([head]) }
-                } else if let stem = Self.stem(of: head, in: stems, gap: gap, excluding: Set(groups.filter { $0.value.contains { abs($0.x - head.x) < gap * 0.3 && abs($0.y - head.y) < gap * 0.3 } }.keys))
-                            ?? Self.stem(of: head, in: stems, gap: gap) {
+                } else if let stem = Self.stem(of: head, in: stems, heads: heads, gap: gap, excluding: Set(groups.filter { $0.value.contains { abs($0.x - head.x) < gap * 0.3 && abs($0.y - head.y) < gap * 0.3 } }.keys))
+                            ?? Self.stem(of: head, in: stems, heads: heads, gap: gap) {
                     groups[stem, default: []].append(head)
                 } else {
                     throw SheetMusicPDF.ReadError("MeasureUp found a note without a stem and cannot tell how long it is.")
@@ -1043,8 +1055,11 @@ nonisolated struct SystemMusic {
                     let tieStart = curves.contains { curve in
                         let start = curve.points.min { $0.x < $1.x }!
                         // The tie of an inner note of a chord can start after its dot.
-                        let end = dots.filter { $0.x > head.x + head.width && $0.x < head.x + head.width + gap && abs($0.y - head.y) < gap * 0.7 }
-                            .map { $0.x + $0.width }.max() ?? head.x + head.width
+                        // The dot can also stand past a head drawn beside it, of its chord or of another voice.
+                        let beside = [head] + heads.filter { $0.x > head.x + head.width * 0.5 && $0.x < head.x + head.width + gap && abs($0.y - head.y) < gap * 4 }
+                        let end = dots.filter { dot in
+                            abs(dot.y - head.y) < gap * 0.7 && beside.contains { dot.x > $0.x + $0.width && dot.x < $0.x + $0.width + gap }
+                        }.map { $0.x + $0.width }.max() ?? head.x + head.width
                         return start.x > head.x + head.width * 0.3 && start.x < end + gap * 1.2 && abs(start.y - head.y) < gap * 1.2
                             && !item.heads.contains { $0.y != head.y && abs(start.y - $0.y) < abs(start.y - head.y) }
                     }
@@ -1256,7 +1271,7 @@ nonisolated struct SystemMusic {
     }
 
     /// The stem a notehead sits on: a vertical line at its left or right edge that reaches past it.
-    static func stem(of head: Mark, in stems: [PDFPageContent.Path], gap: CGFloat, excluding taken: Set<Int> = []) -> Int? {
+    static func stem(of head: Mark, in stems: [PDFPageContent.Path], heads: [Mark], gap: CGFloat, excluding taken: Set<Int> = []) -> Int? {
         stems.indices.filter { index in
             let stem = stems[index].bounds
             guard !taken.contains(index) else { return false }
@@ -1268,7 +1283,10 @@ nonisolated struct SystemMusic {
             // edge or down from its left edge.
             func distance(_ stem: CGRect) -> CGFloat {
                 let left = abs(stem.midX - head.x), right = abs(stem.midX - head.x - head.width)
-                let isStemUp = head.y - stem.minY < stem.maxY - head.y
+                // The top head of a wide chord is past the middle of its stem. Such a stem goes on above the head, and
+                // starts at a head on its left.
+                let isStemUp = head.y - stem.minY < stem.maxY - head.y || stem.maxY - head.y > gap * 1.5
+                    && heads.contains { abs(stem.midX - $0.x - $0.width) < gap * 0.4 && abs($0.y - stem.minY) < gap * 0.5 }
                 return min(left, right) + (isStemUp == (right < left) ? 0 : gap * 0.3)
             }
             return distance(stems[index].bounds) < distance(stems[other].bounds)
