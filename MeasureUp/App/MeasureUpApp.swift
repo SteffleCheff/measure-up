@@ -111,10 +111,15 @@ final class AppEnvironment {
 
     /// Saves a new or changed imported song and shows it in the library.
     func saveImportedSong(_ score: Score) throws {
-        try FileManager.default.createDirectory(at: Self.importedSongs, withIntermediateDirectories: true)
-        try JSONEncoder().encode(score).write(to: Self.importedSongs.appending(path: "\(score.id).json"))
+        try Self.write(score, to: Self.importedSongs)
         library.removeImported(score)
         library.addImported(score)
+    }
+
+    /// In one step, so an interrupted save leaves the old file whole.
+    static func write(_ score: Score, to folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(score).write(to: folder.appending(path: "\(score.id).json"), options: .atomic)
     }
 
     func deleteImportedSong(_ score: Score) throws {

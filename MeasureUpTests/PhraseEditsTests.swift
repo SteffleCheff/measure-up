@@ -127,6 +127,18 @@ struct PhraseEditsTests {
         #expect(later.finalPhraseStarts().map(\.beat) == [0, 13])
     }
 
+    @Test func savingReplacesTheFileInOneStep() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "invented.json")
+        func fileNumber() throws -> Int? { try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? Int }
+        try AppEnvironment.write(song(), to: folder)
+        let first = try fileNumber()
+        // A write in place keeps the file, so an interrupted one would leave half of it.
+        try AppEnvironment.write(song(edits: [PhraseEdit(suggested: nil, beat: 4)]), to: folder)
+        #expect(try fileNumber() != first)
+    }
+
     /// The edits are in the file of the song, so they come back after a restart and go when the file is removed.
     @Test func editsAreSavedWithTheSong() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
