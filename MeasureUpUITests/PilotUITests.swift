@@ -7,17 +7,17 @@ final class PilotUITests: XCTestCase {
     func testOpeningContinuesIntoEchoAndHomeRemembersIt() {
         let app = launch()
         let start = app.buttons["pilot-start"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.waitForExistence(timeout: uiTimeout))
         assertLabel(app, "pilot-title", contains: "Au clair de la lune")
         screenshot(app, "pilot-home")
 
-        start.tap()
-        XCTAssertTrue(app.buttons["song-screenKeys"].waitForExistence(timeout: 5))
+        start.tapWhenStill()
+        XCTAssertTrue(app.buttons["song-screenKeys"].waitForExistence(timeout: uiTimeout))
         XCTAssertFalse(app.buttons["key-60"].exists)
         screenshot(app, "sheet")
-        app.buttons["song-screenKeys"].tap()
+        app.buttons["song-screenKeys"].tapWhenStill()
         let elements = app.descendants(matching: .any)
-        XCTAssertTrue(elements["key-60"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(elements["key-60"].firstMatch.waitForExistence(timeout: uiTimeout))
         screenshot(app, "pilot-practice")
 
         for midi in [60, 60, 60, 62] {
@@ -32,14 +32,14 @@ final class PilotUITests: XCTestCase {
 
         assertLabel(app, "pilot-hints", contains: "Show hints")
         screenshot(app, "pilot-echo")
-        app.buttons["closeCover"].tap()
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        app.buttons["closeCover"].tapWhenStill()
+        XCTAssertTrue(start.waitForExistence(timeout: uiTimeout))
         assertLabel(app, "pilot-focus", contains: "echo")
         assertLabel(app, "pilot-start", contains: "Continue from bar 5")
         screenshot(app, "resume")
-        app.buttons["play-whole"].tap()
+        app.buttons["play-whole"].tapWhenStill()
         assertLabel(app, "song-settings", contains: "Bars 1 to 16, both hands")
-        app.buttons["closeCover"].tap()
+        app.buttons["closeCover"].tapWhenStill()
         assertLabel(app, "pilot-start", contains: "Continue from bar 5")
     }
 
@@ -47,14 +47,14 @@ final class PilotUITests: XCTestCase {
     func testHelpFadesAfterRecovery() {
         let app = launch()
         let start = app.buttons["pilot-start"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
-        start.tap()
-        app.buttons["song-screenKeys"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: uiTimeout))
+        start.tapWhenStill()
+        app.buttons["song-screenKeys"].tapWhenStill()
         let keys = app.descendants(matching: .any)
         let d = keys["key-62"].firstMatch
-        XCTAssertTrue(d.waitForExistence(timeout: 5))
-        d.tap()
-        d.tap()
+        XCTAssertTrue(d.waitForExistence(timeout: uiTimeout))
+        d.tapWhenStill()
+        d.tapWhenStill()
         assertLabel(app, "pilot-cue", contains: "C4")
         assertLabel(app, "song-listen", contains: "Hear change")
         screenshot(app, "pilot-help")
@@ -66,28 +66,28 @@ final class PilotUITests: XCTestCase {
     func testChoosingAGoalInSongbookChangesHomeTitle() {
         let app = launch()
         let open = app.buttons["openSongbook"]
-        XCTAssertTrue(open.waitForExistence(timeout: 5))
-        open.tap()
+        XCTAssertTrue(open.waitForExistence(timeout: uiTimeout))
+        open.tapWhenStill()
 
-        app.buttons["songs-startSearch"].tap()
-        app.textFields["songs-search"].tap()
+        app.buttons["songs-startSearch"].tapWhenStill()
+        app.textFields["songs-search"].tapWhenStill()
         app.textFields["songs-search"].typeText("Ode to Joy")
         let song = app.descendants(matching: .any)["song-ode-to-joy"].firstMatch
-        XCTAssertTrue(song.waitForExistence(timeout: 5))
+        XCTAssertTrue(song.waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(song.isHittable)
-        song.tap()
+        song.tapWhenStill()
 
         let goal = app.buttons["path-song-goal"]
-        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        XCTAssertTrue(goal.waitForExistence(timeout: uiTimeout))
         screenshot(app, "pilot-song")
-        goal.tap()
-        app.buttons["path-song-home"].tap()
+        goal.tapWhenStill()
+        app.buttons["path-song-home"].tapWhenStill()
         assertLabel(app, "pilot-title", contains: "Ode to Joy")
         screenshot(app, "pilot-ode")
-        app.buttons["pilot-start"].tap()
-        app.buttons["song-screenKeys"].tap()
+        app.buttons["pilot-start"].tapWhenStill()
+        app.buttons["song-screenKeys"].tapWhenStill()
         let keys = app.descendants(matching: .any)
-        XCTAssertTrue(keys["key-64"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(keys["key-64"].firstMatch.waitForExistence(timeout: uiTimeout))
         // With the left hand deferred, two Es should move the follower on to F.
         for _ in 0..<4 { keys["key-64"].firstMatch.tap() }
         assertLabel(app, "pilot-cue", contains: "F4")
@@ -107,7 +107,7 @@ final class PilotUITests: XCTestCase {
         let element = app.descendants(matching: .any)[id].firstMatch
         let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
         let match = XCTNSPredicateExpectation(predicate: predicate, object: element)
-        XCTAssertEqual(XCTWaiter().wait(for: [match], timeout: 5), .completed,
+        XCTAssertEqual(XCTWaiter().wait(for: [match], timeout: uiTimeout), .completed,
                        "\(id) should contain \(text), got \(element.label)", file: file, line: line)
     }
 
