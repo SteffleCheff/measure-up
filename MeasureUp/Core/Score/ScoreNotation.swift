@@ -671,7 +671,7 @@ nonisolated struct ScoreLayout {
     }
 }
 
-private nonisolated extension ScoreLayout.Voice {
+nonisolated extension ScoreLayout.Voice {
     /// The room an event takes on both sides of its column, in staff spaces.
     func sides(at index: Int) -> (left: Double, right: Double) {
         let notes = written[index], offsets = headOffsets(at: index), shape = ScoreNotation.shape(forBeats: events[index].written.beats)

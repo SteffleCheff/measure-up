@@ -37,4 +37,16 @@ struct PlayedKeys: Hashable {
         keys.isComplete = completed
         return keys
     }
+
+    /// Where a wrong `note` shows red, apart from the marks of a try. In time the on-screen keyboard shows every one.
+    /// The sheet, and both with the microphone, only where one note is due and one was heard.
+    /// In time a late key of the chord `before` must not show against the next beat.
+    static func redNote(_ note: Int, inTime: Bool, microphone: Bool, heardSeveral: Bool,
+                        due: ScoreMoment?, before: ScoreMoment?) -> (keyboard: Bool, sheet: Bool) {
+        let isLate = before.map { $0.notes.count > 1 && $0.notes.contains(note) } ?? false
+        // At my pace MIDI and the screen keys have their marks instead.
+        let sheet = (inTime || microphone) && !heardSeveral && due?.notes.count == 1 && !isLate
+        return (inTime || sheet, sheet)
+    }
+
 }
