@@ -25,11 +25,14 @@ struct Attempt: Codable, Equatable {
     let reason: Reason
     /// See `Place.beat`.
     var beat: Double?
+    /// The first place in the piece with the same music, when this is a later one.
+    var repeats: Place?
 
     /// Where the phrase starts, in quarter notes from the start of the piece.
     func start(in score: Score) -> Double { beat ?? score.startBeat(ofBar: bar) }
 
-    var place: Place { Place(bar: bar, entry: entry, beat: beat) }
+    /// The place this counts for. The same music is one place.
+    var place: Place { repeats ?? Place(bar: bar, entry: entry, beat: beat) }
 }
 
 /// A passage and how the learner got into it: what an offer is about.
@@ -167,9 +170,29 @@ enum PassageTeacher {
                 let start = upToHere.count - moments.count
                 if let place = place(of: played[...], in: upToHere, upTo: start), place.index < start, place.steps > stepsAfter { (result, reason) = (.notSure, .unclearApproach) }
             }
-            return Attempt(bar: bar, entry: isStart ? .start : .join, result: result, reason: reason,
-                           beat: beat == score.startBeat(ofBar: bar) ? nil : beat)
+            let entry = isStart ? Attempt.Entry.start : .join
+            let here = place(at: beat, entry, in: score)
+            return Attempt(bar: bar, entry: entry, result: result, reason: reason, beat: here.beat,
+                           repeats: beats.filter { $0 < beat }.sorted().map { place(at: $0, entry, in: score) }
+                               .first { isSameMusic($0, here, in: score) })
         }
+    }
+
+    private static func place(at beat: Double, _ entry: Attempt.Entry, in score: Score) -> Place {
+        let bar = score.bar(atBeat: beat)
+        return Place(bar: bar, entry: entry, beat: beat == score.startBeat(ofBar: bar) ? nil : beat)
+    }
+
+    /// Whether two places have the same notes in the same rhythm, from the start of the phrase to the end of the bar after it.
+    /// For a join the way in must be the same too, from the bar before on.
+    private static func isSameMusic(_ a: Place, _ b: Place, in score: Score) -> Bool {
+        func music(_ place: Place) -> [(beat: Double, notes: Set<Int>)] {
+            let start = place.beat ?? score.startBeat(ofBar: place.bar)
+            return ScoreMoment.moments(in: score, bars: place.bars, hands: .both)
+                .filter { place.entry == .join || $0.start >= start }.map { ($0.start - start, $0.notes) }
+        }
+        let a = music(a), b = music(b)
+        return a.count == b.count && zip(a, b).allSatisfy { $0.notes == $1.notes && abs($0.beat - $1.beat) < BeatGrid.tolerance }
     }
 
     /// Keys written together: one step, played in any order.

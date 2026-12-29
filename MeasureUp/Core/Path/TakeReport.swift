@@ -60,7 +60,7 @@ struct TakeReport: Identifiable {
                 let declinedToday = PassageTeacher.isDeclined(attempt.place.bars, by: declined)
                 return Passage(id: attempt.start(in: score), attempt: attempt,
                                decision: declinedToday && attempt.result == .broken ? "Silent · Declined today" : decision(on: attempt, after: counted),
-                               recovered: history.count { $0.attempt.bar == attempt.bar && $0.attempt.result == .recovered })
+                               recovered: history.count { $0.attempt.place.bar == attempt.place.bar && $0.attempt.result == .recovered })
             }
             defer { previous = take }
             return TakeReport(take: take, previous: previous, passages: passages,
@@ -79,7 +79,7 @@ struct TakeReport: Identifiable {
         guard PassageTeacher.dueOffer(after: same) != nil, let due = PassageTeacher.dueOffer(after: history) else {
             return "Silent · First break"
         }
-        if due.bar != attempt.bar { return "Silent · Bar \(due.bar) first" }
+        if due.bar != attempt.place.bar { return "Silent · Bar \(due.bar) first" }
         if due.entry != attempt.entry { return "Silent · \(due.entry.name) first" }
         return offerLine(due)
     }

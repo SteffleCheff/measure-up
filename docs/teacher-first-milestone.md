@@ -75,7 +75,9 @@ After the take, line up the presses with the score using the fewest possible dif
 
 **A phrase that starts inside a bar**, as in Für Elise, is judged from the beat where it really starts (`Score.phraseStarts()`). All steps up to the next bar line lead into it: a wrong key at any of them is trouble at the start of this phrase, not of the phrase before. The next 3 notes come after that bar line. It is a start when the take begins in that bar, although a take begins at the bar line and so has a few keys of the phrase before. When the learner leaves those keys out, the result is often "not sure". Going back to the bar line of that bar counts like starting the phrase over, not like going back to an earlier bar.
 
-These rules leave the results in Au clair as they were: it has one key per step, one step per beat, and bars 9 and 13 start on the bar line. They are tested with other pieces, but the teacher judges only Au clair.
+**The same music counts as one place**, the first one in the piece. Two starts are the same when all notes match from the start of the phrase to the end of the next bar. Two joins also need the same bar before, because the way in is part of the join: in Für Elise bars 15 and 52 are one join, bar 38 is another. An offer names the first place.
+
+These rules leave the results in Au clair as they were: it has one key per step, one step per beat, bars 9 and 13 start on the bar line, and their music differs. They are tested with other pieces, but the teacher judges only Au clair.
 
 Two broken attempts at the same passage, both starts or both joins, with no clean one between them, make an offer due. A recovered or "not sure" attempt is silent: it neither counts nor resets the count. If both passages are due, bar 9 goes first. If a start and a join at the same bar are due, the start goes first.
 

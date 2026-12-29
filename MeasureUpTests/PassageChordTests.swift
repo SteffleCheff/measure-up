@@ -241,6 +241,51 @@ struct PassageChordTests {
         #expect(PassageTeacher.dueOffer(after: broken + broken.suffix(1)) == broken.last?.place)
     }
 
+    // MARK: Repeats
+
+    /// The bars of Für Elise where each phrase counts, when the learner starts there or plays into it.
+    private func places(_ entry: Attempt.Entry) throws -> [Int: Int] {
+        let song = try #require(Self.songs.first { $0.id == "fur-elise" })
+        let beats = song.phraseStarts().map(\.beat)
+        return beats.reduce(into: [:]) { places, beat in
+            let played = Played(song, beat: beat, entry)
+            places[played.bar] = PassageTeacher.attempts(at: beats, in: played.take, score: song).first { $0.bar == played.bar }?.place.bar
+        }
+    }
+
+    @Test func theSameMusicIsOnePlace() throws {
+        let starts = try places(.start)
+        #expect([1, 15, 38, 52, 96].allSatisfy { starts[$0] == 1 })
+        #expect([9, 46, 90].allSatisfy { starts[$0] == 9 })
+        #expect(starts[23] == 23)
+    }
+
+    /// Bar 38 has the tune of bar 15, but another way into it.
+    @Test func aJoinNeedsTheSameWayIn() throws {
+        let joins = try places(.join)
+        #expect([15, 52, 96].allSatisfy { joins[$0] == 15 })
+        #expect(joins[38] == 38)
+    }
+
+    @Test func troubleInRepeatedMusicCountsTogether() throws {
+        let song = try #require(Self.songs.first { $0.id == "fur-elise" })
+        let beats = song.phraseStarts().map(\.beat)
+        func attempt(_ bar: Int, _ entry: Attempt.Entry, wrong: [Int]) throws -> Attempt {
+            var played = Played(song, beat: try #require(beats.first { song.bar(atBeat: $0) == bar }), entry)
+            played.insert(wrong, before: played.index)
+            if wrong.count > 1 { played.take.presses.removeSubrange((played.index + wrong.count)...) }
+            return try #require(PassageTeacher.attempts(at: beats, in: played.take, score: song).first { $0.bar == bar })
+        }
+        let first = try attempt(15, .join, wrong: wrongKeys), again = try attempt(52, .join, wrong: wrongKeys)
+        #expect(PassageTeacher.dueOffer(after: [first]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, again]) == first.place)
+        // A clean one at the repeat starts the count again, a recovered one stays silent.
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(96, .join, wrong: []), again]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(52, .join, wrong: [105])]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(38, .join, wrong: wrongKeys)]) == nil)
+        #expect(PassageTeacher.dueOffer(after: [first, try attempt(52, .start, wrong: wrongKeys)]) == nil)
+    }
+
     // MARK: Invented music
 
     private func score(_ steps: [(start: Double, notes: [Int])]) -> Score {
