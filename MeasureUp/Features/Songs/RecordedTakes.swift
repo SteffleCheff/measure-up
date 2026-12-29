@@ -4,7 +4,8 @@ import UIKit
 /// The saved takes and how the teacher judged them, for the developer inspector.
 struct RecordedTakes: View {
     let recorder: TakeRecorder
-    @State private var reports: [TakeReport] = []
+    /// Nothing until the takes are read.
+    @State private var saved: [TakeReport]?
     @State private var offers: [PassageOffer] = []
     /// The take that was newest when the inspector opened. It starts open.
     @State private var newest: Date?
@@ -12,6 +13,8 @@ struct RecordedTakes: View {
     @State private var expanded: [Date: Bool] = [:]
     @State private var copied: Date?
     @State private var asksToDelete = false
+
+    private var reports: [TakeReport] { saved ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -30,7 +33,9 @@ struct RecordedTakes: View {
             }
             Text("Recorded takes").font(.headline).foregroundStyle(Color.accent)
                 .accessibilityAddTraits(.isHeader)
-            if reports.isEmpty {
+            if saved == nil || recorder.isSaving {
+                Text("Reading the takes…").font(.footnote).foregroundStyle(Color.textSecondary)
+            } else if reports.isEmpty {
                 Text("No recorded takes yet.").font(.footnote).foregroundStyle(Color.textSecondary)
             }
             ForEach(reports) { report in
@@ -53,15 +58,11 @@ struct RecordedTakes: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            load()
-            newest = reports.first?.id
-        }
-        .onChange(of: recorder.saves) { load() }
+        .task(id: recorder.saves) { await load() }
         .alert("Delete all recorded takes?", isPresented: $asksToDelete) {
             Button("Delete", role: .destructive) {
                 recorder.deleteTakes()
-                load()
+                Task { await load() }
             }
             Button("Cancel", role: .cancel) {}
         }
@@ -104,8 +105,13 @@ struct RecordedTakes: View {
         .padding(.bottom, 6)
     }
 
-    private func load() {
-        offers = recorder.offers()
-        reports = TakeReport.reports(for: recorder.takes(), offers: offers, score: recorder.score)
+    private func load() async {
+        await recorder.settled()
+        let file = recorder.takeFile, offers = recorder.offers()
+        let read = await Task.detached { TakeReport.reports(for: file.judgedTakes(), offers: offers, score: file.score) }.value
+        guard !Task.isCancelled else { return }
+        self.offers = offers
+        if saved == nil { newest = read.first?.id }
+        saved = read
     }
 }

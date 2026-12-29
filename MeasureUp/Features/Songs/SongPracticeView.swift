@@ -109,6 +109,8 @@ struct SongPracticeView: View {
     @State private var recorded = false
     @State private var earlier = PhraseMemory()
     @State private var recorder: TakeRecorder
+    /// Waits with the result card until the teacher judged the take, so the card never changes its suggestion.
+    @State private var showing: Task<Void, Never>?
 
     private var pilot: PilotPiece? { settings.guided ? PilotPiece(score: score) : nil }
     @State private var player = ScorePlayer()
@@ -204,6 +206,7 @@ struct SongPracticeView: View {
             if !Task.isCancelled { restart() }
         }
         .onAppear {
+            recorder.load()
             earlier = pilot?.memory() ?? PhraseMemory()
             if traces.isEmpty { explainStart() }
             // The screenshots and UI tests open a song by launch argument, with its settings open or not, and only once.
@@ -213,6 +216,11 @@ struct SongPracticeView: View {
         }
         .onDisappear {
             recorder.end(.left, usedHints: usedHints)
+            // Left before the card came: the next step is kept, and an offer waits for the next result.
+            if showing != nil {
+                showing?.cancel()
+                evaluate(offer: nil)
+            }
             saveGuidedAttempt()
             player.stop()
             accompaniment.stop()
@@ -338,7 +346,7 @@ struct SongPracticeView: View {
                                                                             declined: recorder.declinedBars()) }?.phrase.bars
     }
 
-    private func evaluate() {
+    private func evaluate(offer place: Place?) {
         guard let pilot else { return }
         var run = finishedRun
         if !settings.inTime && !heardMicrophone {
@@ -347,7 +355,6 @@ struct SongPracticeView: View {
         }
         let previous = TeacherRun.previous(for: score.id)
         let focused = wholePassage != nil
-        let place = focused ? recorder.openOffer(practising: settings.bars) : recorder.dueOffer()
         let comparable = previous.map { $0.hands == run.hands && $0.tempo == run.tempo && $0.sufficient } ?? false
         evidence = "\(run.matched)/\(run.total) matched · \(run.issues.count) flagged · " + (comparable ? "Prior take comparable" : "No comparable prior take")
         if let beat = run.issues.keys.sorted().first, let issue = run.issues[beat] {
@@ -480,8 +487,18 @@ struct SongPracticeView: View {
     }
 
     private func show(_ report: RunReport) {
-        evaluate()
-        withAnimation(.easeOut(duration: 0.2)) { self.report = report }
+        func reveal(offer: Place?) {
+            showing = nil
+            evaluate(offer: offer)
+            withAnimation(.easeOut(duration: 0.2)) { self.report = report }
+        }
+        guard wholePassage == nil else { return reveal(offer: recorder.openOffer(practising: settings.bars)) }
+        // Nothing is offered in time or for one hand.
+        guard pilot != nil, score.id == PilotPiece.starter, !settings.inTime, settings.hands == .both else { return reveal(offer: nil) }
+        showing = Task {
+            await recorder.settled()
+            if !Task.isCancelled { reveal(offer: recorder.dueOffer()) }
+        }
     }
 
     /// Saves the run and the skills of the path it passes.
@@ -1079,6 +1096,8 @@ struct SongPracticeView: View {
     /// Also ends the open take: whatever starts a passage again comes through here.
     private func clearAttempt() {
         recorder.end(.restarted, usedHints: usedHints)
+        showing?.cancel()
+        showing = nil
         recorded = false
         flow = PhraseFlow()
         evidence = ""
@@ -1144,7 +1163,7 @@ struct SongPracticeView: View {
             restart()
         }
         guard settings.inTime ? isBeatRunning : !follower.isFinished else {
-            if score.id == PilotPiece.starter && visibleReport != nil { input.keepForTake(noteOn) }
+            if score.id == PilotPiece.starter && (visibleReport != nil || showing != nil) { input.keepForTake(noteOn) }
             return
         }
         record(noteOn)

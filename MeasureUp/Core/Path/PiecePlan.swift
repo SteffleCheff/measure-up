@@ -67,6 +67,8 @@ struct PiecePlan {
     var title: String
     var cue: String
     var actionTitle: String
+    /// Whether the last take is judged and an offer in the journal could be checked. The plan can still change before that.
+    private(set) var isReady = true
     /// Set when this plan is the one visit on a later day after an exercise.
     private(set) var visit: Place?
     var start: Int { settings.bars.lowerBound }
@@ -94,6 +96,7 @@ struct PiecePlan {
         guard selectedBar == nil else { return }
         let returning = memory.lastVisit.map { !Calendar.current.isDate($0, inSameDayAs: now) } ?? false
         let fresh = (journal.savedAt ?? .distantPast) >= (memory.lastVisit ?? .distantPast)
+        isReady = !recorder.isSaving && (journal.offer == nil || recorder.isJudged)
         // A later clean run, or deleting the recordings, withdraws an offer.
         let pending = fresh && journal.offer != nil && recorder.dueOffer(at: now) == journal.offer
         if !pending, let place = recorder.visit(at: now) {

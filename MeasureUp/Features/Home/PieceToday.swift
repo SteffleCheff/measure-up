@@ -41,39 +41,43 @@ struct PieceToday: View {
             && !plan.settings.inTime && !plan.settings.recall && !plan.settings.withoutHints
         VStack(spacing: short ? 4 : 10) {
             MusicHeading(label: "Your piece", title: score.title)
-            if !short {
-                let count = sizeClass == .regular ? 4 : 2
-                let start = min(plan.start, max(1, score.barCount - count + 1))
-                let bars = start...min(score.barCount, start + count - 1)
-                PhraseStaff(score: score, bars: bars, hands: plan.hands, cursor: score.startBeat(ofBar: plan.start))
-                    .frame(height: sizeClass == .regular ? 172 : 120)
-                    .frame(maxWidth: 570)
-            }
-            if memory.lastVisit != nil || selectedBar != nil || plan.settings.returnBars != nil {
-                Text(plan.title).font(.subheadline).foregroundStyle(Color.textSecondary)
-                    .accessibilityIdentifier("pilot-focus")
-            }
-            Button { start(plan, nil) } label: {
-                Text(action(plan, whole: all)).frame(maxWidth: .infinity)
-            }
-            .accessibilityLabel(action(plan, whole: all).replacingOccurrences(of: "–", with: " through "))
-            .buttonStyle(.primary)
-            .frame(maxWidth: 330)
-            .accessibilityIdentifier("pilot-start")
-            if !all {
-                Button { begin(.playThrough(score), nil) } label: {
-                    Label("Play the whole piece", systemImage: "arrow.counterclockwise")
-                        .font(.body.weight(.medium)).frame(minHeight: 44)
+            Group {
+                if !short {
+                    let count = sizeClass == .regular ? 4 : 2
+                    let start = min(plan.start, max(1, score.barCount - count + 1))
+                    let bars = start...min(score.barCount, start + count - 1)
+                    PhraseStaff(score: score, bars: bars, hands: plan.hands, cursor: score.startBeat(ofBar: plan.start))
+                        .frame(height: sizeClass == .regular ? 172 : 120)
+                        .frame(maxWidth: 570)
                 }
-                .foregroundStyle(Color.accent)
-                .accessibilityIdentifier("play-whole")
+                if memory.lastVisit != nil || selectedBar != nil || plan.settings.returnBars != nil {
+                    Text(plan.title).font(.subheadline).foregroundStyle(Color.textSecondary)
+                        .accessibilityIdentifier("pilot-focus")
+                }
+                Button { start(plan, nil) } label: {
+                    Text(action(plan, whole: all)).frame(maxWidth: .infinity)
+                }
+                .accessibilityLabel(action(plan, whole: all).replacingOccurrences(of: "–", with: " through "))
+                .buttonStyle(.primary)
+                .frame(maxWidth: 330)
+                .accessibilityIdentifier("pilot-start")
+                if !all {
+                    Button { begin(.playThrough(score), nil) } label: {
+                        Label("Play the whole piece", systemImage: "arrow.counterclockwise")
+                            .font(.body.weight(.medium)).frame(minHeight: 44)
+                    }
+                    .foregroundStyle(Color.accent)
+                    .accessibilityIdentifier("play-whole")
+                }
             }
+            .shown(when: plan.isReady)
         }
+        .task(id: score.id) { TakeRecorder(score: score).load() }
         .multilineTextAlignment(.center)
         .onNoteOn { note in
             guard !isCovered else { return }
             if score.id == PilotPiece.starter { input.keepForTake(note) }
-            guard note.source == .midi, !plan.settings.inTime,
+            guard plan.isReady, note.source == .midi, !plan.settings.inTime,
                   first?.notes.contains(note.note) == true else { return }
             start(plan, note.id)
         }
@@ -91,6 +95,13 @@ struct PieceToday: View {
         if plan.start > 1 { return "Continue from bar \(plan.start)" }
         if whole { return "Play the whole piece" }
         return plan.hands == .right ? "Play the melody" : "Start practice"
+    }
+}
+
+extension View {
+    /// Keeps the room for a plan while the last take is judged, which takes a moment, so that no suggestion shows and then changes.
+    func shown(when isReady: Bool) -> some View {
+        opacity(isReady ? 1 : 0).disabled(!isReady).accessibilityHidden(!isReady)
     }
 }
 
