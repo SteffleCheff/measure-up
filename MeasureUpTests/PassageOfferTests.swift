@@ -22,7 +22,7 @@ struct PassageOfferTests {
 
     /// Plays a clean take of `bars`. With `brokenAt`, two wrong keys instead of that bar's first note, then a stop.
     private func play(_ bars: ClosedRange<Int>, brokenAt: Int? = nil, on date: Date, exercise: Bool = false,
-                      in recorder: inout TakeRecorder) {
+                      in recorder: inout TakeRecorder) async {
         let moments = ScoreMoment.moments(in: score, bars: bars, hands: .both)
         var presses = moments.map { (note: $0.notes.first!, beat: $0.start - score.startBeat(ofBar: bars.lowerBound)) }
         if let brokenAt, let index = moments.firstIndex(where: { score.bar(atBeat: $0.start) == brokenAt }) {
@@ -35,23 +35,31 @@ struct PassageOfferTests {
                                   time: date.addingTimeInterval(press.beat * 0.6)), from: NoteInput(), opening: take)
         }
         recorder.end(.finished, usedHints: false)
+        await recorder.settled()
     }
 
     /// Two broken joins at bar 9, offered on the first day.
-    private func offeredJoin() -> TakeRecorder {
+    private func offeredJoin() async -> TakeRecorder {
         var recorder = recorder()
-        play(5...16, brokenAt: 9, on: day1, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day1, in: &recorder)
         #expect(recorder.dueOffer(at: day1) == nil)
-        play(5...16, brokenAt: 9, on: day1 + 60, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day1 + 60, in: &recorder)
         #expect(recorder.dueOffer(at: day1 + 60) == join)
         recorder.offered(join, at: day1 + 61)
         return recorder
     }
 
     /// The saved takes keep their attempts, but a file without them, or with some that cannot be read, gives the same offer.
-    @Test func judgesTheTakesAgainWhenTheirAttemptsAreMissing() throws {
-        var recorder = offeredJoin()
-        let takes = recorder.takes()
+    @Test func judgesTheTakesAgainWhenTheirAttemptsAreMissing() async throws {
+        var recorder = await offeredJoin()
+        let takes = recorder.takeFile.takes()
+        func startAppAgain() async {
+            recorder.desk = TakeDesk()
+            #expect(!recorder.isJudged && recorder.dueOffer(at: day1 + 60) == nil)
+            recorder.load()
+            await recorder.settled()
+            #expect(recorder.isJudged)
+        }
         let json = try NSData(contentsOf: recorder.file).decompressed(using: .lzfse) as Data
         var saved = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])
         for index in saved.indices {
@@ -59,14 +67,39 @@ struct PassageOfferTests {
             saved[index]["judgement"] = Data("other rules".utf8).base64EncodedString()
         }
         try (JSONSerialization.data(withJSONObject: saved) as NSData).compressed(using: .lzfse).write(to: recorder.file)
-        #expect(recorder.takes() == takes)
+        await startAppAgain()
+        #expect(recorder.takeFile.takes() == takes)
         #expect(recorder.dueOffer(at: day1 + 60) == join)
         // As the app saved them before takes were stored whole.
         try JSONEncoder().encode(takes).write(to: recorder.file)
-        #expect(recorder.takes() == takes)
+        await startAppAgain()
+        #expect(recorder.takeFile.takes() == takes)
         #expect(recorder.dueOffer(at: day1 + 60) == join)
-        play(1...16, on: day1 + 120, in: &recorder)
+        await play(1...16, on: day1 + 120, in: &recorder)
         #expect(recorder.dueOffer(at: day1 + 120) == nil)
+    }
+
+    /// The screens wait for the last take, so they never show what was due before it.
+    @Test func aTakeOnItsWayIsNotJudgedYet() async {
+        var recorder = await offeredJoin()
+        let journal = journal(join)
+        #expect(plan(recorder, journal: journal, at: day1 + 70).isReady)
+        for second in [100.0, 200] {
+            recorder.record(.init(id: 1, note: 60, velocity: 90, source: .midi, held: [], time: day1 + second), from: NoteInput(),
+                            opening: Take(scoreID: score.id, date: day1 + second, bars: 1...16, hands: .both, tempo: nil, isExercise: false))
+            recorder.end(.left, usedHints: false)
+        }
+        #expect(!recorder.isJudged)
+        #expect(!plan(recorder, journal: journal, at: day1 + 210).isReady)
+        await recorder.settled()
+        #expect(recorder.isJudged)
+        #expect(plan(recorder, journal: journal, at: day1 + 210).isReady)
+        // One after another, so neither overwrites the other.
+        #expect(recorder.takeFile.takes().map(\.date) == [0, 60, 100, 200].map { day1 + $0 })
+        // Without an offer in the journal there is nothing to wait for when the app starts.
+        recorder.desk = TakeDesk()
+        #expect(!plan(recorder, journal: journal, at: day1 + 210).isReady)
+        #expect(plan(recorder, journal: PieceJournal(), at: day1 + 210).isReady)
     }
 
     /// The offer as the journal keeps it after the result card.
@@ -87,36 +120,36 @@ struct PassageOfferTests {
         return PiecePlan(piece: piece, memory: memory, journal: journal, recorder: recorder, now: now)
     }
 
-    @Test func homeShowsAnUnansweredOfferUntilACleanWholePieceWithdrawsIt() {
-        var recorder = offeredJoin()
+    @Test func homeShowsAnUnansweredOfferUntilACleanWholePieceWithdrawsIt() async {
+        var recorder = await offeredJoin()
         let pending = plan(recorder, journal: journal(join), at: day1 + 70)
         #expect(pending.settings.bars == 8...10)
         #expect(pending.settings.returnBars == 5...16)
         // The button names the bars, the heading keeps the phrase.
         #expect(pending.title == piece.phrase(at: 9).title)
 
-        play(1...16, on: day1 + 120, in: &recorder)
+        await play(1...16, on: day1 + 120, in: &recorder)
         #expect(recorder.dueOffer(at: day1 + 130) == nil)
         let withdrawn = plan(recorder, journal: journal(join), at: day1 + 130)
         #expect(withdrawn.settings.returnBars == nil)
     }
 
-    @Test func notNowLastsTheDayAndThenNeedsTwoNewBreaks() {
-        var recorder = offeredJoin()
+    @Test func notNowLastsTheDayAndThenNeedsTwoNewBreaks() async {
+        var recorder = await offeredJoin()
         recorder.declined(join, at: day1 + 70)
         #expect(recorder.dueOffer(at: day1 + 80) == nil)
-        play(5...16, brokenAt: 9, on: day1 + 200, in: &recorder)
-        play(5...16, brokenAt: 9, on: day1 + 300, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day1 + 200, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day1 + 300, in: &recorder)
         #expect(recorder.dueOffer(at: day1 + 310) == nil)
         #expect(recorder.dueOffer(at: day2) == nil)
-        play(5...16, brokenAt: 9, on: day2, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day2, in: &recorder)
         #expect(recorder.dueOffer(at: day2 + 10) == nil)
-        play(5...16, brokenAt: 9, on: day2 + 60, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day2 + 60, in: &recorder)
         #expect(recorder.dueOffer(at: day2 + 70) == join)
     }
 
-    @Test func notNowKeepsTheOlderRulesAwayFromThoseBarsForTheDay() {
-        var recorder = offeredJoin()
+    @Test func notNowKeepsTheOlderRulesAwayFromThoseBarsForTheDay() async {
+        let recorder = await offeredJoin()
         recorder.declined(join, at: day1 + 70)
         #expect(recorder.declinedBars(at: day1 + 80) == [8...10])
         #expect(recorder.declinedBars(at: day2) == [])
@@ -147,32 +180,32 @@ struct PassageOfferTests {
         #expect(PiecePlan(piece: piece, memory: memory, journal: PieceJournal(), recorder: recorder, now: day2).title == "Join into bar 9")
     }
 
-    @Test(arguments: [(9, 5), (13, 9)]) func notNowForAStartAlsoSilencesTheJoinThere(bar: Int, from: Int) {
+    @Test(arguments: [(9, 5), (13, 9)]) func notNowForAStartAlsoSilencesTheJoinThere(bar: Int, from: Int) async {
         var recorder = recorder()
-        play(from...16, brokenAt: bar, on: day1, in: &recorder)
-        play(from...16, brokenAt: bar, on: day1 + 60, in: &recorder)
-        play(bar...16, brokenAt: bar, on: day1 + 120, in: &recorder)
-        play(bar...16, brokenAt: bar, on: day1 + 180, in: &recorder)
+        await play(from...16, brokenAt: bar, on: day1, in: &recorder)
+        await play(from...16, brokenAt: bar, on: day1 + 60, in: &recorder)
+        await play(bar...16, brokenAt: bar, on: day1 + 120, in: &recorder)
+        await play(bar...16, brokenAt: bar, on: day1 + 180, in: &recorder)
         let start = Place(bar: bar, entry: .start), join = Place(bar: bar, entry: .join)
         #expect(recorder.dueOffer(at: day1 + 190) == start)
         recorder.offered(start, at: day1 + 190)
         recorder.declined(start, at: day1 + 200)
         #expect(recorder.dueOffer(at: day1 + 210) == nil)
-        play(from...16, brokenAt: bar, on: day1 + 300, in: &recorder)
+        await play(from...16, brokenAt: bar, on: day1 + 300, in: &recorder)
         #expect(recorder.dueOffer(at: day1 + 310) == nil)
         // The next day the joins before the decline are gone too.
         #expect(recorder.dueOffer(at: day2) == nil)
-        play(from...16, brokenAt: bar, on: day2, in: &recorder)
+        await play(from...16, brokenAt: bar, on: day2, in: &recorder)
         #expect(recorder.dueOffer(at: day2 + 10) == nil)
-        play(from...16, brokenAt: bar, on: day2 + 60, in: &recorder)
+        await play(from...16, brokenAt: bar, on: day2 + 60, in: &recorder)
         #expect(recorder.dueOffer(at: day2 + 70) == join)
     }
 
-    @Test func notNowLeavesTheOtherPlaceItsOffer() {
-        var recorder = offeredJoin()
+    @Test func notNowLeavesTheOtherPlaceItsOffer() async {
+        var recorder = await offeredJoin()
         recorder.declined(join, at: day1 + 70)
-        play(9...16, brokenAt: 13, on: day1 + 100, in: &recorder)
-        play(9...16, brokenAt: 13, on: day1 + 160, in: &recorder)
+        await play(9...16, brokenAt: 13, on: day1 + 100, in: &recorder)
+        await play(9...16, brokenAt: 13, on: day1 + 160, in: &recorder)
         #expect(recorder.dueOffer(at: day1 + 170) == Place(bar: 13, entry: .join))
     }
 
@@ -190,50 +223,50 @@ struct PassageOfferTests {
         #expect(report.weakBars == [9])
     }
 
-    @Test func anotherSongDoesNotAnswerAnOffer() {
-        let recorder = offeredJoin()
+    @Test func anotherSongDoesNotAnswerAnOffer() async {
+        let recorder = await offeredJoin()
         var other = TakeRecorder(score: SongLibrary.loadBundled().songs.first { $0.id == "ode-to-joy" }!)
         other.file = recorder.file
         #expect(recorder.openOffer(practising: 8...10) == join)
         #expect(other.openOffer(practising: 8...10) == nil)
     }
 
-    @Test func aCleanExerciseIsCheckedInThePieceAndOnALaterDay() {
-        var recorder = offeredJoin()
+    @Test func aCleanExerciseIsCheckedInThePieceAndOnALaterDay() async {
+        var recorder = await offeredJoin()
         #expect(recorder.openOffer(practising: 8...10) == join)
-        play(8...10, on: day1 + 120, exercise: true, in: &recorder)
+        await play(8...10, on: day1 + 120, exercise: true, in: &recorder)
         recorder.exercised(join, at: day1 + 130)
         #expect(recorder.dueOffer(at: day1 + 140) == nil)
         // An exercise take is never an attempt, and a start is not the check of a join.
         #expect(recorder.offers()[0].improved == nil)
-        play(9...16, on: day1 + 150, in: &recorder)
+        await play(9...16, on: day1 + 150, in: &recorder)
         #expect(recorder.offers()[0].improved == nil)
 
-        play(5...16, on: day1 + 200, in: &recorder)
+        await play(5...16, on: day1 + 200, in: &recorder)
         #expect(recorder.offers()[0].improved == true)
         #expect(recorder.offers()[0].held == nil)
         #expect(recorder.visit(at: day1 + 300) == nil)
         #expect(recorder.visit(at: day2) == join)
 
-        play(5...16, on: day2, in: &recorder)
+        await play(5...16, on: day2, in: &recorder)
         #expect(recorder.offers()[0].held == true)
         #expect(recorder.visit(at: day3) == nil)
         #expect(recorder.offers()[0].history.suffix(2) == ["Improved in the piece", "Held on a later day"])
     }
 
-    @Test func aBreakOnTheLaterDayCountsAsTheFirstOfTwo() {
-        var recorder = offeredJoin()
+    @Test func aBreakOnTheLaterDayCountsAsTheFirstOfTwo() async {
+        var recorder = await offeredJoin()
         recorder.exercised(join, at: day1 + 130)
-        play(5...16, brokenAt: 9, on: day2, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day2, in: &recorder)
         #expect(recorder.offers()[0].improved == false)
         #expect(recorder.offers()[0].held == false)
         #expect(recorder.dueOffer(at: day2 + 10) == nil)
-        play(5...16, brokenAt: 9, on: day2 + 60, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day2 + 60, in: &recorder)
         #expect(recorder.dueOffer(at: day2 + 70) == join)
     }
 
     @Test func homeVisitsThePassageOnceOnALaterDay() {
-        var recorder = recorder()
+        let recorder = recorder()
         for (place, bar) in [(start, 13), (join, 5), (Place(bar: 13, entry: .join), 9), (Place(bar: 9, entry: .start), 9)] {
             recorder.deleteTakes()
             try? FileManager.default.removeItem(at: recorder.file.deletingLastPathComponent())
@@ -289,24 +322,24 @@ struct PassageOfferTests {
         #expect(memory.revisit == 9)
     }
 
-    @Test func dataSavedBeforeOffersStillLoads() throws {
+    @Test func dataSavedBeforeOffersStillLoads() async throws {
         let old = #"{"covered":[1],"clean":[],"playedWithoutHints":false,"recalled":false,"from":1,"last":16}"#
         let journal = try JSONDecoder().decode(PieceJournal.self, from: Data(old.utf8))
         #expect(journal.covered == [1] && journal.offer == nil)
 
         var recorder = recorder()
-        play(5...16, brokenAt: 9, on: day1, in: &recorder)
-        play(5...16, brokenAt: 9, on: day1 + 60, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day1, in: &recorder)
+        await play(5...16, brokenAt: 9, on: day1 + 60, in: &recorder)
         // Takes recorded before there were offers make one due.
         #expect(recorder.offers().isEmpty)
         #expect(recorder.dueOffer(at: day2) == join)
     }
 
-    @Test func theInspectorKeepsOldDecisionsAndSaysDeclined() {
-        var recorder = offeredJoin()
+    @Test func theInspectorKeepsOldDecisionsAndSaysDeclined() async {
+        var recorder = await offeredJoin()
         recorder.declined(join, at: day1 + 70)
-        play(5...16, brokenAt: 9, on: day1 + 200, in: &recorder)
-        let reports = TakeReport.reports(for: recorder.takes(), offers: recorder.offers(), score: score)
+        await play(5...16, brokenAt: 9, on: day1 + 200, in: &recorder)
+        let reports = TakeReport.reports(for: recorder.takeFile.judgedTakes(), offers: recorder.offers(), score: score)
         #expect(reports.map { $0.passages.first?.decision } ==
                 ["Silent · Declined today", "Would offer · Practise bars 8–10", "Silent · First break"])
         #expect(reports[0].outstanding == nil)

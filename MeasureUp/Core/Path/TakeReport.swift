@@ -1,7 +1,7 @@
 import Foundation
 
 /// One recorded take as the developer inspector shows it. Calculated from the saved takes, never stored.
-struct TakeReport: Identifiable {
+nonisolated struct TakeReport: Identifiable {
     struct Passage: Identifiable {
         /// Where the phrase starts: two phrases can start in one bar.
         let id: Double
@@ -45,11 +45,10 @@ struct TakeReport: Identifiable {
     }
 
     /// Newest first. `takes` are in the order they were saved. Later takes do not change what an earlier one says.
-    static func reports(for takes: [Take], offers: [PassageOffer] = [], score: Score) -> [TakeReport] {
+    static func reports(for takes: [(take: Take, attempts: [Attempt])], offers: [PassageOffer] = [], score: Score) -> [TakeReport] {
         var history: [(attempt: Attempt, date: Date)] = []
         var previous: Take?
-        return takes.map { take in
-            let attempts = PassageTeacher.attempts(in: take, after: previous, score: score)
+        return takes.map { take, attempts in
             history += attempts.map { (attempt: $0, date: take.date) }
             let counted = history.filter { PassageTeacher.counts($0.attempt, on: $0.date, offers: offers, at: take.date) }.map(\.attempt)
             let offer = PassageTeacher.dueOffer(after: counted).map(offerLine)
@@ -111,7 +110,7 @@ struct TakeReport: Identifiable {
     }
 }
 
-extension PassageOffer {
+nonisolated extension PassageOffer {
     /// What happened to the offer, for the developer inspector.
     var history: [String] {
         let day = { (date: Date) in date.formatted(.dateTime.day().month(.abbreviated)) }
@@ -121,7 +120,7 @@ extension PassageOffer {
     }
 }
 
-extension Attempt.Entry {
+nonisolated extension Attempt.Entry {
     var name: String {
         switch self {
         case .start: "Start"
@@ -130,7 +129,7 @@ extension Attempt.Entry {
     }
 }
 
-extension Attempt.Result {
+nonisolated extension Attempt.Result {
     var name: String {
         switch self {
         case .clean: "Clean"
@@ -141,7 +140,7 @@ extension Attempt.Result {
     }
 }
 
-extension Attempt {
+nonisolated extension Attempt {
     /// The reason in plain words.
     var explanation: String {
         switch reason {

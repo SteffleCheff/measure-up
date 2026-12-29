@@ -37,6 +37,7 @@ struct SongDistanceView: View {
             if isVisible, let score = path.song(id)?.score, let piece = PilotPiece(score: score) {
                 bookmark = piece.memory()
                 journal = PieceJournal.read(score.id)
+                TakeRecorder(score: score).load()
             }
         }
         .onChange(of: goalID) { preview.stop() }
@@ -108,6 +109,7 @@ struct SongDistanceView: View {
                     }
                     .buttonStyle(.primary)
                     .accessibilityIdentifier("path-song-phrase-\(plan.phrase.bars.lowerBound)")
+                    .shown(when: plan.isReady)
                 } else {
                     Button { goalID = id } label: {
                         Text("Learn this piece").frame(maxWidth: .infinity)
@@ -136,6 +138,7 @@ struct SongDistanceView: View {
                 Text(plan.title).font(.system(.title2, design: .serif).weight(.semibold))
                 Text(plan.cue).foregroundStyle(Color.textSecondary)
             }
+            .shown(when: plan.isReady)
             skills(piece, demands: demands)
             sections(piece, plan: plan)
         }

@@ -102,7 +102,9 @@ nonisolated enum PassageTeacher {
 
     /// The passage and entry to offer an exercise for. `attempts` are in the order they were played.
     static func dueOffer(after attempts: [Attempt]) -> Place? {
-        let due = attempts.map(\.place).filter { place in
+        var places: [Place] = []
+        for attempt in attempts where !places.contains(attempt.place) { places.append(attempt.place) }
+        let due = places.filter { place in
             let sinceClean = attempts.reversed().filter { $0.place == place }.prefix { $0.result != .clean }
             return sinceClean.count { $0.result == .broken } >= brokenForOffer
         }
@@ -111,7 +113,7 @@ nonisolated enum PassageTeacher {
     }
 
     /// The offer due at `now`, from the saved takes and what the learner answered before.
-    static func due(after takes: [(date: Date, attempts: [Attempt])], offers: [PassageOffer], at now: Date) -> Place? {
+    static func due(after takes: [JudgedTake], offers: [PassageOffer], at now: Date) -> Place? {
         dueOffer(after: takes.flatMap { take in take.attempts.filter { counts($0, on: take.date, offers: offers, at: now) } })
     }
 
