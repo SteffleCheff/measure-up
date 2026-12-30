@@ -33,6 +33,17 @@
     {"kind": "diminuendo", "start": 39, "end": 43},
     {"kind": "pedal", "start": 42, "end": 43.75}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 4, "sure": false},
+    {"start": 8, "sure": true},
+    {"start": 16, "sure": true},
+    {"start": 20, "sure": false},
+    {"start": 24, "sure": false},
+    {"start": 28, "sure": true},
+    {"start": 32, "sure": false},
+    {"start": 36, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [71], "hand": "R", "finger": 2},
     {"start": 0, "beats": 0.3333333, "midi": [59], "hand": "R", "voice": 2, "staff": "L", "tuplet": [3, 2], "finger": 2},

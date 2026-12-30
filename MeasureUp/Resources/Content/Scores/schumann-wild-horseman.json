@@ -188,6 +188,14 @@
     {"kind": "staccato", "start": 73.5, "hand": "L"},
     {"kind": "staccato", "start": 73.5, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 2.5, "sure": true},
+    {"start": 14.5, "sure": true},
+    {"start": 26.5, "sure": true},
+    {"start": 38.5, "sure": true},
+    {"start": 50.5, "sure": true},
+    {"start": 62.5, "sure": true}
+  ],
   "events": [
     {"start": 2.5, "beats": 0.5, "midi": [64], "hand": "R"},
     {"start": 3, "beats": 0.5, "midi": [69], "hand": "R"},

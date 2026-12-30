@@ -79,6 +79,18 @@
     {"kind": "fermata", "start": 60, "hand": "R"},
     {"kind": "sf", "start": 60}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 4, "sure": true},
+    {"start": 12.5, "sure": false},
+    {"start": 20, "sure": true},
+    {"start": 23.5, "sure": false},
+    {"start": 27.5, "sure": false},
+    {"start": 36, "sure": true},
+    {"start": 44.5, "sure": false},
+    {"start": 50, "sure": false},
+    {"start": 58, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [57, 60, 64], "hand": "L"},
     {"start": 1, "beats": 1, "midi": [57, 60, 64], "hand": "L"},
