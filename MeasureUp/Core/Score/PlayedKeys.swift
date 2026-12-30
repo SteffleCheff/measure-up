@@ -44,6 +44,15 @@ struct PlayedKeys: Hashable {
         let beat: Double
         let onSheet: Bool
 
+        init?(strike: NoteInput.NoteOn, at moment: ScoreMoment, after previous: ScoreMoment?, inTime: Bool, heardSeveral: Bool) {
+            let red = PlayedKeys.redNote(strike.note, inTime: inTime, microphone: strike.source == .microphone,
+                                         heardSeveral: heardSeveral, due: moment, before: previous)
+            guard red.keyboard else { return nil }
+            self.strike = strike
+            beat = moment.start
+            onSheet = red.sheet
+        }
+
         func note(at cursor: Double?) -> Int? { cursor == beat ? strike.note : nil }
     }
 

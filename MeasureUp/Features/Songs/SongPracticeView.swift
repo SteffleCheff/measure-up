@@ -1238,10 +1238,14 @@ struct SongPracticeView: View {
         }
         if !hintsHidden && (showsFallingNotes || showNoteNames || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
         let wrongNote: Int?
+        let wrongMoment: ScoreMoment?
+        let previousMoment: ScoreMoment?
         if settings.inTime {
             guard let beatFollower, !beatFollower.isFinished else { return }
-            beatFollower.noteOn(note, at: noteOn.time)
+            let index = beatFollower.noteOn(note, at: noteOn.time)
             wrongNote = beatFollower.lastWrongNote
+            wrongMoment = index.map { beatFollower.moments[$0] }
+            previousMoment = index.flatMap { $0 > 0 ? beatFollower.moments[$0 - 1] : nil }
         } else {
             guard !follower.isFinished else { return }
             player.stop()
@@ -1250,6 +1254,8 @@ struct SongPracticeView: View {
             let previousIndex = follower.currentIndex
             withAnimation(.easeOut(duration: 0.2)) { follower.noteOn(note, held: noteOn.held, at: noteOn.time) }
             wrongNote = follower.lastWrongNote
+            wrongMoment = follower.current
+            previousMoment = nil
             if let played, noteOn.source != .microphone {
                 playedKeys = PlayedKeys.after(noteOn, at: played, completed: follower.currentIndex != previousIndex, previous: playedKeys)
                 showsPlayedKeys = true
@@ -1289,12 +1295,9 @@ struct SongPracticeView: View {
         let heardSeveral = feedback.heardSeveral(noteOn)
         guard wrongNote == note, !(settings.guided && (settings.inTime || heardMicrophone)) else { return }
         Haptics.tap()
-        let due = settings.inTime ? beatMoment : follower.current
-        let before = settings.inTime ? due.flatMap { due in beatFollower?.moments.last { $0.start < due.start } } : nil
-        let red = PlayedKeys.redNote(note, inTime: settings.inTime, microphone: noteOn.source == .microphone, heardSeveral: heardSeveral,
-                                     due: due, before: before)
-        guard red.keyboard, let due else { return }
-        feedback.flash = PlayedKeys.Flash(strike: noteOn, beat: due.start, onSheet: red.sheet)
+        guard let wrongMoment, let flash = PlayedKeys.Flash(strike: noteOn, at: wrongMoment, after: previousMoment,
+                                                            inTime: settings.inTime, heardSeveral: heardSeveral) else { return }
+        feedback.flash = flash
         Task {
             try? await Task.sleep(for: .milliseconds(600))
             if feedback.flash?.strike.id == noteOn.id { feedback.flash = nil }

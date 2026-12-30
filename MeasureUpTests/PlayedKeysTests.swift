@@ -139,19 +139,24 @@ struct PlayedKeysTests {
         #expect(play(chord + [(67, 0.3)], in: score()).0.moment.start == 2)
     }
 
-    @Test func aFlashCannotFollowTheCursorFromASingleNoteToAChord() {
+    @Test(arguments: [0.0, 0.15])
+    func aFlashStaysOnTheMomentThatScoredTheStrike(secondsAfterSingle: Double) throws {
         let single = ScoreMoment(start: 0, events: [ScoreEvent(start: 0, beats: 0.5, midi: [67], hand: .right, finger: nil)])
         let chord = ScoreMoment(start: 0.5, events: [ScoreEvent(start: 0.5, beats: 1, midi: [60, 64, 67], hand: .right, finger: nil)])
         let follower = BeatFollower(moments: [single, chord], secondsPerBeat: 0.5, barLengths: [4], firstBeat: 0)
         follower.start(at: time)
-        let strike = NoteInput.NoteOn(id: 1, note: 62, velocity: 80, source: .screen, held: [62], time: time + 2)
-        follower.noteOn(strike.note, at: strike.time)
-        let flash = PlayedKeys.Flash(strike: strike, beat: single.start, onSheet: true)
-        #expect(flash.note(at: single.start) == 62)
-        // The chord begins 250 ms later, while the 600 ms timer is still running.
-        #expect(flash.note(at: chord.start) == nil)
+        let strike = NoteInput.NoteOn(id: 1, note: 62, velocity: 80, source: .screen, held: [62], time: time + (2 + secondsAfterSingle))
+        let index = try #require(follower.noteOn(strike.note, at: strike.time))
+        let scored = follower.moments[index]
+        let previous = index > 0 ? follower.moments[index - 1] : nil
+        let flash = try #require(PlayedKeys.Flash(strike: strike, at: scored, after: previous, inTime: true, heardSeveral: false))
+        // The cursor still shows the single note 100 ms before the chord, but scoring is already nearest the chord.
+        let scoredAgainstChord = secondsAfterSingle > 0
+        #expect(follower.wrongNotesByMoment == (scoredAgainstChord ? [0, 1] : [1, 0]))
+        #expect(flash.onSheet == !scoredAgainstChord)
+        #expect(flash.note(at: single.start) == (scoredAgainstChord ? nil : 62))
+        #expect(flash.note(at: chord.start) == (scoredAgainstChord ? 62 : nil))
         #expect(flash.note(at: nil) == nil)
-        #expect(follower.wrongNotesByMoment == [1, 0])
     }
 
     @Test func aSecondMicrophonePitchWithdrawsTheFirstGuessEvenWhenCorrect() {
@@ -164,7 +169,8 @@ struct PlayedKeysTests {
         follower.noteOn(first.note, at: first.time)
         let firstAmbiguous = feedback.heardSeveral(first)
         #expect(!firstAmbiguous && follower.lastWrongNote == first.note)
-        feedback.flash = PlayedKeys.Flash(strike: first, beat: 0, onSheet: true)
+        feedback.flash = PlayedKeys.Flash(strike: first, at: single, after: nil, inTime: true, heardSeveral: firstAmbiguous)
+        #expect(feedback.flash != nil)
         follower.noteOn(second.note, at: second.time)
         let secondAmbiguous = feedback.heardSeveral(second)
         #expect(secondAmbiguous && follower.lastWrongNote == nil)
