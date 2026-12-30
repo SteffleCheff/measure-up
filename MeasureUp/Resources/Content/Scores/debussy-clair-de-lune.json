@@ -311,6 +311,22 @@
     {"kind": "arpeggio", "start": 319.5, "hand": "L"},
     {"kind": "arpeggio", "start": 319.5, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0.5, "sure": true},
+    {"start": 36.5, "sure": false},
+    {"start": 63, "sure": true},
+    {"start": 81, "sure": false},
+    {"start": 90.75, "sure": false},
+    {"start": 117, "sure": true},
+    {"start": 135, "sure": false},
+    {"start": 162, "sure": true},
+    {"start": 189, "sure": true},
+    {"start": 207, "sure": false},
+    {"start": 225, "sure": true},
+    {"start": 243.5, "sure": false},
+    {"start": 261.5, "sure": true},
+    {"start": 292.5, "sure": true}
+  ],
   "events": [
     {"start": 0.5, "beats": 0.5, "midi": [65, 68], "hand": "R", "staff": "L"},
     {"start": 0.5, "beats": 1, "midi": [65, 68], "hand": "L"},

@@ -186,6 +186,26 @@
     {"kind": "f", "start": 369},
     {"kind": "pedal", "start": 369, "end": 370.5}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 30, "sure": true},
+    {"start": 60, "sure": true},
+    {"start": 84, "sure": true},
+    {"start": 107, "sure": true},
+    {"start": 119, "sure": true},
+    {"start": 143, "sure": false},
+    {"start": 167, "sure": true},
+    {"start": 192, "sure": true},
+    {"start": 204, "sure": true},
+    {"start": 216, "sure": false},
+    {"start": 228, "sure": false},
+    {"start": 246, "sure": true},
+    {"start": 276, "sure": false},
+    {"start": 300, "sure": false},
+    {"start": 323, "sure": true},
+    {"start": 348, "sure": false},
+    {"start": 359.5, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [68], "hand": "R"},
     {"start": 1, "beats": 0.5, "midi": [67], "hand": "R", "names": ["G"]},

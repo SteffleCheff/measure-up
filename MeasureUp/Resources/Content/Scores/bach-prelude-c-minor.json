@@ -16,6 +16,14 @@
     {"kind": "fermata", "start": 151, "hand": "R"},
     {"kind": "mordent", "start": 151, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 80, "sure": false},
+    {"start": 96, "sure": false},
+    {"start": 108, "sure": true},
+    {"start": 132, "sure": true},
+    {"start": 136, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 0.25, "midi": [72], "hand": "R"},
     {"start": 0, "beats": 0.25, "midi": [48], "hand": "L"},

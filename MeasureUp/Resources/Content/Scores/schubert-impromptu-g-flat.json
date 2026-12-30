@@ -333,6 +333,27 @@
     {"kind": "fermata", "start": 684, "hand": "L"},
     {"kind": "fermata", "start": 684, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 32, "sure": true},
+    {"start": 64, "sure": false},
+    {"start": 96, "sure": false},
+    {"start": 128, "sure": false},
+    {"start": 160, "sure": false},
+    {"start": 192, "sure": false},
+    {"start": 248, "sure": false},
+    {"start": 272, "sure": false},
+    {"start": 312, "sure": false},
+    {"start": 344, "sure": false},
+    {"start": 376, "sure": false},
+    {"start": 432, "sure": true},
+    {"start": 464, "sure": true},
+    {"start": 496, "sure": false},
+    {"start": 528, "sure": false},
+    {"start": 584, "sure": false},
+    {"start": 616, "sure": false},
+    {"start": 664, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 4, "midi": [70], "hand": "R"},
     {"start": 0, "beats": 4, "midi": [42, 49], "hand": "L"},

@@ -189,6 +189,24 @@
     {"kind": "slur", "start": 228.3333333, "end": 230, "hand": "L"},
     {"kind": "slur", "start": 230.3333333, "end": 232, "hand": "L"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 11, "sure": true},
+    {"start": 27, "sure": true},
+    {"start": 43, "sure": true},
+    {"start": 56, "sure": false},
+    {"start": 75, "sure": true},
+    {"start": 91, "sure": true},
+    {"start": 107, "sure": true},
+    {"start": 115, "sure": false},
+    {"start": 139, "sure": true},
+    {"start": 147, "sure": false},
+    {"start": 164, "sure": false},
+    {"start": 175, "sure": true},
+    {"start": 191, "sure": true},
+    {"start": 215.5, "sure": false},
+    {"start": 224, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 4, "midi": [37], "hand": "L", "voice": 2},
     {"start": 0.3333333, "beats": 0.3333333, "midi": [53], "hand": "L", "tuplet": [3, 2]},
