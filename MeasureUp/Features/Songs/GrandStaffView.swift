@@ -15,6 +15,8 @@ struct GrandStaffView: View {
     var playedBefore: Double?
     /// A wrong key the learner just pressed, drawn as a red note head at the cursor.
     var wrongNote: Int?
+    /// The keys of the last try: rings on the notes that matched, red crosses for the others.
+    var playedKeys: PlayedKeys?
     /// Rhythm marks of the focused notes, by start beat.
     var marks: [Double: BeatFollower.Mark] = [:]
     /// Bars that went wrong most in the last run, circled like a teacher does with a pencil.
@@ -53,9 +55,11 @@ struct GrandStaffView: View {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             let bars = line.bars, spacing = line.spacing
                             let extra = layout.extraSpaces(bars: bars), between = showsBass ? layout.extraSpaceBetween(bars: bars) : 0
-                            SystemCanvas(staff: self, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
+                            let music = SystemCanvas(staff: self, layout: layout, bars: bars, spacing: spacing, extraAbove: extra.above, extraBetween: between)
+                            music
                                 .equatable()
                                 .frame(height: evenHeight ?? lineHeight(of: bars, layout: layout, spacing: spacing))
+                                .overlay { marks(of: playedKeys.flatMap { bars.contains(score.bar(atBeat: $0.moment.start)) ? $0 : nil }, on: music) }
                                 .id(index)
                         }
                     }
@@ -70,6 +74,21 @@ struct GrandStaffView: View {
         .accessibilityElement()
         .accessibilityLabel(focusBars.map { "Sheet music, bars \($0.lowerBound) to \($0.upperBound)" } ?? "Sheet music")
         .accessibilityIdentifier("grandStaff")
+    }
+
+    /// The played keys over one line. Their own layer, so a key does not draw the music again and the marks can fade.
+    private func marks(of keys: PlayedKeys?, on music: SystemCanvas) -> some View {
+        GeometryReader { proxy in
+            ZStack {
+                if let keys {
+                    PlayedKeysMarks(keys: keys, layout: music.layout, line: music.geometry(width: proxy.size.width), height: proxy.size.height,
+                                    showsChords: showsChords)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: keys == nil)
+        }
+        .allowsHitTesting(false)
     }
 
     private func lineHeight(of bars: ClosedRange<Int>, layout: ScoreLayout, spacing: CGFloat) -> CGFloat {
@@ -173,22 +192,9 @@ private struct SystemCanvas: View {
     var body: some View {
         Canvas { context, size in
             let s = spacing
-            let trebleBottom = s * (7.5 + (staff.showsChords ? Self.chordSpaces : 0) + CGFloat(extraAbove))
-            let bassBottom = trebleBottom + s * (8.5 + CGFloat(extraBetween))
-            let y = { (step: Int, hand: ScoreEvent.Hand) in (hand == .right ? trebleBottom : bassBottom) - CGFloat(step) * s / 2 }
+            let page = geometry(width: size.width)
+            let (y, barX, x, barsLeft) = (page.y, page.barX, page.x, page.barX(bars.lowerBound))
             let left = s * 1.5
-            let barsLeft = s * CGFloat(layout.headerSpaces(before: bars.lowerBound))
-            // Bars share the line by their weights, so a bar full of sixteenths is wider than one with a whole note.
-            let lineWeights = bars.map { layout.weights[$0 - 1] }
-            let scale = (size.width - barsLeft - 1) / CGFloat(lineWeights.reduce(0, +))
-            var edges = [barsLeft]
-            for weight in lineWeights { edges.append(edges.last! + CGFloat(weight) * scale) }
-            let barX = { (bar: Int) in edges[min(max(bar - bars.lowerBound, 0), edges.count - 1)] }
-            let x = { (beat: Double) -> CGFloat in
-                let bar = min(max(score.bar(atBeat: beat), bars.lowerBound), bars.upperBound)
-                let offset = layout.columns[bar - 1][beat] ?? (beat - score.startBeat(ofBar: bar)) / score.beatsPerBar(ofBar: bar)
-                return barX(bar) + s * 2 + CGFloat(offset) * (barX(bar + 1) - barX(bar) - s * 2.5)
-            }
             let ink = GraphicsContext.Shading.color(.textPrimary.opacity(0.6))
             let staves: [ScoreEvent.Hand] = staff.showsBass ? [.right, .left] : [.right]
             let bottom = y(0, staves.last!)
@@ -283,6 +289,19 @@ private struct SystemCanvas: View {
                 context.stroke(pencilLoop(in: rect), with: .color(.wrongNote), style: StrokeStyle(lineWidth: max(s * 0.26, 2), lineCap: .round, lineJoin: .round))
             }
         }
+    }
+
+    func geometry(width: CGFloat) -> LineGeometry {
+        let s = spacing
+        let trebleBottom = s * (7.5 + (staff.showsChords ? Self.chordSpaces : 0) + CGFloat(extraAbove))
+        let barsLeft = s * CGFloat(layout.headerSpaces(before: bars.lowerBound))
+        // Bars share the line by their weights, so a bar full of sixteenths is wider than one with a whole note.
+        let lineWeights = bars.map { layout.weights[$0 - 1] }
+        let scale = (width - barsLeft - 1) / CGFloat(lineWeights.reduce(0, +))
+        var edges = [barsLeft]
+        for weight in lineWeights { edges.append(edges.last! + CGFloat(weight) * scale) }
+        return LineGeometry(spacing: s, width: width, bars: bars, trebleBottom: trebleBottom,
+                            bassBottom: trebleBottom + s * (8.5 + CGFloat(extraBetween)), edges: edges, layout: layout)
     }
 
     private static let topLine = ScoreNotation.topLine
@@ -579,6 +598,31 @@ extension SystemCanvas: Equatable {
         return [score, staff.focusBars, staff.hands, cursor, cursor == nil ? nil : staff.wrongNote, staff.marks.filter { (start..<end).contains($0.key) },
                 staff.playedBefore.map { min(max($0, start), end) }, staff.circledBars.filter(bars.contains),
                 staff.showsChords, staff.showsFingers, staff.showsBass, staff.spacing, staff.startLine]
+    }
+}
+
+/// Where things stand on one line of music.
+struct LineGeometry {
+    let spacing: CGFloat
+    let width: CGFloat
+    let bars: ClosedRange<Int>
+    /// The bottom line of each staff.
+    let trebleBottom: CGFloat
+    let bassBottom: CGFloat
+    /// The left edge of each bar, and the right edge of the last one.
+    let edges: [CGFloat]
+    let layout: ScoreLayout
+
+    func y(_ step: Int, _ hand: ScoreEvent.Hand) -> CGFloat { (hand == .right ? trebleBottom : bassBottom) - CGFloat(step) * spacing / 2 }
+
+    func barX(_ bar: Int) -> CGFloat { edges[min(max(bar - bars.lowerBound, 0), edges.count - 1)] }
+
+    /// The column of the notes that start at `beat`.
+    func x(_ beat: Double) -> CGFloat {
+        let score = layout.score
+        let bar = min(max(score.bar(atBeat: beat), bars.lowerBound), bars.upperBound)
+        let offset = layout.columns[bar - 1][beat] ?? (beat - score.startBeat(ofBar: bar)) / score.beatsPerBar(ofBar: bar)
+        return barX(bar) + spacing * 2 + CGFloat(offset) * (barX(bar + 1) - barX(bar) - spacing * 2.5)
     }
 }
 
