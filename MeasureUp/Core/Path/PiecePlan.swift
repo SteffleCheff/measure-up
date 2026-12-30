@@ -100,12 +100,13 @@ struct PiecePlan {
         // A later clean run, or deleting the recordings, withdraws an offer.
         let pending = fresh && journal.offer != nil && recorder.dueOffer(at: now) == journal.offer
         if !pending, let place = recorder.visit(at: now) {
-            let line = piece.phrase(at: place.visitBar)
+            let bar = place.visitBar(in: score)
+            let line = piece.phrase(at: bar)
             visit = place
-            settings = .lesson(score, from: place.visitBar, hands: .both)
+            settings = .lesson(score, from: bar, hands: .both)
             title = line.title
             cue = line.cue
-            actionTitle = "Continue from bar \(place.visitBar)"
+            actionTitle = bar == 1 ? "Play at my pace" : "Continue from bar \(bar)"
             return
         }
         if let revisit = bookmarked {

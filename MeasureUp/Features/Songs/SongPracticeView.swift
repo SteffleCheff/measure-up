@@ -158,8 +158,8 @@ struct SongPracticeView: View {
     }
 
     private var canInspect: Bool { showInspector }
-    /// Guided practice, and every way of playing the piece whose takes are recorded.
-    private var hasInspector: Bool { canInspect && (pilot != nil || score.id == PilotPiece.starter) }
+    /// Guided practice, and every way of playing a song whose takes are recorded.
+    private var hasInspector: Bool { canInspect && (pilot != nil || PassageTeacher.teaches(score)) }
     /// The inspector stands beside the music on an iPad, and is a sheet on a phone or in a narrow window.
     private var showsDrawer: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
     private var hasPianoInput: Bool { midi.isConnected || microphone.isListening }
@@ -216,11 +216,7 @@ struct SongPracticeView: View {
         }
         .onDisappear {
             recorder.end(.left, usedHints: usedHints)
-            // Left before the card came: the next step is kept, and an offer waits for the next result.
-            if showing != nil {
-                showing?.cancel()
-                evaluate(offer: nil)
-            }
+            skipCard()
             saveGuidedAttempt()
             player.stop()
             accompaniment.stop()
@@ -237,8 +233,7 @@ struct SongPracticeView: View {
             guard isFinished, !settings.inTime else { return }
             recorder.end(.finished, usedHints: usedHints)
             recordRun(cleanBars: follower.cleanBars(in: score), tempo: nil)
-            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection,
-                           declined: recorder.declinedBars()))
+            show(paceReport)
         }
         .onChange(of: beatFollower?.isFinished == true) { _, isFinished in
             guard isFinished, let beatFollower else { return }
@@ -253,7 +248,7 @@ struct SongPracticeView: View {
         VStack(spacing: 0) {
             if let decision, let visibleReport {
                 if showsFallingNotes { fallingNotes } else { sheet }
-                GuidedResult(decision: decision, summary: offered ? shortPassage : resultSummary(visibleReport),
+                GuidedResult(decision: decision, summary: resultCaption(visibleReport),
                              decline: decline,
                              focused: wholePassage != nil, timed: settings.inTime,
                              accept: { accept(decision.action) },
@@ -285,6 +280,14 @@ struct SongPracticeView: View {
         }.frame(maxWidth: .infinity)
     }
 
+    private func resultCaption(_ result: RunReport) -> String {
+        // The words for Au clair de la lune name the bar themselves.
+        if let place = offer?.place, score.id != PilotPiece.starter {
+            return place.caption(in: score) + (recorder.isElsewhere(place) ? " · Same tune" : "")
+        }
+        return offered ? shortPassage : resultSummary(result)
+    }
+
     private func resultSummary(_ result: RunReport) -> String {
         if heardMicrophone { return shortPassage }
         if let timing = result.timing {
@@ -296,7 +299,7 @@ struct SongPracticeView: View {
     private var inspector: some View {
         TeacherInspector(traces: traces, passage: passage, input: inputName ?? "none yet",
                          evidence: liveEvidence,
-                         recorder: score.id == PilotPiece.starter ? recorder : nil, close: { inspecting = false })
+                         recorder: PassageTeacher.teaches(score) ? recorder : nil, close: { inspecting = false })
     }
 
     private var liveEvidence: String {
@@ -340,14 +343,24 @@ struct SongPracticeView: View {
                    usedHints: usedHints)
     }
 
+    private var paceReport: RunReport {
+        RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection, declined: recorder.declinedBars())
+    }
+
     /// The section of the finished run to practise, also when the song is played without the teacher.
     private var worstSection: ClosedRange<Int>? {
         PilotPiece(score: score).flatMap { PracticeTeacher.worstSection(piece: $0, hands: settings.hands, run: finishedRun,
                                                                             declined: recorder.declinedBars()) }?.phrase.bars
     }
 
+    /// A part of an imported song, picked on its page. It has no guided practice, so a card comes only with an offer.
+    private var isImportedSection: Bool { score.importedAt != nil && settings.bars != 1...score.barCount }
+
     private func evaluate(offer place: Place?) {
-        guard let pilot else { return }
+        guard let pilot else {
+            if let place, !finishedRun.uncertain { suggestExercise(place) }
+            return
+        }
         var run = finishedRun
         if !settings.inTime && !heardMicrophone {
             let replaced = PassageTeacher.replacedBeats(in: score, hands: settings.hands, inTime: false)
@@ -374,6 +387,19 @@ struct SongPracticeView: View {
         suggest(run, previous: previous, offer: place)
     }
 
+    /// In an imported song: offers the exercise, or says what comes after it.
+    private func suggestExercise(_ place: Place) {
+        if wholePassage == nil {
+            decision = PracticeTeacher.exercise(place, in: score)
+            recorder.offered(place)
+            offer = (place, finishedRun, nil)
+            offered = true
+        } else {
+            decision = PracticeTeacher.afterExercise(finishedRun, offered: true)
+            if decision?.action == .connect { recorder.exercised(place) }
+        }
+    }
+
     /// Picks the next step and keeps it for Home and the bookmark. "Not now" comes here again for the same take.
     private func suggest(_ run: TeacherRun, previous: TeacherRun?, offer place: Place?) {
         guard let pilot else { return }
@@ -396,7 +422,7 @@ struct SongPracticeView: View {
                 journal.save(score.id)
             }
         } else {
-            let offers = place.map { recommendation == PracticeTeacher.exercise($0) } ?? false
+            let offers = place.map { recommendation == PracticeTeacher.exercise($0, in: score) } ?? false
             var journal = PieceJournal.read(score.id)
             let clean = beatFollower?.cleanBars(in: score) ?? follower.cleanBars(in: score)
             journal.record(settings, score: score, run: run, decision: recommendation, cleanBars: clean)
@@ -434,7 +460,12 @@ struct SongPracticeView: View {
         recorder.declined(shown.place)
         trace("Not now", "Declined by the learner. Silent for the rest of the day.", at: shown.place.bar)
         offer = nil
-        suggest(shown.run, previous: shown.previous, offer: nil)
+        if pilot == nil {
+            decision = nil
+            report = paceReport
+        } else {
+            suggest(shown.run, previous: shown.previous, offer: nil)
+        }
     }
 
     private func isolate(_ line: PilotPhrase, hand: Hands) {
@@ -494,11 +525,22 @@ struct SongPracticeView: View {
         }
         guard wholePassage == nil else { return reveal(offer: recorder.openOffer(practising: settings.bars)) }
         // Nothing is offered in time or for one hand.
-        guard pilot != nil, score.id == PilotPiece.starter, !settings.inTime, settings.hands == .both else { return reveal(offer: nil) }
+        guard PassageTeacher.teaches(score), pilot != nil || isImportedSection, !settings.inTime, settings.hands == .both else {
+            return reveal(offer: nil)
+        }
         showing = Task {
             await recorder.settled()
             if !Task.isCancelled { reveal(offer: recorder.dueOffer()) }
         }
+    }
+
+    /// The learner left or started again before the card came: the run still counts, its next step is kept, and an offer waits
+    /// for the next result.
+    private func skipCard() {
+        guard let showing else { return }
+        showing.cancel()
+        self.showing = nil
+        evaluate(offer: nil)
     }
 
     /// Saves the run and the skills of the path it passes.
@@ -742,7 +784,8 @@ struct SongPracticeView: View {
 
     /// The sheet music on a page of its own.
     private var sheet: some View {
-        GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
+        GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor,
+                       startLine: offer.map { $0.place.beat ?? score.startBeat(ofBar: $0.place.bar) }, playedBefore: playedBefore,
                        wrongNote: flashedNote, marks: marks,
                        circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
                        spacing: staffSpacing, barsPerLine: isCompactHeight ? 4 : horizontalSizeClass == .regular ? (isLandscape ? 6 : 4) : 3)
@@ -1096,8 +1139,7 @@ struct SongPracticeView: View {
     /// Also ends the open take: whatever starts a passage again comes through here.
     private func clearAttempt() {
         recorder.end(.restarted, usedHints: usedHints)
-        showing?.cancel()
-        showing = nil
+        skipCard()
         recorded = false
         flow = PhraseFlow()
         evidence = ""
@@ -1163,11 +1205,11 @@ struct SongPracticeView: View {
             restart()
         }
         guard settings.inTime ? isBeatRunning : !follower.isFinished else {
-            if score.id == PilotPiece.starter && (visibleReport != nil || showing != nil) { input.keepForTake(noteOn) }
+            if PassageTeacher.teaches(score) && (visibleReport != nil || showing != nil) { input.keepForTake(noteOn) }
             return
         }
         record(noteOn)
-        if settings.guided {
+        if settings.guided || PassageTeacher.teaches(score) {
             switch noteOn.source {
             case .screen: inputName = "Screen"
             case .microphone: inputName = "Microphone"; heardMicrophone = true
@@ -1229,9 +1271,9 @@ struct SongPracticeView: View {
         }
     }
 
-    /// Keeps every key of the teacher piece, also those the follower ignores.
+    /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
-        guard score.id == PilotPiece.starter else { return }
+        guard PassageTeacher.teaches(score) else { return }
         recorder.record(noteOn, from: input, opening: Take(
             scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
             tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil))

@@ -76,7 +76,7 @@ struct PieceToday: View {
         .multilineTextAlignment(.center)
         .onNoteOn { note in
             guard !isCovered else { return }
-            if score.id == PilotPiece.starter { input.keepForTake(note) }
+            if PassageTeacher.teaches(score) { input.keepForTake(note) }
             guard plan.isReady, note.source == .midi, !plan.settings.inTime,
                   first?.notes.contains(note.note) == true else { return }
             start(plan, note.id)
@@ -90,7 +90,7 @@ struct PieceToday: View {
 
     private func action(_ plan: PiecePlan, whole: Bool) -> String {
         if plan.settings.inTime { return "Play with count-in" }
-        if plan.settings.returnBars != nil { return "Practise bars \(plan.start)–\(plan.settings.bars.upperBound)" }
+        if plan.settings.returnBars != nil { return PracticeTeacher.title(plan.settings.bars) }
         if plan.settings.recall || plan.settings.withoutHints { return "Play without hints" }
         if plan.start > 1 { return "Continue from bar \(plan.start)" }
         if whole { return "Play the whole piece" }

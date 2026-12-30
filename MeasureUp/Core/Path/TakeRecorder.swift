@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Every key the learner pressed between starting the piece and finishing, restarting or leaving it.
+/// Every key the learner pressed between starting a piece and finishing, restarting or leaving it.
 /// New fields must be optional: a file that does not decode counts as empty.
 nonisolated struct Take: Codable, Equatable {
     enum Ending: String, Codable { case finished, restarted, left, background }
@@ -59,16 +59,18 @@ private nonisolated struct SavedTake: Codable {
         return take
     }
 
-    /// The attempts, if they were judged with the present rules.
-    var attempts: [Attempt]? {
+    /// The attempts, if they were judged with the present rules at these phrase starts.
+    func attempts(at starts: [Double]) -> [Attempt]? {
         guard let judgement = judgement.flatMap({ try? JSONDecoder().decode(Judgement.self, from: $0) }),
-              judgement.rules == PassageTeacher.rules else { return nil }
+              judgement.rules == PassageTeacher.rules, judgement.starts == starts else { return nil }
         return judgement.attempts
     }
 }
 
 private nonisolated struct Judgement: Codable {
     let rules: Int
+    /// The learner can change the phrase starts of an imported song.
+    var starts: [Double]?
     let attempts: [Attempt]
 }
 
@@ -80,7 +82,11 @@ nonisolated struct JudgedTake: Equatable {
 
 /// The file with the takes of one song. Reading, judging and writing are slow, so `TakeDesk` does them in the background.
 nonisolated struct TakeFile {
+    /// The newest 50 takes, and fewer when they have more keys than this together: at most about 0.5 MB for a song.
     static let keptTakes = 50
+    static let keptKeys = 50_000
+    /// For the takes of all songs together.
+    static let keptBytes = 20_000_000
 
     let score: Score
     let url: URL
@@ -96,19 +102,21 @@ nonisolated struct TakeFile {
 
     /// Adds `take`, if there is one, judges what no rules of today judged, and gives the attempts of all takes.
     func update(adding take: Take?) -> [JudgedTake] {
+        let starts = PassageTeacher.starts(in: score)
         var kept = saved()
         if let take { kept = kept.filter { $0.take.date != take.date } + [SavedTake(take)] }
         var isChanged = take != nil
         func judge() {
-            for index in kept.indices where kept[index].attempts == nil {
-                kept[index].judgement = try? JSONEncoder().encode(Judgement(rules: PassageTeacher.rules, attempts: attempts(of: index, in: kept)))
+            for index in kept.indices where kept[index].attempts(at: starts) == nil {
+                let judgement = Judgement(rules: PassageTeacher.rules, starts: starts, attempts: attempts(of: index, in: kept))
+                kept[index].judgement = try? JSONEncoder().encode(judgement)
                 isChanged = true
             }
         }
         judge()
-        if kept.count > Self.keptTakes {
+        while kept.count > Self.keptTakes || kept.count > 1 && kept.reduce(0, { $0 + $1.notes.count }) > Self.keptKeys {
             // Many short takes of the opening must not push out the ones the teacher needs on a later day.
-            let dropped = kept.firstIndex { $0.attempts?.isEmpty != false } ?? 0
+            let dropped = kept.firstIndex { $0.attempts(at: starts)?.isEmpty != false } ?? 0
             kept.remove(at: dropped)
             // The next one follows another take now, which can change what its keys before the start mean.
             if kept.indices.contains(dropped), kept[dropped].times.contains(where: { $0 < 0 }) { kept[dropped].judgement = nil }
@@ -118,8 +126,22 @@ nonisolated struct TakeFile {
             // A take that cannot be written is lost. Practice goes on.
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? (JSONEncoder().encode(kept) as NSData).compressed(using: .lzfse).write(to: url, options: .atomic)
+            makeRoom()
         }
-        return kept.map { JudgedTake(date: $0.take.date, attempts: $0.attempts ?? []) }
+        return kept.map { JudgedTake(date: $0.take.date, attempts: $0.attempts(at: starts) ?? []) }
+    }
+
+    /// Deletes the takes of the songs played longest ago when all of them need too much room. The offers stay.
+    private func makeRoom() {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: Array(keys))) ?? []
+        var size = 0
+        for (file, values) in files.filter({ !$0.lastPathComponent.hasSuffix(".offers.json") })
+            .compactMap({ file in (try? file.resourceValues(forKeys: keys)).map { (file, $0) } })
+            .sorted(by: { $0.1.contentModificationDate ?? .distantPast > $1.1.contentModificationDate ?? .distantPast }) {
+            size += values.fileSize ?? 0
+            if size > Self.keptBytes { try? FileManager.default.removeItem(at: file) }
+        }
     }
 
     private func saved() -> [SavedTake] {
@@ -132,7 +154,7 @@ nonisolated struct TakeFile {
     }
 
     private func attempts(of index: Int, in saved: [SavedTake]) -> [Attempt] {
-        saved[index].attempts
+        saved[index].attempts(at: PassageTeacher.starts(in: score))
             ?? PassageTeacher.attempts(in: saved[index].whole, after: index > 0 ? saved[index - 1].whole : nil, score: score)
     }
 }
@@ -142,11 +164,16 @@ nonisolated struct TakeFile {
 final class TakeDesk {
     static let shared = TakeDesk()
 
-    /// By file. Nothing until the file was read.
-    private(set) var judged: [URL: [JudgedTake]] = [:]
+    /// By file, with the phrase starts they were judged at. Nothing until the file was read.
+    private var judged: [URL: (starts: [Double], takes: [JudgedTake])] = [:]
     /// The files with a take on its way. Until it is judged, `judged` is one take behind.
     private var saving: [URL: Int] = [:]
     @ObservationIgnored private var last: Task<Void, Never>?
+
+    /// None until the file was read, and again when the learner changed the phrase starts.
+    func takes(in file: TakeFile) -> [JudgedTake]? {
+        judged[file.url].flatMap { $0.starts == PassageTeacher.starts(in: file.score) ? $0.takes : nil }
+    }
 
     func isSaving(_ url: URL) -> Bool { saving[url] != nil }
 
@@ -155,14 +182,15 @@ final class TakeDesk {
 
     /// Reads the file, unless that was done before.
     func load(_ file: TakeFile) {
-        guard judged[file.url] == nil else { return }
+        guard takes(in: file) == nil else { return }
+        let starts = PassageTeacher.starts(in: file.score)
         guard FileManager.default.fileExists(atPath: file.url.path) else {
-            judged[file.url] = []
+            judged[file.url] = (starts, [])
             return
         }
         add { [self] in
-            guard judged[file.url] == nil else { return }
-            judged[file.url] = await Task.detached(priority: .userInitiated) { file.update(adding: nil) }.value
+            guard takes(in: file) == nil else { return }
+            judged[file.url] = (starts, await Task.detached(priority: .userInitiated) { file.update(adding: nil) }.value)
         }
     }
 
@@ -174,7 +202,7 @@ final class TakeDesk {
         add { [self] in
             let takes = await Task.detached(priority: .userInitiated) { file.update(adding: take) }.value
             done(takes.last { $0.date == take.date }?.attempts ?? [])
-            judged[file.url] = takes
+            judged[file.url] = (PassageTeacher.starts(in: file.score), takes)
             saving[file.url] = saving[file.url].flatMap { $0 > 1 ? $0 - 1 : nil }
             time.end()
         }
@@ -184,7 +212,7 @@ final class TakeDesk {
         add { [self] in
             for url in urls {
                 try? FileManager.default.removeItem(at: url)
-                if judged[url] != nil { judged[url] = [] }
+                judged[url]?.takes = []
             }
         }
     }
@@ -209,21 +237,26 @@ private final class BackgroundTime {
     }
 }
 
-/// Holds the open take and keeps the takes of the teacher piece in one local file.
+/// Holds the open take and keeps the takes of a song in one local file. They never leave the device.
 struct TakeRecorder {
-    static let standardFile = AppEnvironment.isUITesting
-        ? UserDefaults.standard.string(forKey: "takesFile").map { URL(filePath: $0) }
-            ?? .temporaryDirectory.appending(path: "Teacher/au-clair-de-la-lune.json")
-        : .applicationSupportDirectory.appending(path: "Teacher/au-clair-de-la-lune.json")
+    static let folder = (AppEnvironment.isUITesting ? URL.temporaryDirectory : .applicationSupportDirectory).appending(path: "Teacher")
     /// Keys kept by `NoteInput` this long before a take starts belong to it: a wrong first key shows a hard start.
     static let leadIn: TimeInterval = 5
 
     let score: Score
-    var file = standardFile
+    var file: URL
     var desk = TakeDesk.shared
     private(set) var take: Take?
     /// Goes up with every take that ends, so the inspector knows when to read the file again.
     private(set) var saves = 0
+
+    init(score: Score) {
+        self.score = score
+        file = Self.folder.appending(path: "\(score.id).json")
+        if AppEnvironment.isUITesting, score.id == PilotPiece.starter, let path = UserDefaults.standard.string(forKey: "takesFile") {
+            file = URL(filePath: path)
+        }
+    }
 
     /// `new` is the take to open if none is open. Its date is the time of `noteOn`.
     mutating func record(_ noteOn: NoteInput.NoteOn, from input: NoteInput, opening new: Take) {
@@ -235,7 +268,7 @@ struct TakeRecorder {
             }
             take = new
         }
-        take?.add(noteOn)
+        if take.map({ $0.presses.count < PassageTeacher.longestTake }) == true { take?.add(noteOn) }
     }
 
     mutating func interrupt(at moment: Date = .now) {
@@ -261,32 +294,38 @@ struct TakeRecorder {
     var takeFile: TakeFile { TakeFile(score: score, url: file) }
 
     /// Whether every take that ended is judged. Before that there is no saying which offer is due.
-    var isJudged: Bool { desk.judged[file] != nil && !desk.isSaving(file) }
+    var isJudged: Bool { desk.takes(in: takeFile) != nil && !desk.isSaving(file) }
     var isSaving: Bool { desk.isSaving(file) }
 
     /// Reads and judges the takes in the background, for the screens that ask for an offer.
-    func load() { if score.id == PilotPiece.starter { desk.load(takeFile) } }
+    func load() { if PassageTeacher.teaches(score) { desk.load(takeFile) } }
 
     func settled() async { await desk.settled() }
 
     /// Removes the recordings only. A take still being played is saved when it ends.
     func deleteTakes() { desk.delete([file]) }
 
+    /// For a song that leaves the songbook.
+    func deleteAll() { desk.delete([file, offersFile]) }
+
     // MARK: Offers
 
-    static func offersFile(beside file: URL) -> URL { file.deletingPathExtension().appendingPathExtension("offers.json") }
-    private var offersFile: URL { Self.offersFile(beside: file) }
+    private var offersFile: URL { file.deletingPathExtension().appendingPathExtension("offers.json") }
 
-    /// Empty for other songs, and when the file is missing or damaged. The offers belong to the teacher piece only,
-    /// so the same bars of another song do not answer them.
+    /// Empty for exercises, and when the file is missing or damaged.
     func offers() -> [PassageOffer] {
-        guard score.id == PilotPiece.starter else { return [] }
+        guard PassageTeacher.teaches(score) else { return [] }
         return (try? JSONDecoder().decode([PassageOffer].self, from: Data(contentsOf: offersFile))) ?? []
     }
 
     /// None before the takes are judged, see `isJudged`.
     func dueOffer(at now: Date = .now) -> Place? {
-        PassageTeacher.due(after: desk.judged[file] ?? [], offers: offers(), at: now)
+        PassageTeacher.due(after: desk.takes(in: takeFile) ?? [], offers: offers(), at: now)
+    }
+
+    /// Whether the learner got stuck last at a later place with the same music, so the offer goes to another bar than that.
+    func isElsewhere(_ place: Place) -> Bool {
+        desk.takes(in: takeFile)?.flatMap(\.attempts).last { $0.place == place && $0.result == .broken }?.repeats != nil
     }
 
     /// The exercises the learner answered with "Not now" today.

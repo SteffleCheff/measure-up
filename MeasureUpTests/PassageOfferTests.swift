@@ -105,7 +105,7 @@ struct PassageOfferTests {
     /// The offer as the journal keeps it after the result card.
     private func journal(_ place: Place, from: Int = 5) -> PieceJournal {
         var journal = PieceJournal()
-        journal.next = PracticeTeacher.exercise(place)
+        journal.next = PracticeTeacher.exercise(place, in: score)
         journal.offer = place
         journal.from = from
         journal.last = 16
@@ -226,7 +226,7 @@ struct PassageOfferTests {
     @Test func anotherSongDoesNotAnswerAnOffer() async {
         let recorder = await offeredJoin()
         var other = TakeRecorder(score: SongLibrary.loadBundled().songs.first { $0.id == "ode-to-joy" }!)
-        other.file = recorder.file
+        other.file = recorder.file.deletingLastPathComponent().appending(path: other.file.lastPathComponent)
         #expect(recorder.openOffer(practising: 8...10) == join)
         #expect(other.openOffer(practising: 8...10) == nil)
     }
