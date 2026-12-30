@@ -5,7 +5,7 @@ import Testing
 /// Saved takes keep their results until `PassageTeacher.rules` goes up. These fixed takes lie just before and just after
 /// each limit, so a changed rule or value changes a result here.
 struct PassageRulesTests {
-    private static let expectedRules = 1
+    private static let expectedRules = 2
     private static let expected = """
         clean join: clean firstTry, clean firstTry
         wait 2.4 s: clean firstTry
@@ -37,10 +37,68 @@ struct PassageRulesTests {
         stop of 15.1 s in the chord: notSure gapTooLong
         slip at the end of a fast beat: notSure laterSlip
         slip after a fast beat: clean firstTry
+        gymnopedie-1 1 start: Bar 1, beat 1, bars 1-2: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 5 start: Bar 5, beat 2, bars 5-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 13 start: Bar 5, beat 2, bars 5-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 22 start: Bar 22, beat 1, bars 22-23: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 40 start: Bar 1, beat 1, bars 1-2: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 44 start: Bar 5, beat 2, bars 5-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 52 start: Bar 5, beat 2, bars 5-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 61 start: Bar 22, beat 1, bars 22-23: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 5 join: Bar 5, beat 2, bars 4-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 13 join: Bar 5, beat 2, bars 4-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 22 join: Bar 22, beat 1, bars 21-23: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 40 join: Bar 40, beat 1, bars 39-41: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 44 join: Bar 5, beat 2, bars 4-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 52 join: Bar 5, beat 2, bars 4-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-1 61 join: Bar 22, beat 1, bars 21-23: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 1 start: Bar 1, beat 1, bars 1-2: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 5 start: Bar 5, beat 1, bars 5-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 10 start: Bar 10, beat 1, bars 10-11: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 14 start: Bar 14, beat 2, bars 14-15: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 21 start: Bar 21, beat 1, bars 21-22: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 31 start: Bar 5, beat 1, bars 5-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 43 start: Bar 43, beat 1, bars 43-44: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 49 start: Bar 21, beat 1, bars 21-22: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 5 join: Bar 5, beat 1, bars 4-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 10 join: Bar 10, beat 1, bars 9-11: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 14 join: Bar 14, beat 2, bars 13-15: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 21 join: Bar 21, beat 1, bars 20-22: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 31 join: Bar 5, beat 1, bars 4-6: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 43 join: Bar 43, beat 1, bars 42-44: clean, recovered, broken, recovered, notSure
+        gymnopedie-3 49 join: Bar 21, beat 1, bars 20-22: clean, recovered, broken, recovered, notSure
+        fur-elise 1 start: Bar 1, beat 3, bars 1-2: clean, recovered, broken, recovered, notSure
+        fur-elise 9 start: Bar 9, beat 2.5, bars 9-10: clean, recovered, broken, recovered, notSure
+        fur-elise 15 start: Bar 1, beat 3, bars 1-2: clean, recovered, broken, recovered, recovered
+        fur-elise 38 start: Bar 1, beat 3, bars 1-2: clean, recovered, broken, recovered, recovered
+        fur-elise 46 start: Bar 9, beat 2.5, bars 9-10: clean, recovered, broken, recovered, notSure
+        fur-elise 52 start: Bar 1, beat 3, bars 1-2: clean, recovered, broken, recovered, recovered
+        fur-elise 61 start: Bar 61, beat 1, bars 61-62: clean, recovered, broken, recovered, notSure
+        fur-elise 83 start: Bar 83, beat 1, bars 83-84: clean, recovered, broken, recovered, notSure
+        fur-elise 90 start: Bar 9, beat 2.5, bars 9-10: clean, recovered, broken, recovered, notSure
+        fur-elise 96 start: Bar 1, beat 3, bars 1-2: clean, recovered, broken, recovered, recovered
+        fur-elise 9 join: Bar 9, beat 2.5, bars 8-10: clean, recovered, broken, recovered, notSure
+        fur-elise 15 join: Bar 15, beat 3, bars 14-16: clean, recovered, broken, recovered, recovered
+        fur-elise 38 join: Bar 38, beat 3, bars 37-39: clean, recovered, broken, recovered, recovered
+        fur-elise 46 join: Bar 9, beat 2.5, bars 8-10: clean, recovered, broken, recovered, notSure
+        fur-elise 52 join: Bar 15, beat 3, bars 14-16: clean, recovered, broken, recovered, recovered
+        fur-elise 61 join: Bar 61, beat 1, bars 60-62: clean, recovered, broken, recovered, notSure
+        fur-elise 83 join: Bar 83, beat 1, bars 82-84: clean, recovered, broken, recovered, notSure
+        fur-elise 90 join: Bar 9, beat 2.5, bars 8-10: clean, recovered, broken, recovered, notSure
+        fur-elise 96 join: Bar 15, beat 3, bars 14-16: clean, recovered, broken, recovered, recovered
+        ode-to-joy 1 start: Bar 1, beat 1, bars 1-2: clean, recovered, broken, recovered, notSure
+        ode-to-joy 5 start: Bar 1, beat 1, bars 1-2: clean, recovered, broken, recovered, notSure
+        ode-to-joy 9 start: Bar 9, beat 1, bars 9-10: clean, recovered, broken, recovered, notSure
+        ode-to-joy 13 start: Bar 13, beat 1, bars 13-14: clean, recovered, broken, recovered, notSure
+        ode-to-joy 5 join: Bar 5, beat 1, bars 4-6: clean, recovered, broken, recovered, notSure
+        ode-to-joy 9 join: Bar 9, beat 1, bars 8-10: clean, recovered, broken, recovered, notSure
+        ode-to-joy 13 join: Bar 13, beat 1, bars 12-14: clean, recovered, broken, recovered, notSure
         """
 
     @Test func aChangedRuleRaisesTheNumber() {
-        let results = Self.results(song: SongLibrary.loadBundled().songs.first { $0.id == PilotPiece.starter }!)
+        let songs = SongLibrary.loadBundled().songs
+        var results = Self.results(song: songs.first { $0.id == PilotPiece.starter }!)
+        for id in ["gymnopedie-1", "gymnopedie-3", "fur-elise", "ode-to-joy"] { results += "\n" + Self.results(everyPhraseOf: songs.first { $0.id == id }!) }
         #expect(results == Self.expected, """
             The rules judge these takes differently now. Count up PassageTeacher.rules, or saved takes keep their old results. \
             Then set expectedRules to the new number and copy the new results to expected.
@@ -73,6 +131,38 @@ struct PassageRulesTests {
         keys.enumerated().map { (indices.contains($0) ? 71 : $1.note, $1.time) }
     }
 
+    /// Five takes at each phrase of a song: clean, one wrong key, two and a stop, two and then played on, and a stop with a
+    /// replay of the bar. In front the place they count for and its exercise.
+    private static func results(everyPhraseOf score: Score) -> String {
+        let beats = PassageTeacher.starts(in: score)
+        var lines: [String] = []
+        for entry in Attempt.Entry.allCases {
+            for beat in beats {
+                let bar = score.bar(atBeat: beat)
+                let bars = max(1, entry == .start ? bar : bar - 2)...min(score.barCount, bar + 4)
+                let moments = ScoreMoment.moments(in: score, bars: bars, hands: .both)
+                guard entry == .start || bars.lowerBound < bar, let first = moments.firstIndex(where: { $0.start >= beat }) else { continue }
+                func keys(_ moments: ArraySlice<ScoreMoment>, at time: Int = 0) -> [Key] {
+                    moments.flatMap { moment in moment.notes.sorted().map { ($0, time + Int((moment.start - moments.first!.start) * 1200)) } }
+                }
+                let before = keys(moments[..<first]), from = keys(moments[first...], at: Int((beat - moments[0].start) * 1200))
+                let wrong: [Key] = [(105, from[0].time), (106, from[0].time + 300)]
+                let late = from.map { (note: $0.note, time: $0.time + 1000) }
+                // Stops after the first key, and plays the bar again up to there.
+                let again = moments.firstIndex { score.bar(atBeat: $0.start) == bar }!
+                let replay = [from[0]] + keys(moments[again...], at: from[0].time + 1500).prefix(keys(moments[again..<first]).count + 1)
+                let results = [before + from, before + wrong.prefix(1) + late, before + wrong, before + wrong + late, before + replay].map { keys in
+                    var take = Take(scoreID: score.id, date: .distantPast, bars: bars, hands: .both, tempo: nil, isExercise: false)
+                    take.presses = keys.map { .init(note: $0.note, time: $0.time, source: .midi) }
+                    return PassageTeacher.attempts(in: take, score: score).first { $0.start(in: score) == beat }
+                }
+                let place = results[0].map { "\($0.place.caption(in: score)), bars \($0.place.bars.lowerBound)-\($0.place.bars.upperBound)" } ?? "none"
+                lines.append("\(score.id) \(bar) \(entry): \(place): " + results.map { $0.map { "\($0.result)" } ?? "-" }.joined(separator: ", "))
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private static func results(song: Score) -> String {
         var lines: [String] = []
         func judge(_ name: String, _ keys: [Key], bars: ClosedRange<Int>, at places: [Int], score: Score? = nil,
@@ -87,7 +177,7 @@ struct PassageRulesTests {
 
         // Into bar 9, which begins with key 11 after a note of 4 beats.
         let join = keys(opening + middle + opening)
-        judge("clean join", join, bars: 5...16, at: PassageTeacher.bars)
+        judge("clean join", join, bars: 5...16, at: [9, 13])
         for (name, extra) in [("2.4", 2400), ("2.6", 2600), ("14.9", 14_900), ("15.1", 15_100)] {
             judge("wait \(name) s", wait(extra, before: 11, in: join), bars: 5...16, at: [9])
         }

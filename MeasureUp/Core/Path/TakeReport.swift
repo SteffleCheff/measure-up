@@ -1,23 +1,28 @@
 import Foundation
 
 /// One recorded take as the developer inspector shows it. Calculated from the saved takes, never stored.
-struct TakeReport: Identifiable {
+nonisolated struct TakeReport: Identifiable {
     struct Passage: Identifiable {
         /// Where the phrase starts: two phrases can start in one bar.
         let id: Double
         let attempt: Attempt
         /// "Would offer · …" or "Silent · …".
         let decision: String
-        /// Recovered attempts at this bar, up to and including this take.
+        /// Recovered attempts at this place, up to and including this take.
         let recovered: Int
+        /// "Bar 9", or "Bar 15, beat 3" for a phrase that starts inside its bar.
+        let name: String
+        /// The place that this one counts for, when it has the same music.
+        let sameAs: String?
 
-        var title: String { "Bar \(attempt.bar) · \(attempt.entry.name) · \(attempt.result.name)" }
-        var recoveredLine: String { "Recovered at bar \(attempt.bar) so far · \(recovered)" }
+        var title: String { "\(name) · \(attempt.entry.name) · \(attempt.result.name)" }
+        var recoveredLine: String { "Recovered at bar \(attempt.place.bar) so far · \(recovered)" }
     }
 
     let take: Take
     /// The take before this one, which decides whether a key before the start was left over from it.
     let previous: Take?
+    let isTooLong: Bool
     let passages: [Passage]
     /// The offer that is due after this take, when none of its passages shows it.
     let outstanding: String?
@@ -26,7 +31,7 @@ struct TakeReport: Identifiable {
 
     /// Why the rules leave this take out, if they do.
     var notJudged: String? {
-        let reason = take.isExercise ? "Exercise" : take.tempo != nil ? "Practice in time" : take.hands != .both ? "One hand" : nil
+        let reason = isTooLong ? "Too long" : take.isExercise ? "Exercise" : take.tempo != nil ? "Practice in time" : take.hands != .both ? "One hand" : nil
         return reason.map { "Not judged · \($0)" }
     }
 
@@ -45,11 +50,10 @@ struct TakeReport: Identifiable {
     }
 
     /// Newest first. `takes` are in the order they were saved. Later takes do not change what an earlier one says.
-    static func reports(for takes: [Take], offers: [PassageOffer] = [], score: Score) -> [TakeReport] {
+    static func reports(for takes: [(take: Take, attempts: [Attempt])], offers: [PassageOffer] = [], score: Score) -> [TakeReport] {
         var history: [(attempt: Attempt, date: Date)] = []
         var previous: Take?
-        return takes.map { take in
-            let attempts = PassageTeacher.attempts(in: take, after: previous, score: score)
+        return takes.map { take, attempts in
             history += attempts.map { (attempt: $0, date: take.date) }
             let counted = history.filter { PassageTeacher.counts($0.attempt, on: $0.date, offers: offers, at: take.date) }.map(\.attempt)
             let offer = PassageTeacher.dueOffer(after: counted).map(offerLine)
@@ -59,16 +63,22 @@ struct TakeReport: Identifiable {
                 }.map(\.place.bars)
                 let declinedToday = PassageTeacher.isDeclined(attempt.place.bars, by: declined)
                 return Passage(id: attempt.start(in: score), attempt: attempt,
-                               decision: declinedToday && attempt.result == .broken ? "Silent · Declined today" : decision(on: attempt, after: counted),
-                               recovered: history.count { $0.attempt.place.bar == attempt.place.bar && $0.attempt.result == .recovered })
+                               decision: declinedToday && attempt.result == .broken ? "Silent · Declined today" : decision(on: attempt, after: counted, in: score),
+                               recovered: history.count { $0.attempt.place.bar == attempt.place.bar && $0.attempt.result == .recovered },
+                               name: name(Place(bar: attempt.bar, entry: attempt.entry, beat: attempt.beat), in: score),
+                               sameAs: attempt.repeats.map { "Same tune as " + name($0, in: score) })
             }
             defer { previous = take }
-            return TakeReport(take: take, previous: previous, passages: passages,
+            return TakeReport(take: take, previous: previous, isTooLong: PassageTeacher.isTooLong(take, in: score), passages: passages,
                               outstanding: passages.contains { $0.decision == offer } ? nil : offer)
         }.reversed()
     }
 
-    private static func decision(on attempt: Attempt, after history: [Attempt]) -> String {
+    static func name(_ place: Place, in score: Score) -> String {
+        place.beat == nil ? "Bar \(place.bar)" : place.caption(in: score)
+    }
+
+    private static func decision(on attempt: Attempt, after history: [Attempt], in score: Score) -> String {
         switch attempt.result {
         case .clean: return "Silent · Clean"
         case .recovered: return "Silent · Recovered"
@@ -79,13 +89,13 @@ struct TakeReport: Identifiable {
         guard PassageTeacher.dueOffer(after: same) != nil, let due = PassageTeacher.dueOffer(after: history) else {
             return "Silent · First break"
         }
-        if due.bar != attempt.place.bar { return "Silent · Bar \(due.bar) first" }
+        if due.bar != attempt.place.bar || due.beat != attempt.place.beat { return "Silent · \(name(due, in: score)) first" }
         if due.entry != attempt.entry { return "Silent · \(due.entry.name) first" }
         return offerLine(due)
     }
 
     private static func offerLine(_ place: Place) -> String {
-        "Would offer · Practise bars \(place.bars.lowerBound)–\(place.bars.upperBound)"
+        "Would offer · " + PracticeTeacher.title(place.bars)
     }
 
     /// The take and how it was judged, to keep as a test take.
@@ -111,7 +121,7 @@ struct TakeReport: Identifiable {
     }
 }
 
-extension PassageOffer {
+nonisolated extension PassageOffer {
     /// What happened to the offer, for the developer inspector.
     var history: [String] {
         let day = { (date: Date) in date.formatted(.dateTime.day().month(.abbreviated)) }
@@ -121,7 +131,7 @@ extension PassageOffer {
     }
 }
 
-extension Attempt.Entry {
+nonisolated extension Attempt.Entry {
     var name: String {
         switch self {
         case .start: "Start"
@@ -130,7 +140,7 @@ extension Attempt.Entry {
     }
 }
 
-extension Attempt.Result {
+nonisolated extension Attempt.Result {
     var name: String {
         switch self {
         case .clean: "Clean"
@@ -141,7 +151,7 @@ extension Attempt.Result {
     }
 }
 
-extension Attempt {
+nonisolated extension Attempt {
     /// The reason in plain words.
     var explanation: String {
         switch reason {
