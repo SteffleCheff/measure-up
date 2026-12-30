@@ -38,15 +38,41 @@ struct PlayedKeys: Hashable {
         return keys
     }
 
-    /// Where a wrong `note` shows red, apart from the marks of a try. In time the on-screen keyboard shows every one.
-    /// The sheet, and both with the microphone, only where one note is due and one was heard.
-    /// In time a late key of the chord `before` must not show against the next beat.
+    /// One short flash. A new cursor position must never inherit the previous mistake.
+    struct Flash {
+        let strike: NoteInput.NoteOn
+        let beat: Double
+        let onSheet: Bool
+
+        func note(at cursor: Double?) -> Int? { cursor == beat ? strike.note : nil }
+    }
+
+    /// A second pitch discredits the first microphone guess even if the follower accepts the second.
+    struct Feedback {
+        var flash: Flash?
+        private var lastHeard = Date.distantPast
+
+        mutating func heardSeveral(_ strike: NoteInput.NoteOn) -> Bool {
+            guard strike.source == .microphone else { return false }
+            // Pitches reported less than a tenth of a second apart may be one chord or noise.
+            let several = strike.time.timeIntervalSince(lastHeard) < 0.1
+            lastHeard = strike.time
+            if several && flash?.strike.source == .microphone { flash = nil }
+            return several
+        }
+    }
+
+    /// Only a single, unambiguous microphone pitch can flash. In time MIDI and screen keys
+    /// still flash on the keyboard when the sheet cannot place them against one note.
     static func redNote(_ note: Int, inTime: Bool, microphone: Bool, heardSeveral: Bool,
                         due: ScoreMoment?, before: ScoreMoment?) -> (keyboard: Bool, sheet: Bool) {
         let isLate = before.map { $0.notes.count > 1 && $0.notes.contains(note) } ?? false
-        // At my pace MIDI and the screen keys have their marks instead.
-        let sheet = (inTime || microphone) && !heardSeveral && due?.notes.count == 1 && !isLate
-        return (inTime || sheet, sheet)
+        let single = due?.notes.count == 1 && !isLate
+        if microphone {
+            let show = single && !heardSeveral
+            return (show, show)
+        }
+        return (inTime, inTime && single)
     }
 
     /// What VoiceOver says once the keys pause, the pitches low to high, spelled as they are on the sheet.

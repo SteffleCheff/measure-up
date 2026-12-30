@@ -139,6 +139,39 @@ struct PlayedKeysTests {
         #expect(play(chord + [(67, 0.3)], in: score()).0.moment.start == 2)
     }
 
+    @Test func aFlashCannotFollowTheCursorFromASingleNoteToAChord() {
+        let single = ScoreMoment(start: 0, events: [ScoreEvent(start: 0, beats: 0.5, midi: [67], hand: .right, finger: nil)])
+        let chord = ScoreMoment(start: 0.5, events: [ScoreEvent(start: 0.5, beats: 1, midi: [60, 64, 67], hand: .right, finger: nil)])
+        let follower = BeatFollower(moments: [single, chord], secondsPerBeat: 0.5, barLengths: [4], firstBeat: 0)
+        follower.start(at: time)
+        let strike = NoteInput.NoteOn(id: 1, note: 62, velocity: 80, source: .screen, held: [62], time: time + 2)
+        follower.noteOn(strike.note, at: strike.time)
+        let flash = PlayedKeys.Flash(strike: strike, beat: single.start, onSheet: true)
+        #expect(flash.note(at: single.start) == 62)
+        // The chord begins 250 ms later, while the 600 ms timer is still running.
+        #expect(flash.note(at: chord.start) == nil)
+        #expect(flash.note(at: nil) == nil)
+        #expect(follower.wrongNotesByMoment == [1, 0])
+    }
+
+    @Test func aSecondMicrophonePitchWithdrawsTheFirstGuessEvenWhenCorrect() {
+        var feedback = PlayedKeys.Feedback()
+        let first = NoteInput.NoteOn(id: 1, note: 62, velocity: 80, source: .microphone, held: [62], time: time)
+        let second = NoteInput.NoteOn(id: 2, note: 67, velocity: 80, source: .microphone, held: [67], time: time + 0.05)
+        let single = ScoreMoment.moments(in: score([67]), bars: 1...1, hands: .both)[0]
+        let follower = BeatFollower(moments: [single], secondsPerBeat: 0.5, barLengths: [4], firstBeat: 0)
+        follower.start(at: time - 2)
+        follower.noteOn(first.note, at: first.time)
+        let firstAmbiguous = feedback.heardSeveral(first)
+        #expect(!firstAmbiguous && follower.lastWrongNote == first.note)
+        feedback.flash = PlayedKeys.Flash(strike: first, beat: 0, onSheet: true)
+        follower.noteOn(second.note, at: second.time)
+        let secondAmbiguous = feedback.heardSeveral(second)
+        #expect(secondAmbiguous && follower.lastWrongNote == nil)
+        #expect(follower.marks == [.onTime] && follower.wrongNotes == 1)
+        #expect(feedback.flash == nil)
+    }
+
     /// In time and with the microphone there is at most the one red note, and none on the sheet where a chord is due.
     @Test func theRedNoteOnKeyboardAndSheet() {
         let chord = ScoreMoment.moments(in: score(), bars: 1...1, hands: .both)[0]
@@ -153,7 +186,10 @@ struct PlayedKeysTests {
         #expect(red(inTime: true, due: single, before: chord) == [true, true])
         // A late key of the chord before.
         #expect(red(60, inTime: true, due: single, before: chord) == [true, false])
-        #expect(red(inTime: true, microphone: true, several: true, due: single) == [true, false])
+        #expect(red(inTime: true, microphone: true, several: true, due: single) == [false, false])
+        #expect(red(inTime: true, microphone: true, due: chord) == [false, false])
+        #expect(red(60, inTime: true, microphone: true, due: single, before: chord) == [false, false])
+        #expect(red(inTime: true, microphone: true, due: single) == [true, true])
         // At my pace the marks of the try show MIDI and the screen keys.
         #expect(red(inTime: false, due: single) == [false, false])
         #expect(red(inTime: false, microphone: true, due: single) == [true, true])
