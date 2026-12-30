@@ -39,11 +39,12 @@ struct GrandStaffView: View {
             let layout = cache.layout(for: score)
             let lines = cache.systems(for: layout, width: geometry.size.width, spacing: spacing, barsPerLine: barsPerLine)
             let ranges = lines.map(\.bars)
-            let heights = lines.map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }
-            let evenHeight = showsWholeLines ? heights.max() : nil
-            // Where the phrase of the start line shows, unless the cursor leads.
+            let evenHeight = showsWholeLines ? lines.map { lineHeight(of: $0.bars, layout: layout, spacing: $0.spacing) }.max() : nil
+            // Only measure the lines around the offer. During play the cursor leads.
             let phrase = cursor == nil ? startLine.flatMap {
-                Self.topLine(toShow: score.bar(atBeat: $0), lines: ranges, heights: heights, in: geometry.size.height)
+                Self.topLine(toShow: score.bar(atBeat: $0), lines: ranges, in: geometry.size.height) { index in
+                    evenHeight ?? lineHeight(of: lines[index].bars, layout: layout, spacing: lines[index].spacing)
+                }
             } : nil
             ScrollViewReader { proxy in
                 ScrollView {
@@ -102,10 +103,10 @@ struct GrandStaffView: View {
 
     /// The line to scroll to the top so that a bar shows with the bar before and after it, or the line of the bar itself where
     /// the view is too low for that.
-    static func topLine(toShow bar: Int, lines: [ClosedRange<Int>], heights: [CGFloat], in height: CGFloat) -> Int? {
+    static func topLine(toShow bar: Int, lines: [ClosedRange<Int>], in height: CGFloat, lineHeight: (Int) -> CGFloat) -> Int? {
         guard let line = lines.firstIndex(where: { $0.contains(bar) }) else { return nil }
         let before = lines.firstIndex { $0.contains(bar - 1) } ?? line, after = lines.firstIndex { $0.contains(bar + 1) } ?? line
-        return heights[before...after].reduce(0, +) <= height ? before : line
+        return (before...after).map(lineHeight).reduce(0, +) <= height ? before : line
     }
 
     private func scroll(_ proxy: ScrollViewProxy, lines: [ClosedRange<Int>], phrase: Int?, animated: Bool) {

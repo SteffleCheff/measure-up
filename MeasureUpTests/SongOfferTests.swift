@@ -99,13 +99,22 @@ struct SongOfferTests {
     /// The sheet opens with the bar before the phrase at the top, or in a low view with the phrase itself.
     @Test func theSheetOpensAtTheOffer() {
         let lines = [1...2, 3...4, 5...6, 7...8], heights: [CGFloat] = [150, 170, 160, 150]
-        func top(_ bar: Int, in height: CGFloat) -> Int? { GrandStaffView.topLine(toShow: bar, lines: lines, heights: heights, in: height) }
+        func top(_ bar: Int, in height: CGFloat) -> Int? { GrandStaffView.topLine(toShow: bar, lines: lines, in: height) { heights[$0] } }
         #expect(top(5, in: 500) == 1)
         #expect(top(5, in: 300) == 2)
         #expect(top(4, in: 330) == 1)
         #expect(top(1, in: 500) == 0)
         #expect(top(8, in: 500) == 3)
         #expect(top(9, in: 500) == nil)
+
+        // Dense music can put each bar on its own line. Only those three lines need measuring.
+        var measured: [Int] = []
+        let dense = GrandStaffView.topLine(toShow: 5, lines: (1...8).map { $0...$0 }, in: 450) { index in
+            measured.append(index)
+            return 150
+        }
+        #expect(dense == 3)
+        #expect(measured == [3, 4, 5])
     }
 
     // MARK: Which phrases
