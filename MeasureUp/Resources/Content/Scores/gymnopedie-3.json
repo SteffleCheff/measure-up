@@ -37,6 +37,16 @@
     {"kind": "diminuendo", "start": 156, "end": 162},
     {"kind": "pp", "start": 166}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 12, "sure": true},
+    {"start": 27, "sure": true},
+    {"start": 40, "sure": true},
+    {"start": 60, "sure": true},
+    {"start": 90, "sure": true},
+    {"start": 126, "sure": true},
+    {"start": 144, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 3, "midi": [45], "hand": "L", "voice": 2},
     {"start": 1, "beats": 2, "midi": [60, 64, 69], "hand": "L", "staff": "R"},

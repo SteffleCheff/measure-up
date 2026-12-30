@@ -25,7 +25,8 @@ struct MeasureUpApp: App {
 }
 
 /// Builds the shared services once. The launch argument `-uiTesting` starts with empty settings, an in-memory store,
-/// no imported songs and no sound. Add `-withImportedSong` for one imported song, a copy of Ode to Joy, and
+/// no imported songs and no sound. Add `-withImportedSong` for one imported song, a copy of Ode to Joy
+/// or of the song after `-importedCopyOf`, and
 /// `-withHistory` for two earlier days of practice, and `-withPassedRound` for a round today that passed the treble clef.
 /// `-withLearned` has learned stages 1 and 2 and seven things of stage 3. It skips the onboarding; `-withOnboarding` shows it.
 @MainActor @Observable
@@ -62,14 +63,15 @@ final class AppEnvironment {
         noteInput.sound = sound
         if Self.isUITesting {
             try? FileManager.default.removeItem(at: Self.importedSongs)
-            try? FileManager.default.removeItem(at: TakeRecorder.standardFile)
-            try? FileManager.default.removeItem(at: TakeRecorder.offersFile(beside: TakeRecorder.standardFile))
+            try? FileManager.default.removeItem(at: TakeRecorder.folder)
         }
         library.addImported(from: Self.importedSongs)
         // After the songs are loaded, because saving adds the song to the library.
-        if Self.isUITesting, CommandLine.arguments.contains("-withImportedSong"), var song = library.songs.first(where: { $0.id == "ode-to-joy" }) {
-            song.id = "imported-ode-to-joy"
+        if Self.isUITesting, CommandLine.arguments.contains("-withImportedSong"),
+           var song = library.songs.first(where: { $0.id == UserDefaults.standard.string(forKey: "importedCopyOf") ?? "ode-to-joy" }) {
+            song.id = "imported-\(song.id)"
             song.composer = ""
+            song.importedAt = .now
             try? saveImportedSong(song)
         }
         if Self.isUITesting, CommandLine.arguments.contains("-withHistory") {
@@ -125,6 +127,7 @@ final class AppEnvironment {
 
     func deleteImportedSong(_ score: Score) throws {
         try FileManager.default.removeItem(at: Self.importedSongs.appending(path: "\(score.id).json"))
+        TakeRecorder(score: score).deleteAll()
         library.removeImported(score)
     }
 }

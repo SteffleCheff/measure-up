@@ -109,12 +109,17 @@ struct SongPracticeView: View {
     @State private var recorded = false
     @State private var earlier = PhraseMemory()
     @State private var recorder: TakeRecorder
+    /// Waits with the result card until the teacher judged the take, so the card never changes its suggestion.
+    @State private var showing: Task<Void, Never>?
 
     private var pilot: PilotPiece? { settings.guided ? PilotPiece(score: score) : nil }
     @State private var player = ScorePlayer()
     /// Plays the hand the learner is not practising, in time with them.
     @State private var accompaniment = ScorePlayer()
-    @State private var flashedNote: Int?
+    @State private var feedback = PlayedKeys.Feedback()
+    /// At my pace: the last try from MIDI or the screen keys, and whether it still shows.
+    @State private var playedKeys: PlayedKeys?
+    @State private var showsPlayedKeys = false
     /// In time only: the current run, its tempo (Slower lowers it), and the time the screen last showed.
     @State private var beatFollower: BeatFollower?
     @State private var tempo: Double
@@ -156,8 +161,8 @@ struct SongPracticeView: View {
     }
 
     private var canInspect: Bool { showInspector }
-    /// Guided practice, and every way of playing the piece whose takes are recorded.
-    private var hasInspector: Bool { canInspect && (pilot != nil || score.id == PilotPiece.starter) }
+    /// Guided practice, and every way of playing a song whose takes are recorded.
+    private var hasInspector: Bool { canInspect && (pilot != nil || PassageTeacher.teaches(score)) }
     /// The inspector stands beside the music on an iPad, and is a sheet on a phone or in a narrow window.
     private var showsDrawer: Bool { horizontalSizeClass == .regular && verticalSizeClass == .regular }
     private var hasPianoInput: Bool { midi.isConnected || microphone.isListening }
@@ -198,12 +203,21 @@ struct SongPracticeView: View {
         .onChange(of: canInspect) { if !canInspect { inspecting = false } }
         .onChange(of: midi.sources) { shortcuts.reset(); interrupt() }
         .onChange(of: scenePhase) { if scenePhase == .background { recorder.end(.background, usedHints: usedHints) } }
+        .task(id: playedKeys?.lastStrike) {
+            guard playedKeys != nil else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            // The next key cancels this, so only a pause is spoken and no old try is.
+            guard !Task.isCancelled, let playedKeys else { return }
+            showsPlayedKeys = false
+            AccessibilityNotification.Announcement(playedKeys.announcement(in: score)).post()
+        }
         .task(id: follower.isFinished) {
             guard follower.isFinished, settings.repeats, !settings.inTime else { return }
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { restart() }
         }
         .onAppear {
+            recorder.load()
             earlier = pilot?.memory() ?? PhraseMemory()
             if traces.isEmpty { explainStart() }
             // The screenshots and UI tests open a song by launch argument, with its settings open or not, and only once.
@@ -213,6 +227,7 @@ struct SongPracticeView: View {
         }
         .onDisappear {
             recorder.end(.left, usedHints: usedHints)
+            skipCard()
             saveGuidedAttempt()
             player.stop()
             accompaniment.stop()
@@ -229,8 +244,7 @@ struct SongPracticeView: View {
             guard isFinished, !settings.inTime else { return }
             recorder.end(.finished, usedHints: usedHints)
             recordRun(cleanBars: follower.cleanBars(in: score), tempo: nil)
-            show(RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection,
-                           declined: recorder.declinedBars()))
+            show(paceReport)
         }
         .onChange(of: beatFollower?.isFinished == true) { _, isFinished in
             guard isFinished, let beatFollower else { return }
@@ -245,7 +259,7 @@ struct SongPracticeView: View {
         VStack(spacing: 0) {
             if let decision, let visibleReport {
                 if showsFallingNotes { fallingNotes } else { sheet }
-                GuidedResult(decision: decision, summary: offered ? shortPassage : resultSummary(visibleReport),
+                GuidedResult(decision: decision, summary: resultCaption(visibleReport),
                              decline: decline,
                              focused: wholePassage != nil, timed: settings.inTime,
                              accept: { accept(decision.action) },
@@ -277,6 +291,14 @@ struct SongPracticeView: View {
         }.frame(maxWidth: .infinity)
     }
 
+    private func resultCaption(_ result: RunReport) -> String {
+        // The words for Au clair de la lune name the bar themselves.
+        if let place = offer?.place, score.id != PilotPiece.starter {
+            return place.caption(in: score) + (recorder.isElsewhere(place) ? " · Same tune" : "")
+        }
+        return offered ? shortPassage : resultSummary(result)
+    }
+
     private func resultSummary(_ result: RunReport) -> String {
         if heardMicrophone { return shortPassage }
         if let timing = result.timing {
@@ -288,7 +310,7 @@ struct SongPracticeView: View {
     private var inspector: some View {
         TeacherInspector(traces: traces, passage: passage, input: inputName ?? "none yet",
                          evidence: liveEvidence,
-                         recorder: score.id == PilotPiece.starter ? recorder : nil, close: { inspecting = false })
+                         recorder: PassageTeacher.teaches(score) ? recorder : nil, close: { inspecting = false })
     }
 
     private var liveEvidence: String {
@@ -332,14 +354,24 @@ struct SongPracticeView: View {
                    usedHints: usedHints)
     }
 
+    private var paceReport: RunReport {
+        RunReport(bars: settings.bars, mistakes: follower.mistakes(in: score), worstSection: worstSection, declined: recorder.declinedBars())
+    }
+
     /// The section of the finished run to practise, also when the song is played without the teacher.
     private var worstSection: ClosedRange<Int>? {
         PilotPiece(score: score).flatMap { PracticeTeacher.worstSection(piece: $0, hands: settings.hands, run: finishedRun,
                                                                             declined: recorder.declinedBars()) }?.phrase.bars
     }
 
-    private func evaluate() {
-        guard let pilot else { return }
+    /// A part of an imported song, picked on its page. It has no guided practice, so a card comes only with an offer.
+    private var isImportedSection: Bool { score.importedAt != nil && settings.bars != 1...score.barCount }
+
+    private func evaluate(offer place: Place?) {
+        guard let pilot else {
+            if let place, !finishedRun.uncertain { suggestExercise(place) }
+            return
+        }
         var run = finishedRun
         if !settings.inTime && !heardMicrophone {
             let replaced = PassageTeacher.replacedBeats(in: score, hands: settings.hands, inTime: false)
@@ -347,7 +379,6 @@ struct SongPracticeView: View {
         }
         let previous = TeacherRun.previous(for: score.id)
         let focused = wholePassage != nil
-        let place = focused ? recorder.openOffer(practising: settings.bars) : recorder.dueOffer()
         let comparable = previous.map { $0.hands == run.hands && $0.tempo == run.tempo && $0.sufficient } ?? false
         evidence = "\(run.matched)/\(run.total) matched · \(run.issues.count) flagged · " + (comparable ? "Prior take comparable" : "No comparable prior take")
         if let beat = run.issues.keys.sorted().first, let issue = run.issues[beat] {
@@ -365,6 +396,19 @@ struct SongPracticeView: View {
             }
         }
         suggest(run, previous: previous, offer: place)
+    }
+
+    /// In an imported song: offers the exercise, or says what comes after it.
+    private func suggestExercise(_ place: Place) {
+        if wholePassage == nil {
+            decision = PracticeTeacher.exercise(place, in: score)
+            recorder.offered(place)
+            offer = (place, finishedRun, nil)
+            offered = true
+        } else {
+            decision = PracticeTeacher.afterExercise(finishedRun, offered: true)
+            if decision?.action == .connect { recorder.exercised(place) }
+        }
     }
 
     /// Picks the next step and keeps it for Home and the bookmark. "Not now" comes here again for the same take.
@@ -389,7 +433,7 @@ struct SongPracticeView: View {
                 journal.save(score.id)
             }
         } else {
-            let offers = place.map { recommendation == PracticeTeacher.exercise($0) } ?? false
+            let offers = place.map { recommendation == PracticeTeacher.exercise($0, in: score) } ?? false
             var journal = PieceJournal.read(score.id)
             let clean = beatFollower?.cleanBars(in: score) ?? follower.cleanBars(in: score)
             journal.record(settings, score: score, run: run, decision: recommendation, cleanBars: clean)
@@ -427,7 +471,12 @@ struct SongPracticeView: View {
         recorder.declined(shown.place)
         trace("Not now", "Declined by the learner. Silent for the rest of the day.", at: shown.place.bar)
         offer = nil
-        suggest(shown.run, previous: shown.previous, offer: nil)
+        if pilot == nil {
+            decision = nil
+            report = paceReport
+        } else {
+            suggest(shown.run, previous: shown.previous, offer: nil)
+        }
     }
 
     private func isolate(_ line: PilotPhrase, hand: Hands) {
@@ -480,8 +529,29 @@ struct SongPracticeView: View {
     }
 
     private func show(_ report: RunReport) {
-        evaluate()
-        withAnimation(.easeOut(duration: 0.2)) { self.report = report }
+        func reveal(offer: Place?) {
+            showing = nil
+            evaluate(offer: offer)
+            withAnimation(.easeOut(duration: 0.2)) { self.report = report }
+        }
+        guard wholePassage == nil else { return reveal(offer: recorder.openOffer(practising: settings.bars)) }
+        // Nothing is offered in time or for one hand.
+        guard PassageTeacher.teaches(score), pilot != nil || isImportedSection, !settings.inTime, settings.hands == .both else {
+            return reveal(offer: nil)
+        }
+        showing = Task {
+            await recorder.settled()
+            if !Task.isCancelled { reveal(offer: recorder.dueOffer()) }
+        }
+    }
+
+    /// The learner left or started again before the card came: the run still counts, its next step is kept, and an offer waits
+    /// for the next result.
+    private func skipCard() {
+        guard let showing else { return }
+        showing.cancel()
+        self.showing = nil
+        evaluate(offer: nil)
     }
 
     /// Saves the run and the skills of the path it passes.
@@ -725,8 +795,9 @@ struct SongPracticeView: View {
 
     /// The sheet music on a page of its own.
     private var sheet: some View {
-        GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor, playedBefore: playedBefore,
-                       wrongNote: flashedNote, marks: marks,
+        GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor,
+                       startLine: offer.map { $0.place.beat ?? score.startBeat(ofBar: $0.place.bar) }, playedBefore: playedBefore,
+                       wrongNote: feedback.flash?.onSheet == true ? feedback.flash?.note(at: cursor) : nil, playedKeys: shownKeys, marks: marks,
                        circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
                        spacing: staffSpacing, barsPerLine: isCompactHeight ? 4 : horizontalSizeClass == .regular ? (isLandscape ? 6 : 4) : 3)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
@@ -770,12 +841,15 @@ struct SongPracticeView: View {
         PianoKeyboardView.wideRange(covering: score.events.flatMap(\.midi))
     }
 
+    private var shownKeys: PlayedKeys? { showsPlayedKeys ? playedKeys : nil }
+
     private var keyboard: some View {
         let events = hintsHidden ? [] : targetMoment?.events ?? []
         return PianoKeyboardView(range: keyboardRange, targetNotes: hintsHidden ? [] : targetMoment?.notes ?? [], targetID: targetMoment?.start,
                                  leftHandNotes: Set(events.filter { $0.hand == .left }.flatMap(\.midi)),
                                  fingers: showsFingers ? fingers(of: events) : [:],
-                                 wrongNotes: flashedNote.map { [$0] } ?? [], showLabels: true)
+                                 wrongNotes: (shownKeys?.extras ?? []).union(feedback.flash?.note(at: cursor).map { [$0] } ?? []),
+                                 matchedNotes: shownKeys?.matched ?? [], showLabels: true)
             .frame(height: isCompactHeight ? 68 : horizontalSizeClass == .regular ? (isLandscape ? 150 : 230) : 128)
             .padding(.horizontal, isCompactHeight ? 12 : 16)
             .padding(.bottom, 8)
@@ -965,7 +1039,6 @@ struct SongPracticeView: View {
             self.settings = settings
             tempo = settings.tempo
             beatFollower = nil
-            flashedNote = nil
             report = nil
             wholePassage = nil
             follower = ScoreFollower(score: score, bars: settings.bars, hands: settings.hands)
@@ -1010,7 +1083,6 @@ struct SongPracticeView: View {
         withAnimation(.easeOut(duration: 0.2)) {
             follower.restart()
             explainStart()
-            flashedNote = nil
             if !settings.repeats { report = nil }
         }
     }
@@ -1072,13 +1144,22 @@ struct SongPracticeView: View {
 
     /// The learner stopped to do something else, so the next gap is not a hesitation.
     private func interrupt() {
+        clearPlayedKeys()
         flow.interrupt()
         recorder.interrupt()
     }
 
+    private func clearPlayedKeys() {
+        feedback = PlayedKeys.Feedback()
+        playedKeys = nil
+        showsPlayedKeys = false
+    }
+
     /// Also ends the open take: whatever starts a passage again comes through here.
     private func clearAttempt() {
+        clearPlayedKeys()
         recorder.end(.restarted, usedHints: usedHints)
+        skipCard()
         recorded = false
         flow = PhraseFlow()
         evidence = ""
@@ -1144,11 +1225,11 @@ struct SongPracticeView: View {
             restart()
         }
         guard settings.inTime ? isBeatRunning : !follower.isFinished else {
-            if score.id == PilotPiece.starter && visibleReport != nil { input.keepForTake(noteOn) }
+            if PassageTeacher.teaches(score) && (visibleReport != nil || showing != nil) { input.keepForTake(noteOn) }
             return
         }
         record(noteOn)
-        if settings.guided {
+        if settings.guided || PassageTeacher.teaches(score) {
             switch noteOn.source {
             case .screen: inputName = "Screen"
             case .microphone: inputName = "Microphone"; heardMicrophone = true
@@ -1157,10 +1238,14 @@ struct SongPracticeView: View {
         }
         if !hintsHidden && (showsFallingNotes || showNoteNames || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
         let wrongNote: Int?
+        let wrongMoment: ScoreMoment?
+        let previousMoment: ScoreMoment?
         if settings.inTime {
             guard let beatFollower, !beatFollower.isFinished else { return }
-            beatFollower.noteOn(note, at: noteOn.time)
+            let index = beatFollower.noteOn(note, at: noteOn.time)
             wrongNote = beatFollower.lastWrongNote
+            wrongMoment = index.map { beatFollower.moments[$0] }
+            previousMoment = index.flatMap { $0 > 0 ? beatFollower.moments[$0 - 1] : nil }
         } else {
             guard !follower.isFinished else { return }
             player.stop()
@@ -1169,6 +1254,12 @@ struct SongPracticeView: View {
             let previousIndex = follower.currentIndex
             withAnimation(.easeOut(duration: 0.2)) { follower.noteOn(note, held: noteOn.held, at: noteOn.time) }
             wrongNote = follower.lastWrongNote
+            wrongMoment = follower.current
+            previousMoment = nil
+            if let played, noteOn.source != .microphone {
+                playedKeys = PlayedKeys.after(noteOn, at: played, completed: follower.currentIndex != previousIndex, previous: playedKeys)
+                showsPlayedKeys = true
+            }
             if let played, let pilot {
                 let bar = score.bar(atBeat: played.start)
                 if follower.currentIndex != previousIndex {
@@ -1201,18 +1292,21 @@ struct SongPracticeView: View {
                 accompanyOnwards(from: played.start, hand: accompanyingHand)
             }
         }
+        let heardSeveral = feedback.heardSeveral(noteOn)
         guard wrongNote == note, !(settings.guided && (settings.inTime || heardMicrophone)) else { return }
-        flashedNote = note
         Haptics.tap()
+        guard let wrongMoment, let flash = PlayedKeys.Flash(strike: noteOn, at: wrongMoment, after: previousMoment,
+                                                            inTime: settings.inTime, heardSeveral: heardSeveral) else { return }
+        feedback.flash = flash
         Task {
             try? await Task.sleep(for: .milliseconds(600))
-            if flashedNote == note { flashedNote = nil }
+            if feedback.flash?.strike.id == noteOn.id { feedback.flash = nil }
         }
     }
 
-    /// Keeps every key of the teacher piece, also those the follower ignores.
+    /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
-        guard score.id == PilotPiece.starter else { return }
+        guard PassageTeacher.teaches(score) else { return }
         recorder.record(noteOn, from: input, opening: Take(
             scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
             tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil))

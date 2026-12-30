@@ -16,6 +16,8 @@ struct PianoKeyboardView: View {
     var fingers: [Int: Int] = [:]
     /// Shown red, above pressed and target notes, e.g. a wrong answer.
     var wrongNotes: Set<Int> = []
+    /// Outlined in green: keys that matched the notes just played.
+    var matchedNotes: Set<Int> = []
     /// Keys below this note are tinted for the left hand, the others for the right.
     var splitsHandsAt: Int?
     var showLabels = false
@@ -126,6 +128,14 @@ struct PianoKeyboardView: View {
                             .padding(.horizontal, 2).padding(.bottom, 2)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
+                }
+            }
+            .overlay {
+                if matchedNotes.contains(note) {
+                    // The keys keep their colours in both looks, so the green follows the key: dark on ivory, light on ebony.
+                    // A dark edge inside keeps it apart from a gold pressed key.
+                    shape.strokeBorder(Color.keyBed, lineWidth: 4.5)
+                    shape.strokeBorder(isBlack ? Color(light: 0x86B37F, dark: 0x86B37F) : Color(light: 0x3F7A4A, dark: 0x3F7A4A), lineWidth: 3)
                 }
             }
             .overlay(alignment: .bottom) {

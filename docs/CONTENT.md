@@ -108,6 +108,8 @@ It must report no errors. Fix warnings unless there is a reason.
   phrase. The first one is the first note of the song, and each starts on a played note. Use
   `"sure": false` where it is a matter of taste. Without the list the app finds the phrases by rules,
   which miss many.
+  The practice teacher can offer an exercise at every start that is sure. When you change the notes of a
+  song, count up `PassageTeacher.rules`.
 - `difficulty`: optional, 1 to 4. The app computes a rough difficulty from the
   score to sort songs in the skill path. Set it only for a song the formula
   places clearly wrong.
