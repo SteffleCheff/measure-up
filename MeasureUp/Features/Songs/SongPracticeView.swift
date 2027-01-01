@@ -116,7 +116,10 @@ struct SongPracticeView: View {
     @State private var player = ScorePlayer()
     /// Plays the hand the learner is not practising, in time with them.
     @State private var accompaniment = ScorePlayer()
-    @State private var flashedNote: Int?
+    @State private var feedback = PlayedKeys.Feedback()
+    /// At my pace: the last try from MIDI or the screen keys, and whether it still shows.
+    @State private var playedKeys: PlayedKeys?
+    @State private var showsPlayedKeys = false
     /// In time only: the current run, its tempo (Slower lowers it), and the time the screen last showed.
     @State private var beatFollower: BeatFollower?
     @State private var tempo: Double
@@ -200,6 +203,14 @@ struct SongPracticeView: View {
         .onChange(of: canInspect) { if !canInspect { inspecting = false } }
         .onChange(of: midi.sources) { shortcuts.reset(); interrupt() }
         .onChange(of: scenePhase) { if scenePhase == .background { recorder.end(.background, usedHints: usedHints) } }
+        .task(id: playedKeys?.lastStrike) {
+            guard playedKeys != nil else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            // The next key cancels this, so only a pause is spoken and no old try is.
+            guard !Task.isCancelled, let playedKeys else { return }
+            showsPlayedKeys = false
+            AccessibilityNotification.Announcement(playedKeys.announcement(in: score)).post()
+        }
         .task(id: follower.isFinished) {
             guard follower.isFinished, settings.repeats, !settings.inTime else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -786,7 +797,7 @@ struct SongPracticeView: View {
     private var sheet: some View {
         GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor,
                        startLine: offer.map { $0.place.beat ?? score.startBeat(ofBar: $0.place.bar) }, playedBefore: playedBefore,
-                       wrongNote: flashedNote, marks: marks,
+                       wrongNote: feedback.flash?.onSheet == true ? feedback.flash?.note(at: cursor) : nil, playedKeys: shownKeys, marks: marks,
                        circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
                        spacing: staffSpacing, barsPerLine: isCompactHeight ? 4 : horizontalSizeClass == .regular ? (isLandscape ? 6 : 4) : 3)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
@@ -830,12 +841,15 @@ struct SongPracticeView: View {
         PianoKeyboardView.wideRange(covering: score.events.flatMap(\.midi))
     }
 
+    private var shownKeys: PlayedKeys? { showsPlayedKeys ? playedKeys : nil }
+
     private var keyboard: some View {
         let events = hintsHidden ? [] : targetMoment?.events ?? []
         return PianoKeyboardView(range: keyboardRange, targetNotes: hintsHidden ? [] : targetMoment?.notes ?? [], targetID: targetMoment?.start,
                                  leftHandNotes: Set(events.filter { $0.hand == .left }.flatMap(\.midi)),
                                  fingers: showsFingers ? fingers(of: events) : [:],
-                                 wrongNotes: flashedNote.map { [$0] } ?? [], showLabels: true)
+                                 wrongNotes: (shownKeys?.extras ?? []).union(feedback.flash?.note(at: cursor).map { [$0] } ?? []),
+                                 matchedNotes: shownKeys?.matched ?? [], showLabels: true)
             .frame(height: isCompactHeight ? 68 : horizontalSizeClass == .regular ? (isLandscape ? 150 : 230) : 128)
             .padding(.horizontal, isCompactHeight ? 12 : 16)
             .padding(.bottom, 8)
@@ -1025,7 +1039,6 @@ struct SongPracticeView: View {
             self.settings = settings
             tempo = settings.tempo
             beatFollower = nil
-            flashedNote = nil
             report = nil
             wholePassage = nil
             follower = ScoreFollower(score: score, bars: settings.bars, hands: settings.hands)
@@ -1070,7 +1083,6 @@ struct SongPracticeView: View {
         withAnimation(.easeOut(duration: 0.2)) {
             follower.restart()
             explainStart()
-            flashedNote = nil
             if !settings.repeats { report = nil }
         }
     }
@@ -1132,12 +1144,20 @@ struct SongPracticeView: View {
 
     /// The learner stopped to do something else, so the next gap is not a hesitation.
     private func interrupt() {
+        clearPlayedKeys()
         flow.interrupt()
         recorder.interrupt()
     }
 
+    private func clearPlayedKeys() {
+        feedback = PlayedKeys.Feedback()
+        playedKeys = nil
+        showsPlayedKeys = false
+    }
+
     /// Also ends the open take: whatever starts a passage again comes through here.
     private func clearAttempt() {
+        clearPlayedKeys()
         recorder.end(.restarted, usedHints: usedHints)
         skipCard()
         recorded = false
@@ -1218,10 +1238,14 @@ struct SongPracticeView: View {
         }
         if !hintsHidden && (showsFallingNotes || showNoteNames || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
         let wrongNote: Int?
+        let wrongMoment: ScoreMoment?
+        let previousMoment: ScoreMoment?
         if settings.inTime {
             guard let beatFollower, !beatFollower.isFinished else { return }
-            beatFollower.noteOn(note, at: noteOn.time)
+            let index = beatFollower.noteOn(note, at: noteOn.time)
             wrongNote = beatFollower.lastWrongNote
+            wrongMoment = index.map { beatFollower.moments[$0] }
+            previousMoment = index.flatMap { $0 > 0 ? beatFollower.moments[$0 - 1] : nil }
         } else {
             guard !follower.isFinished else { return }
             player.stop()
@@ -1230,6 +1254,12 @@ struct SongPracticeView: View {
             let previousIndex = follower.currentIndex
             withAnimation(.easeOut(duration: 0.2)) { follower.noteOn(note, held: noteOn.held, at: noteOn.time) }
             wrongNote = follower.lastWrongNote
+            wrongMoment = follower.current
+            previousMoment = nil
+            if let played, noteOn.source != .microphone {
+                playedKeys = PlayedKeys.after(noteOn, at: played, completed: follower.currentIndex != previousIndex, previous: playedKeys)
+                showsPlayedKeys = true
+            }
             if let played, let pilot {
                 let bar = score.bar(atBeat: played.start)
                 if follower.currentIndex != previousIndex {
@@ -1262,12 +1292,15 @@ struct SongPracticeView: View {
                 accompanyOnwards(from: played.start, hand: accompanyingHand)
             }
         }
+        let heardSeveral = feedback.heardSeveral(noteOn)
         guard wrongNote == note, !(settings.guided && (settings.inTime || heardMicrophone)) else { return }
-        flashedNote = note
         Haptics.tap()
+        guard let wrongMoment, let flash = PlayedKeys.Flash(strike: noteOn, at: wrongMoment, after: previousMoment,
+                                                            inTime: settings.inTime, heardSeveral: heardSeveral) else { return }
+        feedback.flash = flash
         Task {
             try? await Task.sleep(for: .milliseconds(600))
-            if flashedNote == note { flashedNote = nil }
+            if feedback.flash?.strike.id == noteOn.id { feedback.flash = nil }
         }
     }
 
