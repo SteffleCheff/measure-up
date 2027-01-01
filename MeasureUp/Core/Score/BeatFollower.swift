@@ -130,8 +130,10 @@ final class BeatFollower {
         return summary
     }
 
-    func noteOn(_ note: Int, at time: Date) {
-        guard startDate != nil, !isFinished else { return }
+    /// Returns the index charged with a wrong note, if any.
+    @discardableResult
+    func noteOn(_ note: Int, at time: Date) -> Int? {
+        guard startDate != nil, !isFinished else { return nil }
         let match = moments.indices
             .filter { marks[$0] == nil && moments[$0].notes.contains(note) && hits[$0][note] == nil }
             .compactMap { index in dueDate(of: index).map { (index, offset: time.timeIntervalSince($0)) } }
@@ -141,18 +143,19 @@ final class BeatFollower {
             let nearest = moments.indices.min { abs(time.timeIntervalSince(dueDate(of: $0)!)) < abs(time.timeIntervalSince(dueDate(of: $1)!)) }
             if let nearest { wrongNotesByMoment[nearest] += 1 }
             lastWrongNote = note
-            return
+            return nearest
         }
         lastWrongNote = nil
         hits[index][note] = time
-        guard moments[index].notes.isSubset(of: hits[index].keys) else { return }
+        guard moments[index].notes.isSubset(of: hits[index].keys) else { return nil }
         let first = hits[index].values.min()!
         guard time.timeIntervalSince(first) <= Self.chordSpread else {
             marks[index] = .missed
-            return
+            return nil
         }
         let offset = first.timeIntervalSince(dueDate(of: index)!)
         marks[index] = abs(offset) <= Self.onTimeBand ? .onTime : offset < 0 ? .early : .late
+        return nil
     }
 
     /// A note of two beats or more let go too early is marked missed. Half a beat of slack leaves room to lift before the next note.

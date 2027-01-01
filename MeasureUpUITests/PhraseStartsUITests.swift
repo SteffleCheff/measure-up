@@ -29,6 +29,66 @@ final class PhraseStartsUITests: XCTestCase {
         screenshot(app, "phrase-sections-two")
     }
 
+    /// Getting stuck twice at a start brings an exercise only after the learner confirmed that start.
+    @MainActor
+    func testAConfirmedStartGetsAnExercise() {
+        let app = launch(["-importedCopyOf", "au-clair-de-la-lune", "-teacher.showInspector", "YES"], song: "au-clair-de-la-lune", opensEditor: false)
+        let bars9To12 = [62, 62, 62, 62, 57, 57, 62, 60, 59, 57, 55]
+        let next = app.buttons["teacher-next"], settings = element(app, "song-settings")
+        func play(_ notes: [Int]) {
+            for note in notes { element(app, "key-\(note)").tap() }
+        }
+        func getStuckTwiceAndFinish() {
+            for _ in 1...2 {
+                play([65, 67])
+                app.buttons["song-restart"].tapWhenStill()
+            }
+            play([65] + bars9To12)
+        }
+        func openPart() {
+            let part = app.buttons["path-song-part-2"]
+            XCTAssertTrue(element(app, "screen-path-song").waitForExistence(timeout: uiTimeout))
+            for _ in 0..<12 where !(part.exists && part.isHittable) { app.swipeUp() }
+            part.tapWhenStill()
+            app.buttons["song-screenKeys"].tapWhenStill()
+            XCTAssertTrue(settings.label.hasPrefix("Bars 9 to 12, both hands"), settings.label)
+        }
+
+        openPart()
+        getStuckTwiceAndFinish()
+        XCTAssertTrue(app.buttons["song-playAgain"].waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(next.exists, "nobody confirmed the start")
+        app.buttons["closeCover"].tapWhenStill()
+
+        openPhraseStarts(app)
+        element(app, "phrase-2").tapWhenStill()
+        app.buttons["phrases-keep"].tapWhenStill()
+        app.buttons["phrases-save"].tapWhenStill()
+        openPart()
+        play([65] + bars9To12)
+        XCTAssertTrue(next.waitForExistence(timeout: uiTimeout), "the breaks from before count too")
+        XCTAssertEqual(next.label, "Practise bars 9 through 10")
+        XCTAssertEqual(app.staticTexts["teacher-message"].label, "Get ready for the first note. Keep going.")
+        XCTAssertTrue(app.staticTexts["Bar 9, beat 1"].exists)
+        screenshot(app, "phrase-offer")
+        next.tapWhenStill()
+        play(Array(bars9To12.prefix(6)))
+        XCTAssertTrue(next.waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(next.label, "Back to the piece")
+        XCTAssertEqual(app.staticTexts["teacher-message"].label, "Try it in the piece.")
+        next.tapWhenStill()
+        XCTAssertTrue(settings.label.hasPrefix("Bars 9 to 12, both hands"), settings.label)
+
+        getStuckTwiceAndFinish()
+        XCTAssertTrue(app.buttons["teacher-decline"].waitForExistence(timeout: uiTimeout))
+        app.buttons["teacher-decline"].tapWhenStill()
+        XCTAssertTrue(app.buttons["song-playAgain"].waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(next.exists)
+        app.buttons["teacher-toggle"].tapWhenStill()
+        XCTAssertTrue(app.buttons["teacher-take"].firstMatch.waitForExistence(timeout: uiTimeout))
+        screenshot(app, "phrase-inspector")
+    }
+
     /// A move or a new start that was only listened to is not dropped without asking.
     @MainActor
     func testAsksAboutAPreviewedStart() {
@@ -109,13 +169,13 @@ final class PhraseStartsUITests: XCTestCase {
 
     /// Opens the page of the imported song, and its phrase starts.
     @MainActor
-    private func launch(_ arguments: [String] = [], opensEditor: Bool = true) -> XCUIApplication {
+    private func launch(_ arguments: [String] = [], song: String = "ode-to-joy", opensEditor: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting", "-withImportedSong", "-screen", "songs", "-AppleLanguages", "(en)"] + arguments
         app.launch()
         app.buttons["songs-startSearch"].tapWhenStill()
         app.buttons["songs-imports"].tapWhenStill()
-        element(app, "song-imported-ode-to-joy").tapWhenStill()
+        element(app, "song-imported-\(song)").tapWhenStill()
         if opensEditor { openPhraseStarts(app) }
         return app
     }

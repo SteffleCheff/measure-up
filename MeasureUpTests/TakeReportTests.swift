@@ -26,9 +26,15 @@ struct TakeReportTests {
         return take
     }
 
+    private func reports(_ takes: [Take]) -> [TakeReport] {
+        TakeReport.reports(for: takes.enumerated().map { index, take in
+            (take, PassageTeacher.attempts(in: take, after: index > 0 ? takes[index - 1] : nil, score: score))
+        }, score: score)
+    }
+
     /// The decision lines, oldest take first.
     private func decisions(_ takes: [Take]) -> [[String]] {
-        TakeReport.reports(for: takes, score: score).reversed().map { $0.passages.map(\.decision) }
+        reports(takes).reversed().map { $0.passages.map(\.decision) }
     }
 
     @Test(arguments: [(13...16, 13, "13–14"), (5...16, 9, "8–10"), (9...16, 9, "9–10"), (9...16, 13, "12–14")])
@@ -44,7 +50,7 @@ struct TakeReportTests {
         var unsure = take(13...16, minute: 2)
         unsure.presses = [unsure.presses[0]]
         #expect(decisions([take(13...16), recovered, unsure]) == [["Silent · Clean"], ["Silent · Recovered"], ["Silent · Not sure"]])
-        let reports = TakeReport.reports(for: [take(13...16), recovered, unsure], score: score)
+        let reports = reports([take(13...16), recovered, unsure])
         #expect(reports.map { $0.passages[0].recovered } == [1, 1, 0])
         #expect(reports[1].passages[0].title == "Bar 13 · Start · Recovered")
         #expect(reports[1].passages[0].recoveredLine == "Recovered at bar 13 so far · 1")
@@ -68,7 +74,7 @@ struct TakeReportTests {
         let thirteen = [broken(13...16, at: 13, minute: 3), broken(13...16, at: 13, minute: 4)]
         // Clean at bar 9, which leaves the start at bar 13 as the one that is due.
         let clean = take(5...10, minute: 5)
-        let reports = TakeReport.reports(for: nine + [recovered] + thirteen + [clean], score: score)
+        let reports = reports(nine + [recovered] + thirteen + [clean])
         #expect(reports[0].passages.map(\.decision) == ["Silent · Clean"])
         #expect(reports.reversed().map(\.outstanding) == [nil, nil, "Would offer · Practise bars 8–10",
                                                           "Would offer · Practise bars 8–10", "Would offer · Practise bars 8–10",
@@ -77,7 +83,7 @@ struct TakeReportTests {
 
     @Test func aDueStartShowsInATakeThatJoins() {
         let start = [broken(9...16, at: 9, minute: 0), broken(9...16, at: 9, minute: 1)]
-        let report = TakeReport.reports(for: start + [take(5...8, minute: 2), take(5...16, minute: 3)], score: score)[0]
+        let report = reports(start + [take(5...8, minute: 2), take(5...16, minute: 3)])[0]
         #expect(report.passages.map(\.attempt.entry) == [.join, .join])
         #expect(report.passages.map(\.id) == [9, 13].map(score.startBeat(ofBar:)))
         #expect(report.outstanding == "Would offer · Practise bars 9–10")
@@ -88,14 +94,14 @@ struct TakeReportTests {
             Take(scoreID: score.id, date: take(13...16).date, bars: 13...16, hands: hands, tempo: tempo, isExercise: isExercise)
         }
         let takes = [copy(isExercise: true), copy(tempo: 0.6), copy(hands: .right), copy()]
-        #expect(takes.map { TakeReport.reports(for: [$0], score: score)[0].notJudged }
+        #expect(takes.map { reports([$0])[0].notJudged }
                 == ["Not judged · Exercise", "Not judged · Practice in time", "Not judged · One hand", nil])
     }
 
     @Test func headingAndCopy() throws {
         var restarted = broken(13...13, at: 13, minute: 1)
         restarted.ended = .restarted
-        let reports = TakeReport.reports(for: [take(5...16), restarted], score: score)
+        let reports = reports([take(5...16), restarted])
         #expect(reports[0].title.hasSuffix(" · MIDI · Bar 13 · Restart"))
         #expect(reports[1].title.hasSuffix(" · MIDI · Bars 5–16 · Finished"))
         let copy = try #require(try JSONSerialization.jsonObject(with: Data(reports[0].copyText.utf8)) as? [String: Any])
