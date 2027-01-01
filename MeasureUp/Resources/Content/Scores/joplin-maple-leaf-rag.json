@@ -35,6 +35,23 @@
     {"kind": "crescendo", "start": 82, "end": 84},
     {"kind": "mf", "start": 82}
   ],
+  "phrases": [
+    {"start": 1.5, "sure": true},
+    {"start": 14, "sure": true},
+    {"start": 18, "sure": false},
+    {"start": 25.75, "sure": true},
+    {"start": 34, "sure": true},
+    {"start": 50, "sure": true},
+    {"start": 65.5, "sure": true},
+    {"start": 78, "sure": true},
+    {"start": 82, "sure": false},
+    {"start": 89.75, "sure": true},
+    {"start": 98, "sure": true},
+    {"start": 106, "sure": true},
+    {"start": 114, "sure": false},
+    {"start": 130, "sure": true},
+    {"start": 146, "sure": true}
+  ],
   "events": [
     {"start": 1.5, "beats": 0.5, "midi": [39, 51], "hand": "L"},
     {"start": 2, "beats": 0.5, "midi": [44, 56], "hand": "L"},

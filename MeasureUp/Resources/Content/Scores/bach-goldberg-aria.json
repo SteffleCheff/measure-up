@@ -94,6 +94,14 @@
     {"kind": "fermata", "start": 95, "hand": "R"},
     {"kind": "grace", "start": 95, "hand": "R", "midi": [66]}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 12, "sure": false},
+    {"start": 24, "sure": false},
+    {"start": 36, "sure": false},
+    {"start": 48, "sure": true},
+    {"start": 72, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 1, "midi": [79], "hand": "R"},
     {"start": 0, "beats": 3, "midi": [55], "hand": "L", "voice": 2},

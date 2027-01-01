@@ -7,6 +7,14 @@
   "timeSignature": [3, 4],
   "tempo": 108,
   "stage": 5,
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 24, "sure": true},
+    {"start": 46.5, "sure": false},
+    {"start": 66, "sure": true},
+    {"start": 88.5, "sure": true},
+    {"start": 108, "sure": false}
+  ],
   "events": [
     {"start": 0, "beats": 1.5, "midi": [63, 72], "hand": "R"},
     {"start": 0, "beats": 1, "midi": [44], "hand": "L"},

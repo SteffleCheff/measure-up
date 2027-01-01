@@ -11,6 +11,10 @@
     {"start": 12, "hand": "L", "clef": "treble"},
     {"start": 21, "hand": "L", "clef": "bass"}
   ],
+  "phrases": [
+    {"start": 0.5, "sure": true},
+    {"start": 33.5, "sure": true}
+  ],
   "events": [
     {"start": 0.5, "beats": 0.5, "midi": [65], "hand": "R"},
     {"start": 1, "beats": 0.5, "midi": [69], "hand": "R"},

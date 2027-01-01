@@ -138,6 +138,7 @@ struct SongOfferTests {
     /// Each way into each phrase that counts, played without a mistake.
     @Test func perfectPlayingIsCleanInEverySong() {
         for score in Self.songs {
+            let ending = ScoreMoment.moments(in: score, bars: 1...score.barCount, hands: .both).suffix(4)
             for beat in PassageTeacher.starts(in: score) {
                 let bar = score.bar(atBeat: beat)
                 for first in [bar, max(1, bar - 4)] {
@@ -146,7 +147,10 @@ struct SongOfferTests {
                         moment.notes.map { Take.Press(note: $0, time: Int((moment.start - score.startBeat(ofBar: first)) * 1000), source: .midi) }
                     }
                     let attempts = PassageTeacher.attempts(in: take, score: score)
-                    #expect(attempts.contains { $0.start(in: score) == beat }, "\(score.id) \(beat)")
+                    // The opening needs three more playable steps. A chord counts once.
+                    let enoughSteps = ending.count { $0.start >= beat } == 4
+                    let attempted = attempts.contains { $0.start(in: score) == beat }
+                    #expect(attempted == enoughSteps, "\(score.id) beat \(beat) from bar \(first)")
                     #expect(attempts.allSatisfy { $0.result == .clean || $0.result == .notSure && $0.reason == .stopped }, "\(score.id) \(beat)")
                 }
             }
@@ -230,8 +234,13 @@ struct SongOfferTests {
         let silent = invented([0, 1, 2, 3, 8, 9, 10, 11, 12])
         #expect(place(silent, bar: 3, from: 1) == nil)
         #expect(place(silent, bar: 3, from: 3)?.bars == 3...4)
-        // Three keys are left from bar 2 on.
-        #expect(place(invented([0, 1, 2, 3, 4, 5, 6]), bar: 2, from: 1) == nil)
+        // Starting at bar 2 and joining it both need four steps from there.
+        let three = invented([0, 1, 2, 3, 4, 5, 6])
+        let four = invented([0, 1, 2, 3, 4, 5, 6, 7])
+        for first in [2, 1] {
+            #expect(place(three, bar: 2, from: first) == nil)
+            #expect(place(four, bar: 2, from: first) != nil)
+        }
     }
 
     // MARK: What is kept

@@ -142,6 +142,26 @@
     {"kind": "grace", "start": 320, "hand": "R", "midi": [68]},
     {"kind": "grace", "start": 321, "hand": "R", "midi": [67]}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 17, "sure": false},
+    {"start": 37, "sure": true},
+    {"start": 53, "sure": false},
+    {"start": 72, "sure": true},
+    {"start": 88, "sure": true},
+    {"start": 104.5, "sure": true},
+    {"start": 128.5, "sure": true},
+    {"start": 152, "sure": true},
+    {"start": 168, "sure": true},
+    {"start": 185, "sure": true},
+    {"start": 201, "sure": true},
+    {"start": 216, "sure": true},
+    {"start": 232, "sure": true},
+    {"start": 248.5, "sure": true},
+    {"start": 272.5, "sure": true},
+    {"start": 296, "sure": true},
+    {"start": 312, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 4, "midi": [41], "hand": "L", "voice": 2},
     {"start": 1, "beats": 0.5, "midi": [72], "hand": "R"},
