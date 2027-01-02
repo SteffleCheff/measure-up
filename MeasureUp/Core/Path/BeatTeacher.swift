@@ -51,10 +51,10 @@ nonisolated enum BeatTeacher {
             // Reached: the learner still played one bar before it.
             let barBefore = follower.date(ofBeat: beat - follower.firstBeat - score.beatsPerBar(ofBar: max(bar - 1, 1)))!
             guard due.contains(window.upperBound - 1), lastPress >= barBefore.addingTimeInterval(-BeatFollower.closeBand) else { return nil }
-            let last = max(bar + 1, score.bar(atBeat: moments[window.upperBound - 1].start))
+            let last = min(max(bar + 1, score.bar(atBeat: moments[window.upperBound - 1].start)), score.barCount)
             let place = Place(bar: bar, entry: take.bars.lowerBound == bar ? .start : .join,
                               beat: beat == score.startBeat(ofBar: bar) ? nil : beat,
-                              last: last == bar + 1 || last > score.barCount ? nil : last)
+                              last: last == bar + 1 ? nil : last)
             guard let slip = window.first(where: { !isRight[$0] }) else { return (place, .clean) }
             // Back: 2 right notes in a row within one bar of the slip.
             let limit = moments[slip].start + score.beatsPerBar(ofBar: bar)

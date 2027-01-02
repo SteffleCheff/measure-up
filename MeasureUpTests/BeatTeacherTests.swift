@@ -48,6 +48,19 @@ struct BeatTeacherTests {
         #expect(lines([take(tempo: 1)])[0].last == "Done for today, or choose another song.")
     }
 
+    @Test func aPhraseInTheLastBarNamesNoBarPastTheEnd() throws {
+        var short = score
+        // The phrase at bar 13 is then in the last bar.
+        short.events.removeAll { $0.start >= score.startBeat(ofBar: 14) }
+        try #require(short.barCount == 13)
+        var played = take()
+        played.presses = played.presses.filter { $0.time < 3000 + Int(score.tempoMap(share: 0.8).seconds(from: 0, to: 56) * 1000) }
+        let bars = try #require(BeatTeacher.judge(Take(scoreID: played.scoreID, date: played.date, bars: 1...13, hands: .both,
+                                                       tempo: 0.8, downbeat: 3000, isExercise: false, ended: .finished,
+                                                       presses: played.presses), score: short)).places.map(\.place.bars)
+        #expect(bars.last == 12...13)
+    }
+
     @Test func stoppingAtBar13IsStuckThere() {
         let said = lines([take(without: 48..<100)])[0]
         #expect(Array(said[1...]) == ["Bar 9 · Join · Clean", "Bar 13 · Join · Stuck", "Bar 13 got away. Play it once more."])
