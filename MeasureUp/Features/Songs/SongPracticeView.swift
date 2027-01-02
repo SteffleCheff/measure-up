@@ -104,6 +104,7 @@ struct SongPracticeView: View {
     @State private var inputName: String?
     @State private var heardMicrophone = false
     @State private var usedHints = false
+    @State private var watch = RunWatch()
     @State private var evidence = ""
     @State private var lastCorrection: String?
     @State private var recorded = false
@@ -562,7 +563,9 @@ struct SongPracticeView: View {
         if isAdjustable { lastSongID = score.id }
         let wasUnseen = progress.songBests(for: score.id).isEmpty
         progress.recordSongRun(songID: score.id, cleanBars: cleanBars, hands: settings.hands, tempo: tempo)
-        progress.logRun(of: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo)
+        // A few weak bars, practised on their own, prove no skill.
+        progress.logRun(of: score, bars: settings.bars, hands: settings.hands, cleanBars: cleanBars, tempo: tempo,
+                        watch: wholePassage == nil ? watch : nil, moments: beatFollower?.moments ?? follower.moments)
         progress.recordPracticeDay()
         // A few weak bars, practised on their own, are not a test.
         guard wholePassage == nil else { return }
@@ -1147,6 +1150,7 @@ struct SongPracticeView: View {
     private func interrupt() {
         clearPlayedKeys()
         flow.interrupt()
+        watch.pace.interrupt()
         recorder.interrupt()
     }
 
@@ -1169,6 +1173,7 @@ struct SongPracticeView: View {
         offered = false
         heardMicrophone = false
         usedHints = false
+        watch = RunWatch()
         inputName = nil
         lastCorrection = nil
         earlier = pilot?.memory() ?? PhraseMemory()
@@ -1230,6 +1235,9 @@ struct SongPracticeView: View {
             return
         }
         record(noteOn)
+        if noteOn.source == .microphone { watch.heardMicrophone = true }
+        // Falling notes show each key, whether the other hints are hidden or not.
+        if showsFallingNotes || (showNoteNames && !hintsHidden) { watch.sawKeys = true }
         if settings.guided || PassageTeacher.teaches(score) {
             switch noteOn.source {
             case .screen: inputName = "Screen"
@@ -1257,6 +1265,9 @@ struct SongPracticeView: View {
             wrongNote = follower.lastWrongNote
             wrongMoment = follower.current
             previousMoment = nil
+            if let played, follower.currentIndex != previousIndex {
+                watch.pace.match(beat: played.start, at: noteOn.time, tempo: score.tempoMap())
+            }
             if let played, noteOn.source != .microphone {
                 playedKeys = PlayedKeys.after(noteOn, at: played, completed: follower.currentIndex != previousIndex, previous: playedKeys)
                 showsPlayedKeys = true

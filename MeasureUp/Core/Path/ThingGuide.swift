@@ -36,7 +36,7 @@ struct ThingGuide {
         how = steps?.how ?? thing.why
         demo = steps?.demo?.score(id: "thing-\(thing.id)", title: thing.title)
         practices = (steps?.practice ?? []).compactMap(Practice.init(key:))
-        passed = Set(practices.filter { practice in plays.contains(where: practice.isPassed(by:)) }.map(\.id))
+        passed = Set(practices.filter { practice in plays.contains { practice.isPassed(by: $0) } }.map(\.id))
         let goal = songs.first { $0.score.id == preferredSong }
         let goalBars = goal?.demands.bars(for: thing.id) ?? []
         if let goal, let pilot = PilotPiece(score: goal.score) {
@@ -65,7 +65,11 @@ struct ThingGuide {
         case .learned: .nothing
         case .due: showAgain
         case .resting(let until):
-            if until <= now { showAgain } else if !progress.done.contains(.use), let use { use } else { .wait(until: until) }
+            // It counts only with a clean day in a piece, and without a game or exercise only a piece gives one.
+            if !progress.hasCleanPiece, let use { use }
+            else if until > now { .wait(until: until) }
+            else if practices.isEmpty, let use { use }
+            else { showAgain }
         case .new, .started:
             if !progress.done.contains(.see) {
                 demo == nil ? .confirm(.see) : .hear

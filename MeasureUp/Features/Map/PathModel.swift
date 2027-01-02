@@ -45,11 +45,12 @@ final class PathModel {
     var learnedCount: Int { states.values.filter(\.isLearned).count }
 
     /// Returns what counts as learned but is not saved as such yet, with the day it was last shown.
-    func refresh(songs scores: [Score], plays: [PlayRecord], passed: [String: Date], lastSongID: Score.ID,
+    func refresh(songs scores: [Score], plays: [PlayRecord], passed: [String: Date], cleanRuns: CleanRuns = CleanRuns(), lastSongID: Score.ID,
                  isFinished: @escaping (Score) -> Bool) -> [(id: Thing.ID, day: Date)] {
         songs = scores.compactMap { score in demands[Self.key(score)].map { (score, $0) } }
         states = MapProgress.states(map: map, history: .init(plays: plays, passed: passed, songs: songs,
-                                                                  handsCountFrom: MapProgress.handsCountFrom()))
+                                                             handsCountFrom: MapProgress.handsCountFrom(), cleanRuns: cleanRuns,
+                                                             allSongsRead: songs.count == scores.count))
         stage = MapProgress.currentStage(map: map, states: states)
         today = MapPlan.today(map: map, states: states, songs: songs, lastSongID: lastSongID, isFinished: isFinished)
         nextSong = MapPlan.nextPiece(songs: songs, stage: stage, states: states, lastSongID: nil) { $0.id == lastSongID || isFinished($0) }?.score

@@ -21,7 +21,7 @@ struct ThingView: View {
     @State private var follower: ScoreFollower?
     @State private var wrongNote: Int?
     @State private var message: String?
-    /// The learner said "I know this already": passing its practice then counts as learned, without the days between.
+    /// The learner said "I know this already": the page goes straight to the practice.
     @State private var provesIt = false
     @State private var width: CGFloat = 0
 
@@ -59,6 +59,11 @@ struct ThingView: View {
                                 .font(.subheadline).foregroundStyle(Color.textSecondary)
                             if let state = guide.progress.stateText {
                                 Text(state).font(.subheadline.weight(.medium)).foregroundStyle(Color.accent)
+                            }
+                            if guide.progress.isLearned, !guide.progress.proof.isEmpty {
+                                Text(guide.progress.proof.map { "\($0.title), \($0.date.formatted(.dateTime.day().month(.wide)))" }.joined(separator: " · "))
+                                    .font(.subheadline).foregroundStyle(Color.textSecondary)
+                                    .accessibilityIdentifier("thing-proof")
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -384,10 +389,8 @@ struct ThingView: View {
         guard provesIt, path.states[id]?.isKnown == true else { return }
         provesIt = false
         if path.states[id]?.isLearned == false {
-            progress.recordLearned([id])
-            path.refresh(songs: library.songs, progress: progress, lastSongID: currentID.isEmpty ? lastSongID : currentID)
+            message = "Practised. It counts after clean days \(PathTuning.showAgainDays) days apart."
         }
-        message = "You know it. It counts as learned."
     }
 }
 
