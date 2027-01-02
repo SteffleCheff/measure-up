@@ -59,7 +59,9 @@ final class AppEnvironment {
         }
         midi = MIDIManager(input: noteInput)
         microphone = MicrophoneListener(input: noteInput, sound: sound)
-        progress = ProgressStore(context: container.mainContext)
+        let cleanRunsFile = (Self.isUITesting ? URL.temporaryDirectory : URL.applicationSupportDirectory).appending(path: "clean-runs.json")
+        if Self.isUITesting { try? FileManager.default.removeItem(at: cleanRunsFile) }
+        progress = ProgressStore(context: container.mainContext, cleanRunsFile: cleanRunsFile)
         noteInput.sound = sound
         if Self.isUITesting {
             try? FileManager.default.removeItem(at: Self.importedSongs)

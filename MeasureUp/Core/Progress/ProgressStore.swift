@@ -23,10 +23,16 @@ final class ProgressStore {
         !(plays.isEmpty && practiceDays.isEmpty && skillsLastPassed.isEmpty && gameBests.isEmpty && songBarBests.isEmpty)
     }
 
+    /// The clean bars of finished runs, in a file next to the database.
+    private(set) var cleanRuns = CleanRuns()
+    @ObservationIgnored private let cleanRunsFile: URL?
     @ObservationIgnored private let context: ModelContext
 
-    init(context: ModelContext) {
+    /// Without `cleanRunsFile`, for tests, the clean runs are only kept in memory.
+    init(context: ModelContext, cleanRunsFile: URL? = nil) {
         self.context = context
+        self.cleanRunsFile = cleanRunsFile
+        if let cleanRunsFile { cleanRuns = .read(cleanRunsFile) }
         reload()
         reloadSongBarBests()
         reloadPracticeDays()
@@ -107,6 +113,11 @@ final class ProgressStore {
         }
         try? context.save()
         reloadSongBarBests()
+    }
+
+    func recordCleanRun(_ run: CleanRuns.Run) {
+        cleanRuns.runs.append(run)
+        if let cleanRunsFile { cleanRuns.write(to: cleanRunsFile) }
     }
 
     /// The best results of each bar of a song.
@@ -190,8 +201,12 @@ final class ProgressStore {
     }
 
     /// Logs a finished run of a song with the share of its bars with notes for `hands` that were clean.
-    /// `tempo` is nil at my pace.
-    func logRun(of score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, tempo: Double?, at date: Date = .now) {
+    /// `tempo` is nil at my pace. With `watch` the run can prove a skill, and its clean run gets the same date.
+    func logRun(of score: Score, bars: ClosedRange<Int>, hands: Hands, cleanBars: Set<Int>, tempo: Double?, at date: Date = .now,
+                watch: RunWatch? = nil, moments: [ScoreMoment] = []) {
+        if let run = watch?.run(of: score, moments: moments, cleanBars: cleanBars, hands: hands, tempo: tempo, at: date) {
+            recordCleanRun(run)
+        }
         log(PlayRecord(date: date, item: TodayItem.song(score).key,
                        result: PathProgress.cleanShare(of: score, bars: bars, hands: hands, cleanBars: cleanBars).share,
                        bars: bars, hands: hands, tempo: tempo))

@@ -295,7 +295,8 @@ extension View {
 
 extension PathModel {
     func refresh(songs: [Score], progress: ProgressStore, lastSongID: Score.ID) {
-        let learned = refresh(songs: songs, plays: progress.plays, passed: progress.skillsLastPassed, lastSongID: lastSongID) { score in
+        let learned = refresh(songs: songs, plays: progress.plays, passed: progress.skillsLastPassed, cleanRuns: progress.cleanRuns,
+                              lastSongID: lastSongID) { score in
             PathProgress.isFinished(score, bests: progress.songBests(for: score.id), plays: progress.plays)
         }
         // Kept for good, so a later change of what a thing practises never takes it away.
