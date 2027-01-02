@@ -131,6 +131,18 @@ struct TakeRecorderTests {
         #expect(try Data(contentsOf: recorder.file).count < 10_000)
     }
 
+    @Test func savesTheHelpSeenAtAnyKey() async {
+        var recorder = recorder()
+        var new = Take(scoreID: score.id, date: press(60, after: 0).time, bars: 1...16, hands: .both, tempo: nil, isExercise: false)
+        new.help = []
+        recorder.record(press(60, after: 0), from: NoteInput(), opening: new)
+        recorder.saw([.fingers])
+        recorder.saw([.litKeys])
+        recorder.end(.left, usedHints: true)
+        await recorder.settled()
+        #expect(recorder.takeFile.takes().first?.help == [.fingers, .litKeys])
+    }
+
     @Test func readsAndKeepsTheTakesOfAnOlderFile() async throws {
         var recorder = recorder()
         let old = #"[{"scoreID":"au-clair-de-la-lune","date":799999000,"bars":[13,16],"hands":"both","isExercise":false,"usedHints":false,"ended":"finished","interruptions":[],"presses":[{"note":60,"time":0,"source":"midi"}]}]"#

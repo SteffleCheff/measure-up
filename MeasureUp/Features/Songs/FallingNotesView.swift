@@ -10,6 +10,7 @@ struct FallingNotesView: View {
     /// The same keys as the keyboard below, so every bar falls onto its key.
     let range: ClosedRange<Int>
     var showsFingers: Bool
+    var unfingeredBars: Set<Int> = []
     /// The beat at the keys while no music runs, e.g. the moment the learner is due to play. Changes to it animate.
     var position: Double
     /// While music runs: the beat at the keys at any time, so the notes fall smoothly on every screen refresh.
@@ -21,7 +22,8 @@ struct FallingNotesView: View {
     @State private var scrolledBeatsAtDragStart: Double?
 
     var body: some View {
-        let layout = cache.layout(score: score, bars: bars, focusHands: focusHands, range: range, showsFingers: showsFingers)
+        let layout = cache.layout(score: score, bars: bars, focusHands: focusHands, range: range, showsFingers: showsFingers,
+                                      unfingeredBars: unfingeredBars)
         TimelineView(.animation(paused: timing == nil)) { context in
             FallingNotesCanvas(layout: layout, position: timing?.beat(at: context.date) ?? position + scrolledBeats)
         }
@@ -129,12 +131,12 @@ final class FallingNotesLayout {
     private var keysWidth: CGFloat = -1
     private var keySpans: [Int: (x: CGFloat, width: CGFloat)] = [:]
 
-    init(score: Score, bars: ClosedRange<Int>, focusHands: Hands, range: ClosedRange<Int>, showsFingers: Bool) {
+    init(score: Score, bars: ClosedRange<Int>, focusHands: Hands, range: ClosedRange<Int>, showsFingers: Bool, unfingeredBars: Set<Int> = []) {
         self.range = range
         barLines = (bars.lowerBound...(bars.upperBound + 1)).map { score.startBeat(ofBar: $0) }
         var notes: [Bar] = []
         for event in score.events(inBars: bars, hands: .both) where !event.isTied {
-            let finger = showsFingers && event.midi.count == 1 ? event.finger : nil
+            let finger = showsFingers && event.midi.count == 1 && !unfingeredBars.contains(score.bar(atBeat: event.start)) ? event.finger : nil
             for midi in event.midi where range.contains(midi) {
                 notes.append(Bar(start: event.start, end: event.start + score.soundingBeats(of: midi, in: event), midi: midi, isLeft: event.hand == .left,
                                   isFocused: focusHands.includes(event.hand), name: Note.name(midi), finger: finger))
@@ -169,10 +171,12 @@ final class FallingNotesLayout {
         private var key: [AnyHashable] = []
         private var layout: FallingNotesLayout?
 
-        func layout(score: Score, bars: ClosedRange<Int>, focusHands: Hands, range: ClosedRange<Int>, showsFingers: Bool) -> FallingNotesLayout {
-            let key: [AnyHashable] = [score.id, score.events.count, bars, focusHands.rawValue, range, showsFingers]
+        func layout(score: Score, bars: ClosedRange<Int>, focusHands: Hands, range: ClosedRange<Int>, showsFingers: Bool,
+                    unfingeredBars: Set<Int>) -> FallingNotesLayout {
+            let key: [AnyHashable] = [score.id, score.events.count, bars, focusHands.rawValue, range, showsFingers, unfingeredBars]
             if let layout, key == self.key { return layout }
-            let layout = FallingNotesLayout(score: score, bars: bars, focusHands: focusHands, range: range, showsFingers: showsFingers)
+            let layout = FallingNotesLayout(score: score, bars: bars, focusHands: focusHands, range: range, showsFingers: showsFingers,
+                                            unfingeredBars: unfingeredBars)
             self.key = key
             self.layout = layout
             return layout

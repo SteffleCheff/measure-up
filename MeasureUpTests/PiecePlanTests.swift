@@ -95,4 +95,21 @@ struct PiecePlanTests {
         preference.observe(scoreID: "two", hintsVisible: true)
         #expect(!preference.prefersScore)
     }
+
+    @Test func twoCleanTakesHideAPhraseUntilTheLearnerGetsStuck() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var help = PhraseHelp(songID: "song", in: defaults)
+        help.addCleanTake(9...12, hands: .both)
+        #expect(!help.isHidden(9...12, hands: .both))
+        help.addCleanTake(9...12, hands: .both)
+        #expect(help.isHidden(9...12, hands: .both))
+        #expect(!help.isHidden(9...12, hands: .left))
+        #expect(!help.isHidden(13...16, hands: .both))
+        help.bringBack(9...12, hands: .both)
+        // The take being played keeps the phrase hidden, the next one does not.
+        #expect(help.isHidden(9...12, hands: .both))
+        #expect(!PhraseHelp(songID: "song", in: defaults).isHidden(9...12, hands: .both))
+    }
 }

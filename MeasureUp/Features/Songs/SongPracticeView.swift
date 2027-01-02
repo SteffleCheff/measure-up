@@ -79,9 +79,21 @@ struct SongPracticeView: View {
     @State private var shortcuts = PianoShortcuts()
     @State private var hideHints: Bool?
     @State private var showNoteNames = false
+    /// As it was when this take started, so that getting stuck does not bring the whole phrase back at once.
+    @State private var phraseHelp: PhraseHelp
+    /// The bars of the phrases played cleanly often enough, until the learner asks to show or hide hints.
+    private var fadedBars: Set<Int> {
+        guard adaptHints, hideHints == nil, !settings.inTime, let pilot else { return [] }
+        return Set(pilot.phrases.filter { phraseHelp.isHidden($0.bars, hands: settings.hands) }.flatMap(\.bars))
+    }
+    /// Whether the phrase being played is one of them.
+    private var isFaded: Bool {
+        (follower.current ?? follower.moments.last).map { fadedBars.contains(score.bar(atBeat: $0.start)) } ?? false
+    }
     private var hintsHidden: Bool {
         guard settings.guided, !settings.inTime else { return false }
         if let hideHints { return hideHints }
+        if isFaded { return true }
         // The second line repeats the opening exactly. Let a clean first pass lead into recall.
         guard adaptHints, score.id == PilotPiece.starter, settings.bars.lowerBound == 1, let current = follower.current,
               (5...8).contains(score.bar(atBeat: current.start)) else { return false }
@@ -92,6 +104,17 @@ struct SongPracticeView: View {
         guard settings.guided, !settings.inTime, follower.current != nil, lastCorrection != nil else { return false }
         let count = follower.wrongNotesByMoment[follower.currentIndex]
         return PracticeTeacher.hint(wrong: count, microphone: heardMicrophone, timed: settings.inTime)
+    }
+    /// Hidden help comes back for the one note the learner is stuck on.
+    private var isLit: Bool { !hintsHidden || needsHelp }
+    /// The help on screen for the notes due now.
+    private var shownHelp: Set<Help> {
+        var help: Set<Help> = []
+        if showsFallingNotes && isLit { help.insert(.litKeys) }
+        if showsFingers && isLit && targetMoment?.events.contains(where: { $0.finger != nil }) == true { help.insert(.fingers) }
+        // The correction names the keys to play.
+        if needsHelp || showNoteNames && !hintsHidden && !showsFallingNotes { help.insert(.noteNames) }
+        return help
     }
     @State private var decision: TeachingDecision?
     /// The offer on the result card, with what "Not now" needs to suggest the ordinary next step.
@@ -158,6 +181,7 @@ struct SongPracticeView: View {
         _follower = State(initialValue: ScoreFollower(score: score, bars: settings.bars, hands: settings.hands))
         _tempo = State(initialValue: settings.tempo)
         _recorder = State(initialValue: TakeRecorder(score: score))
+        _phraseHelp = State(initialValue: PhraseHelp(songID: score.id))
     }
 
     private var canInspect: Bool { showInspector }
@@ -799,7 +823,8 @@ struct SongPracticeView: View {
         GrandStaffView(score: score, focusBars: settings.bars, hands: settings.hands, cursor: cursor,
                        startLine: offer.map { $0.place.beat ?? score.startBeat(ofBar: $0.place.bar) }, playedBefore: playedBefore,
                        wrongNote: feedback.flash?.onSheet == true ? feedback.flash?.note(at: cursor) : nil, playedKeys: shownKeys, marks: marks,
-                       circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && !hintsHidden,
+                       circledBars: settings.guided ? [] : Set(visibleReport?.weakBars ?? []), showsChords: showsChords, showsFingers: showsFingers && (!hintsHidden || isFaded),
+                       unfingeredBars: fadedBars, fingeredBeat: showsFingers && needsHelp ? follower.current?.start : nil,
                        spacing: staffSpacing, barsPerLine: isCompactHeight ? 4 : horizontalSizeClass == .regular ? (isLandscape ? 6 : 4) : 3)
             .padding(.horizontal, isCompactHeight ? 6 : 10)
             .padding(.vertical, isCompactHeight ? 4 : 10)
@@ -812,7 +837,8 @@ struct SongPracticeView: View {
 
     /// Instead of the sheet music: the notes fall onto the keys, in the same width as the keyboard below.
     private var fallingNotes: some View {
-        FallingNotesView(score: score, bars: settings.bars, focusHands: settings.hands, range: keyboardRange, showsFingers: showsFingers && !hintsHidden,
+        FallingNotesView(score: score, bars: settings.bars, focusHands: settings.hands, range: keyboardRange, showsFingers: showsFingers && (!hintsHidden || isFaded),
+                         unfingeredBars: fadedBars,
                          position: fallingPosition, timing: fallingTiming)
             .animation(fallingTiming == nil ? .easeOut(duration: 0.25) : nil, value: fallingPosition)
             .padding(.horizontal, 4)
@@ -845,8 +871,8 @@ struct SongPracticeView: View {
     private var shownKeys: PlayedKeys? { showsPlayedKeys ? playedKeys : nil }
 
     private var keyboard: some View {
-        let events = hintsHidden ? [] : targetMoment?.events ?? []
-        return PianoKeyboardView(range: keyboardRange, targetNotes: hintsHidden ? [] : targetMoment?.notes ?? [], targetID: targetMoment?.start,
+        let events = isLit ? targetMoment?.events ?? [] : []
+        return PianoKeyboardView(range: keyboardRange, targetNotes: isLit ? targetMoment?.notes ?? [] : [], targetID: targetMoment?.start,
                                  leftHandNotes: Set(events.filter { $0.hand == .left }.flatMap(\.midi)),
                                  fingers: showsFingers ? fingers(of: events) : [:],
                                  wrongNotes: (shownKeys?.extras ?? []).union(feedback.flash?.note(at: cursor).map { [$0] } ?? []),
@@ -1161,6 +1187,7 @@ struct SongPracticeView: View {
         clearPlayedKeys()
         recorder.end(.restarted, usedHints: usedHints)
         skipCard()
+        phraseHelp = PhraseHelp(songID: score.id)
         recorded = false
         flow = PhraseFlow()
         evidence = ""
@@ -1237,7 +1264,7 @@ struct SongPracticeView: View {
             case .midi: inputName = "MIDI"
             }
         }
-        if !hintsHidden && (showsFallingNotes || showNoteNames || (showsFingers && targetMoment?.events.contains { $0.finger != nil } == true)) { usedHints = true }
+        if !shownHelp.isEmpty { usedHints = true }
         let wrongNote: Int?
         let wrongMoment: ScoreMoment?
         let previousMoment: ScoreMoment?
@@ -1264,6 +1291,8 @@ struct SongPracticeView: View {
             if let played, let pilot {
                 let bar = score.bar(atBeat: played.start)
                 if follower.currentIndex != previousIndex {
+                    let phrase = pilot.phrase(at: bar)
+                    if follower.current.map({ pilot.phrase(at: score.bar(atBeat: $0.start)) != phrase }) ?? true { count(phrase.bars) }
                     if noteOn.source == .midi && follower.wrongNotesByMoment[previousIndex] == 0 {
                         flow.match(beat: played.start, at: noteOn.time, tempo: score.tempoMap())
                         if flow.gaps.contains(played.start) {
@@ -1282,6 +1311,7 @@ struct SongPracticeView: View {
                     let count = follower.wrongNotesByMoment[previousIndex]
                     let expected = played.notes.sorted().map { Note.name($0) }.joined(separator: " + ")
                     lastCorrection = heardMicrophone ? nil : "You played \(Note.name(note)). Try \(expected)."
+                    if needsHelp { phraseHelp.bringBack(pilot.phrase(at: bar).bars, hands: settings.hands) }
                     if count <= 2 {
                         trace(heardMicrophone ? "Withhold judgment" : needsHelp ? "Show a hint" : "Wait for recovery",
                               heardMicrophone ? "The microphone may have misheard the note." :
@@ -1305,14 +1335,23 @@ struct SongPracticeView: View {
         }
     }
 
+    /// Counts the phrase just finished when all of it was played with no wrong key.
+    private func count(_ bars: ClosedRange<Int>) {
+        guard settings.bars.contains(bars.lowerBound), settings.bars.contains(bars.upperBound),
+              follower.mistakes(in: score).allSatisfy({ !bars.contains($0.key) || $0.value == 0 }) else { return }
+        phraseHelp.addCleanTake(bars, hands: settings.hands)
+    }
+
     /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
         guard PassageTeacher.teaches(score) else { return }
         if recorder.take == nil { recorder.closeWarning(bars: settings.bars, hands: settings.hands, isShown: canInspect) }
         var new = Take(scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
                        tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil)
+        new.help = []
         if settings.inTime { new.downbeat = beatFollower?.date(ofBeat: 0).map(new.milliseconds) }
         recorder.record(noteOn, from: input, opening: new)
+        recorder.saw(shownHelp)
     }
 }
 

@@ -67,7 +67,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Practice")
                 } footer: {
-                    Text("Play two different pieces cleanly without hints and new pieces can start with just the score. Tap Show hints to bring them back.")
+                    Text("Help goes away in a phrase after two clean takes of it. Play two different pieces cleanly without hints and new pieces can start with just the score. Tap Show hints to bring them back.")
                 }
                 .listRowBackground(Color.surface)
 
