@@ -1,8 +1,8 @@
 import Foundation
 
 /// What the teacher remembers across songs and days: one line for each try at a phrase start. It follows one kind of
-/// place so far, a wide left hand, and only the tester view shows what it concludes. The numbers are guesses to test
-/// at the piano. It never changes learned skills or songs.
+/// place so far, a wide left hand, and warns about it before another song. The numbers are guesses to test at the
+/// piano. It never changes learned skills or songs.
 nonisolated struct TeacherMemory: Codable, Equatable {
     /// A new field here or in `TeacherMemory` must be optional, or the saved file no longer decodes.
     struct Line: Codable, Equatable {
@@ -35,8 +35,9 @@ nonisolated struct TeacherMemory: Codable, Equatable {
     private(set) var lines: [Line] = []
     /// "Not hard for me": tries up to the end of that day no longer count.
     private(set) var dismissed: Date?
-    /// When each song was warned.
-    private(set) var warned: [String: Date] = [:]
+    /// When the learner saw the warning in each song. Files of the tester-only version also have `warned`, marked
+    /// without anything shown, which is not read.
+    private(set) var shown: [String: Date]?
 
     static let notCheckedAfter: TimeInterval = 8 * 7 * 86_400
 
@@ -74,15 +75,15 @@ nonisolated struct TeacherMemory: Codable, Equatable {
     /// Deletes the conclusion with its tries.
     mutating func deleteWideLeft() {
         lines.removeAll(where: \.isWideLeft)
-        warned = [:]
+        shown = nil
     }
 
     mutating func forget(songID: String) {
         lines.removeAll { $0.songID == songID }
-        warned[songID] = nil
+        shown?[songID] = nil
     }
 
-    mutating func warned(_ songID: String, at now: Date = .now) { warned[songID] = now }
+    mutating func warned(_ songID: String, at now: Date = .now) { shown = (shown ?? [:]).merging([songID: now]) { $1 } }
 
     /// Goes through the tries in the order they were made.
     /// shortcut: replays up to a year of lines on each call; keep the result if the inspector or a take start gets slow.
@@ -146,7 +147,7 @@ nonisolated struct TeacherMemory: Codable, Equatable {
     /// left hand. Once for each song, and not in a song the warning comes from.
     func warningBar(for score: Score, bars: ClosedRange<Int>, hands: Hands, at now: Date = .now) -> Int? {
         guard hands.includes(.left), let warning = conclusion(at: now)?.warning, let since = warning.first?.date,
-              !warning.contains(where: { $0.songID == score.id }), warned[score.id].map({ $0 < since }) != false else { return nil }
+              !warning.contains(where: { $0.songID == score.id }), shown?[score.id].map({ $0 < since }) != false else { return nil }
         return PassageTeacher.starts(in: score).lazy.map(score.bar(atBeat:))
             .first { bars.contains($0) && score.hasWideLeftHand(inBar: $0) }
     }

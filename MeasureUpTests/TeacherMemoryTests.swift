@@ -187,17 +187,29 @@ struct TeacherMemoryTests {
         #expect(try String(contentsOf: url, encoding: .utf8) == "not this format")
     }
 
-    @Test func onlyAWarningThatCouldBeSeenIsClosed() {
+    /// The tester-only version marked songs as `warned` without showing anything.
+    @Test func oldMarksDoNotHideTheFirstWarning() throws {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        TeacherMemory.update(url, at: day(1)) {
+            breakBar5(day(1), &$0)
+            breakBar22(day(1, 1), &$0)
+        }
+        let old = try String(contentsOf: url, encoding: .utf8).dropLast()
+            + ",\"warned\":{\"other\":\(day(1, 2).timeIntervalSinceReferenceDate)}}"
+        try old.write(to: url, atomically: true, encoding: .utf8)
+        #expect(TeacherMemory.read(url, at: day(2)).warningBar(for: other, bars: 1...39, hands: .both, at: day(2)) == 1)
+    }
+
+    @Test func aSeenWarningDoesNotComeBack() {
         var recorder = TakeRecorder(score: other)
         recorder.file = .temporaryDirectory.appending(path: "\(UUID().uuidString)/takes.json")
         TeacherMemory.update(recorder.memoryFile) {
             breakBar5(.now.addingTimeInterval(-60), &$0)
             breakBar22(.now.addingTimeInterval(-30), &$0)
         }
-        recorder.closeWarning(bars: 1...39, hands: .both, isShown: false)
-        #expect(TeacherMemory.read(recorder.memoryFile).warned.isEmpty)
-        recorder.closeWarning(bars: 1...39, hands: .both, isShown: true)
-        #expect(TeacherMemory.read(recorder.memoryFile).warned.keys.contains(other.id))
+        #expect(TeacherMemory.read(recorder.memoryFile).warningBar(for: other, bars: 1...39, hands: .both) == 1)
+        recorder.warningShown()
+        #expect(TeacherMemory.read(recorder.memoryFile).warningBar(for: other, bars: 1...39, hands: .both) == nil)
     }
 
     @Test func keepsOneYearAndForgets() {

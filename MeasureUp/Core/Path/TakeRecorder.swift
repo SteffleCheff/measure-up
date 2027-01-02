@@ -324,16 +324,11 @@ struct TakeRecorder {
 
     // MARK: Memory
 
+    /// Once for each song: the learner saw the warning.
+    func warningShown() { TeacherMemory.update(memoryFile) { $0.warned(score.id) } }
+
     /// One file for all songs, next to the folder of the takes, whose size limit must not remove it.
     var memoryFile: URL { file.deletingLastPathComponent().appendingPathExtension("memory.json") }
-
-    /// The learner started playing, which closes the warning for this song. Only one that could be seen counts.
-    func closeWarning(bars: ClosedRange<Int>, hands: Hands, isShown: Bool) {
-        guard isShown else { return }
-        TeacherMemory.update(memoryFile) {
-            if $0.warningBar(for: score, bars: bars, hands: hands) != nil { $0.warned(score.id) }
-        }
-    }
 
     // MARK: Offers
 
