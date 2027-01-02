@@ -53,7 +53,7 @@ struct TeacherRun: Codable, Equatable {
     }
 }
 
-struct TeachingDecision: Equatable, Codable {
+nonisolated struct TeachingDecision: Equatable, Codable {
     enum Action: Equatable, Codable {
         case focus(ClosedRange<Int>, pulse: Bool), connect, continueFrom(Int), addHand, removeHints, timed, slower, repeatTake, finish
     }
@@ -61,6 +61,8 @@ struct TeachingDecision: Equatable, Codable {
     let title: String
     let message: String
     let reason: String
+    /// With "Done for today" after a good take below full tempo: the tempo of "Faster".
+    var fasterTempo: Double?
 }
 
 enum PracticeTeacher {
@@ -129,20 +131,44 @@ enum PracticeTeacher {
                      reason: "The focused passage was clean. Restore the original passage, hands and tempo to check the connection.")
     }
 
-    /// `offer` is the due offer, or during an exercise the offer it practises.
+    /// `offer` is the due offer, or during an exercise the offer it practises. `beat` is what `BeatTeacher` says about a
+    /// take of the piece with the beat, which was played up to `playedTo`. `returnTempo` is set in an
+    /// exercise that leads back to the piece with the beat.
     static func next(piece: PilotPiece, settings: PracticeSettings, run: TeacherRun, previous: TeacherRun?,
-                     focused: Bool, offer: Place? = nil, declined: [ClosedRange<Int>] = []) -> TeachingDecision {
+                     focused: Bool, offer: Place? = nil, declined: [ClosedRange<Int>] = [],
+                     beat: TeachingDecision? = nil, playedTo: Double = .infinity, returnTempo: Double? = nil) -> TeachingDecision {
         let score = piece.score
         let last = settings.bars.upperBound
         let full = settings.bars == 1...score.barCount
         if run.uncertain { return unclear }
+        if !focused, let beat {
+            // A stuck phrase comes first, then the older rules, then "Done for today" or a slower beat.
+            if beat.action != .finish && beat.action != .slower { return beat }
+            var played = run
+            played.issues = run.issues.filter { $0.key <= playedTo }
+            if let worst = worstSection(piece: piece, hands: settings.hands, run: played, declined: declined) { return section(worst) }
+            // Where a phrase starts, being stuck replaces the older rule for wrong and missed notes.
+            let starts = PassageTeacher.starts(in: score)
+            played.issues = played.issues.filter { !(starts.contains($0.key) && ($0.value == .pitch || $0.value == .missed)) }
+            return repeated(piece: piece, settings: settings, run: played, previous: previous, declined: declined) ?? beat
+        }
+        if focused, let returnTempo {
+            // First the keys, then the beat. With the beat, a little early or late is good enough.
+            if !settings.inTime && run.issues.isEmpty {
+                let percent = Int((PracticeSettings.slower(than: returnTempo) * 100).rounded())
+                return .init(action: .focus(settings.bars, pulse: true), title: "Try with the beat at \(percent)%",
+                             message: "You found the keys. Now add the beat.", reason: "The passage was clean at your own pace.")
+            }
+            if settings.inTime && run.sufficient && !run.issues.values.contains(where: { $0 == .pitch || $0 == .missed }) {
+                return .init(action: .connect, title: "Back to the piece",
+                             message: "Now the whole piece at \(Int((returnTempo * 100).rounded()))%.",
+                             reason: "The focused passage worked with the slower beat.")
+            }
+        }
         let offer = !settings.inTime && settings.hands == .both ? offer : nil
         if !focused, let offer { return exercise(offer, in: score) }
         if !focused, let worst = worstSection(piece: piece, hands: settings.hands, run: run, declined: declined) {
-            let bars = worst.phrase.bars
-            return .init(action: .focus(bars, pulse: false), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
-                         message: worst.phrase.cue,
-                         reason: "\(worst.count) of \(worst.total) notes or chords in bars \(bars.lowerBound)–\(bars.upperBound) were wrong or missed. No other section went worse. From half on, one take is enough.")
+            return section(worst)
         }
         if !run.sufficient {
             return .init(action: .slower, title: settings.tempo > 0.4 ? "Try a slower pulse" : "Try at my pace",
@@ -150,23 +176,8 @@ enum PracticeTeacher {
                          reason: "Fewer than 80% of the expected moments matched. There’s too little evidence to isolate one change.")
         }
         if focused { return afterExercise(run, offered: offer?.bars == settings.bars) }
-        if let beat = repeatedBeat(piece: piece, hands: settings.hands, run: run, previous: previous, declined: declined), let kind = run.issues[beat] {
-            let bar = score.bar(atBeat: beat)
-            let bars = around(bar, in: score)
-            let pulse = kind == .early || kind == .late
-            let localBeat = (beat - score.startBeat(ofBar: bar) + 1).formatted()
-            let message: String
-            if kind == .pause {
-                message = "You paused at the same change twice. Try playing through bar \(bar) in one movement."
-            } else if pulse {
-                message = "You landed \(kind.rawValue) in bar \(bar) on both takes. Try this change with the click."
-            } else if score.id == PilotPiece.starter && bar == 9 && beat == score.startBeat(ofBar: 9) && settings.hands == .both {
-                message = "Try moving from the long C to D with your left thumb."
-            } else {
-                message = bar == 1 ? "Try the opening slowly, then carry on into the next bar." : "Start just before bar \(bar). Keep going through the change."
-            }
-            return .init(action: .focus(bars, pulse: pulse), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
-                         message: message, reason: "Same \(kind.rawValue) issue at bar \(bar), beat \(localBeat) in two completed runs with matching hands and pace. Of the repeated issues, this one is in the section with the most trouble. Include the approach and exit.")
+        if let decision = repeated(piece: piece, settings: settings, run: run, previous: previous, declined: declined) {
+            return decision
         }
         if last < score.barCount {
             let following = ScoreMoment.moments(in: score, bars: (last + 1)...score.barCount, hands: settings.hands)
@@ -199,5 +210,35 @@ enum PracticeTeacher {
         }
         return .init(action: .finish, title: "Finish for today", message: "A complete take on the beat. See what comes back tomorrow.",
                      reason: "Every expected onset matched on time at this tempo. This says nothing about recall tomorrow.")
+    }
+
+    private static func section(_ worst: SectionTrouble) -> TeachingDecision {
+        let bars = worst.phrase.bars
+        return .init(action: .focus(bars, pulse: false), title: title(bars), message: worst.phrase.cue,
+                     reason: "\(worst.count) of \(worst.total) notes or chords in bars \(bars.lowerBound)–\(bars.upperBound) were wrong or missed. No other section went worse. From half on, one take is enough.")
+    }
+
+    /// The same problem at the same place as in the take before.
+    private static func repeated(piece: PilotPiece, settings: PracticeSettings, run: TeacherRun, previous: TeacherRun?,
+                                 declined: [ClosedRange<Int>]) -> TeachingDecision? {
+        let score = piece.score
+        guard let beat = repeatedBeat(piece: piece, hands: settings.hands, run: run, previous: previous, declined: declined),
+              let kind = run.issues[beat] else { return nil }
+        let bar = score.bar(atBeat: beat)
+        let bars = around(bar, in: score)
+        let pulse = kind == .early || kind == .late
+        let localBeat = (beat - score.startBeat(ofBar: bar) + 1).formatted()
+        let message: String
+        if kind == .pause {
+            message = "You paused at the same change twice. Try playing through bar \(bar) in one movement."
+        } else if pulse {
+            message = "You landed \(kind.rawValue) in bar \(bar) on both takes. Try this change with the click."
+        } else if score.id == PilotPiece.starter && bar == 9 && beat == score.startBeat(ofBar: 9) && settings.hands == .both {
+            message = "Try moving from the long C to D with your left thumb."
+        } else {
+            message = bar == 1 ? "Try the opening slowly, then carry on into the next bar." : "Start just before bar \(bar). Keep going through the change."
+        }
+        return .init(action: .focus(bars, pulse: pulse), title: "Practise bars \(bars.lowerBound)–\(bars.upperBound)",
+                     message: message, reason: "Same \(kind.rawValue) issue at bar \(bar), beat \(localBeat) in two completed runs with matching hands and pace. Of the repeated issues, this one is in the section with the most trouble. Include the approach and exit.")
     }
 }

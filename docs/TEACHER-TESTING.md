@@ -62,6 +62,20 @@ Check these:
 
 The older rules (a repeated problem, a repeated pause and the bookmark) no longer look at the first beat of these phrases in free practice with both hands. They still apply elsewhere, in time and with one hand.
 
+## With the beat
+
+In guided practice, the result card after a run with the beat, with both hands, says one next step:
+
+| You played | The card |
+|---|---|
+| Stuck at a phrase once | **Bar 9 got away. Play it once more.** |
+| Stuck twice at the same phrase and tempo, no clean pass between | An offer: the bars at your pace, then with the beat 10% slower, then the whole piece at the first tempo. **Not now** works as above. |
+| A good take of the whole piece below 100% | **Done for today**, with **Faster** as the second button. |
+| A good take of the whole piece at 100% | **Done for today** |
+| Not good, and stuck nowhere | A slower beat |
+
+A good take has 80% of the notes at most 0.25 seconds off, at most 3 wrong keys and no stuck phrase. A stuck phrase comes first. Then the older rules: half of a section wrong or missed, and the same problem in two takes in a row. At the first beat of bars 9 and 13 the stuck rule replaces the older one for wrong and missed notes. Notes after you stopped do not count. **Done for today** and the slower beat come last. **Play the whole piece** and imported songs keep their usual report.
+
 ## Recorded takes in the inspector
 
 To switch the inspector on, open **Settings** on Home and enable **Developer → Teacher decisions**. Open a song, also with **Play the whole piece**, and tap the **stethoscope**. **Recorded takes** lists the saved takes, newest first. A take appears when you finish, restart or leave it, or put the app in the background.

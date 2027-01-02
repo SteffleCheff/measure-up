@@ -96,6 +96,8 @@ struct SongPracticeView: View {
     @State private var decision: TeachingDecision?
     /// The offer on the result card, with what "Not now" needs to suggest the ordinary next step.
     @State private var offer: (place: Place, run: TeacherRun, previous: TeacherRun?)?
+    /// The takes with the beat so far, the one just finished last. Empty when `BeatTeacher` says nothing about it.
+    @State private var beatRuns: [BeatTeacher.Run] = []
     /// Whether this result card has shown an offer. Its caption then names the passage only.
     @State private var offered = false
     @State private var inspecting = false
@@ -248,10 +250,11 @@ struct SongPracticeView: View {
         }
         .onChange(of: beatFollower?.isFinished == true) { _, isFinished in
             guard isFinished, let beatFollower else { return }
+            let takeDate = recorder.take?.date
             recorder.end(.finished, usedHints: usedHints)
             recordRun(cleanBars: beatFollower.cleanBars(in: score), tempo: tempo)
             show(RunReport(bars: settings.bars, mistakes: beatFollower.mistakes(in: score), timing: beatFollower.summary,
-                           worstSection: worstSection, declined: recorder.declinedBars()))
+                           worstSection: worstSection, declined: recorder.declinedBars()), beatTake: takeDate)
         }
     }
 
@@ -261,6 +264,7 @@ struct SongPracticeView: View {
                 if showsFallingNotes { fallingNotes } else { sheet }
                 GuidedResult(decision: decision, summary: resultCaption(visibleReport),
                              decline: decline,
+                             faster: decision.fasterTempo.map { share in { playFaster(share) } },
                              focused: wholePassage != nil, timed: settings.inTime,
                              accept: { accept(decision.action) },
                              again: { accept(.repeatTake) }, changePace: {
@@ -416,8 +420,13 @@ struct SongPracticeView: View {
     private func suggest(_ run: TeacherRun, previous: TeacherRun?, offer place: Place?) {
         guard let pilot else { return }
         let declined = recorder.declinedBars()
+        var beat = wholePassage == nil ? BeatTeacher.suggestion(after: beatRuns, in: score, offers: recorder.offers(), at: .now) : nil
+        // "Done for today" is for the whole piece. After a part of it the teacher leads on as usual.
+        if beat?.decision.action == .finish && settings.bars != 1...score.barCount { beat = nil }
         let recommendation = PracticeTeacher.next(piece: pilot, settings: settings, run: run, previous: previous,
-                                                  focused: wholePassage != nil, offer: place, declined: declined)
+                                                  focused: wholePassage != nil, offer: place, declined: declined,
+                                                  beat: beat?.decision, playedTo: beatRuns.last?.playedTo ?? .infinity,
+                                                  returnTempo: wholePassage.flatMap { $0.inTime ? $0.tempo : nil })
         decision = recommendation
         if let original = wholePassage {
             if recommendation.action == .connect {
@@ -438,11 +447,13 @@ struct SongPracticeView: View {
             var journal = PieceJournal.read(score.id)
             let clean = beatFollower?.cleanBars(in: score) ?? follower.cleanBars(in: score)
             journal.record(settings, score: score, run: run, decision: recommendation, cleanBars: clean)
-            if offers, let place {
-                recorder.offered(place)
-                offer = (place, run, previous)
+            let offeredPlace = offers ? place : recommendation == beat?.decision ? beat?.offer : nil
+            if let offeredPlace {
+                recorder.offered(offeredPlace)
+                offer = (offeredPlace, run, previous)
                 offered = true
-                journal.offer = place
+                // Home checks `journal.offer` against the offers at my pace, so one with the beat stays out of it.
+                journal.offer = offers ? place : nil
                 // The bookmark must not suggest another place than the offer.
                 var bookmark = pilot.memory()
                 if bookmark.revisit != nil {
@@ -505,10 +516,10 @@ struct SongPracticeView: View {
             return
         case .finish: dismiss(); return
         case .focus(let bars, let pulse):
-            returnTo = settings
+            returnTo = wholePassage ?? settings
             next.bars = bars
             next.inTime = pulse
-            if pulse { next.tempo = PracticeSettings.slower(than: tempo); next.click = true }
+            if pulse { next.tempo = PracticeSettings.slower(than: wholePassage?.tempo ?? tempo); next.click = true }
         case .connect:
             if let wholePassage { next = wholePassage }
             else { next.bars = 1...score.barCount }
@@ -529,13 +540,33 @@ struct SongPracticeView: View {
         if next.inTime { startBeat() } else { explainStart() }
     }
 
-    private func show(_ report: RunReport) {
+    private func playFaster(_ share: Double) {
+        var next = settings
+        next.tempo = share
+        practise(next)
+        startBeat()
+    }
+
+    /// `beatTake` is the date of the take just finished with the beat.
+    private func show(_ report: RunReport, beatTake: Date? = nil) {
         func reveal(offer: Place?) {
             showing = nil
             evaluate(offer: offer)
             withAnimation(.easeOut(duration: 0.2)) { self.report = report }
         }
         guard wholePassage == nil else { return reveal(offer: recorder.openOffer(practising: settings.bars)) }
+        // shortcut: leaving before the takes are read keeps the next step without the beat helper. Judge at once if that happens.
+        if let beatTake, pilot != nil {
+            showing = Task {
+                await recorder.settled()
+                let file = recorder.takeFile
+                let runs = await Task.detached { file.takes().compactMap { BeatTeacher.judge($0, score: file.score) } }.value
+                guard !Task.isCancelled else { return }
+                beatRuns = runs.last?.date == beatTake ? runs : []
+                reveal(offer: nil)
+            }
+            return
+        }
         // Nothing is offered in time or for one hand.
         guard PassageTeacher.teaches(score), pilot != nil || isImportedSection, !settings.inTime, settings.hands == .both else {
             return reveal(offer: nil)
@@ -1167,6 +1198,7 @@ struct SongPracticeView: View {
         decision = nil
         offer = nil
         offered = false
+        beatRuns = []
         heardMicrophone = false
         usedHints = false
         inputName = nil

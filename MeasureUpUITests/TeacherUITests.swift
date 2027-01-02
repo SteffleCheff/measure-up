@@ -161,6 +161,21 @@ final class TeacherUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["teacher-message"].label, "Hear the tune return. Start bar 13 on middle C.")
     }
 
+    /// One key in a run with the beat: the helper answers on the result card, with no switch on.
+    func testTheBeatHelperSpeaksOnTheResultCard() {
+        let app = start()
+        openLastLine(app)
+        play(opening, in: app)
+        app.buttons["teacher-options"].tapWhenStill()
+        app.buttons["Try with the beat"].tapWhenStill()
+        play([60], in: app)
+        let message = app.staticTexts["teacher-message"]
+        XCTAssertTrue(message.waitForExistence(timeout: 60))
+        XCTAssertEqual(message.label, "Bar 13 got away. Play it once more.")
+        XCTAssertEqual(app.buttons["teacher-next"].label, "Play again")
+        capture("teacher-beat", app)
+    }
+
     func testRepeatedChangeAndReconnect() {
         let app = start()
         reachTheOffer(app)
