@@ -70,7 +70,15 @@ struct RecordedTakes: View {
 
     private func content(of report: TakeReport) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if report.passages.isEmpty {
+            if let beat = report.beat {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(beat, id: \.self) { Text($0).font(.footnote) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("teacher-beat")
+            } else if report.passages.isEmpty {
                 Text(report.notJudged ?? "No passage reached.").font(.footnote)
             }
             ForEach(report.passages) { passage in

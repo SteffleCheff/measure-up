@@ -4,7 +4,7 @@ import Observation
 /// Plays a passage at its tempo and checks that each moment comes on its beat.
 /// Beats are counted from the start of the passage: 0 is its first beat, the count-in bar is negative.
 @Observable
-final class BeatFollower {
+nonisolated final class BeatFollower {
     enum Mark { case onTime, early, late, missed }
 
     struct Summary: Equatable {

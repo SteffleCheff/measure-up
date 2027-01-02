@@ -20,6 +20,8 @@ nonisolated struct Take: Codable, Equatable {
     let hands: Hands
     /// Share of the score tempo. None: at the learner's own pace.
     let tempo: Double?
+    /// With the beat: when the first beat of the passage was, in milliseconds from the start of the take.
+    var downbeat: Int?
     let isExercise: Bool
     var usedHints = false
     var ended = Ending.left
@@ -116,7 +118,9 @@ nonisolated struct TakeFile {
         judge()
         while kept.count > Self.keptTakes || kept.count > 1 && kept.reduce(0, { $0 + $1.notes.count }) > Self.keptKeys {
             // Many short takes of the opening must not push out the ones the teacher needs on a later day.
-            let dropped = kept.firstIndex { $0.attempts(at: starts)?.isEmpty != false } ?? 0
+            // Takes with the beat have no attempts: they go after the other takes without, but before any with.
+            let dropped = kept.firstIndex { $0.take.downbeat == nil && $0.attempts(at: starts)?.isEmpty != false }
+                ?? kept.firstIndex { $0.attempts(at: starts)?.isEmpty != false } ?? 0
             kept.remove(at: dropped)
             // The next one follows another take now, which can change what its keys before the start mean.
             if kept.indices.contains(dropped), kept[dropped].times.contains(where: { $0 < 0 }) { kept[dropped].judgement = nil }

@@ -21,10 +21,10 @@ struct PracticeSettings: Hashable {
     var returnBars: ClosedRange<Int>?
     var returnTempo: Double?
 
-    static let slowestTempo = 0.4
+    nonisolated static let slowestTempo = 0.4
 
     /// One tenth slower, rounded so repeated steps land on 0.5 and 0.4, not 0.39999.
-    static func slower(than tempo: Double) -> Double {
+    nonisolated static func slower(than tempo: Double) -> Double {
         max(slowestTempo, ((tempo - 0.1) * 10).rounded() / 10)
     }
 
@@ -1307,9 +1307,10 @@ struct SongPracticeView: View {
     /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
         guard PassageTeacher.teaches(score) else { return }
-        recorder.record(noteOn, from: input, opening: Take(
-            scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
-            tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil))
+        var new = Take(scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
+                       tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil)
+        if settings.inTime { new.downbeat = beatFollower?.date(ofBeat: 0).map(new.milliseconds) }
+        recorder.record(noteOn, from: input, opening: new)
     }
 }
 
