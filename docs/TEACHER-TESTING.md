@@ -82,6 +82,21 @@ The heading of a take says when it was played, the input (MIDI, Microphone or Sc
 
 **Copy take** puts the take, the take before it and the judgements on the clipboard as text. Copy every take that was judged wrongly. **Delete recorded takes** removes the recordings and keeps your progress and the list of offers. The rules are in [teacher-first-milestone.md](teacher-first-milestone.md), section 3.
 
+## Across songs: a wide left hand
+
+The teacher keeps one short line for each try at a sure phrase start: song, bar, date, start or join, and the result. So far it follows one kind of place, a bar where a phrase begins and the left hand covers more than an octave. Only the inspector shows what it concludes, under **Across songs**. Lines older than one year are removed, and deleting an imported song deletes its lines.
+
+Nuvole Bianche is an imported song, so first open **Edit phrase starts** and confirm the start at bar 29. Suggested starts stay silent. Use a MIDI piano with both hands at your own pace. To **break**: play two wrong keys right next to the left-hand notes where the phrase begins (in Gymnopédie bar 5 on beat 2), then tap **Restart**.
+
+1. **Day 1.** Start Gymnopédie No. 1 at bar 5 and break, twice. Expect the usual offer for this place and **Nothing about a wide left hand yet.**
+2. Start at bar 22 and break once. Expect **Would say: A wide left hand may be tricky for you.** with bars 5 and 22.
+3. Open Nuvole Bianche and the stethoscope. Expect **Would warn: Bar 29**. Close it, play a key, leave and open the song again. Expect no second warning.
+4. **Day 2.** Play Nuvole Bianche from bar 29 cleanly. No song warns any more, and the conclusion is still listed.
+5. **Day 3.** Play it cleanly again. The conclusion ends.
+6. Break at Gymnopédie bars 5 and 22 again. It returns. Tap **Not hard for me** and break at both again: it stays away for the rest of the day.
+
+After 8 weeks without a try the inspector says **Not checked lately** and there is no warning. A clean first try is the first try at that place that day, also when that one was Not sure. A wrong key counts for the left hand only within an octave of a left-hand note and at least twice as far from the right hand.
+
 ## What to look for
 
 One take is enough when one section clearly went worst: at least half of its notes or chords, and at least two, were wrong or missed. The app then suggests that whole section, also when an earlier slip was repeated. In time, a section that went wrong can pull the take below 80%. The suggestion still comes when at least 80% of the notes in the other sections were right.

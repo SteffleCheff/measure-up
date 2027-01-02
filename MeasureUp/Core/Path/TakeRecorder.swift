@@ -212,8 +212,9 @@ final class TakeDesk {
         }
     }
 
-    func delete(_ urls: [URL]) {
+    func delete(_ urls: [URL], then: @escaping () -> Void = {}) {
         add { [self] in
+            defer { then() }
             for url in urls {
                 try? FileManager.default.removeItem(at: url)
                 judged[url]?.takes = []
@@ -290,7 +291,10 @@ struct TakeRecorder {
         // The microphone can report notes out of order.
         ended.presses.sort { $0.time < $1.time }
         let date = ended.date
-        desk.save(ended, in: takeFile) { [self] in if ending != .background { check($0, ofTakeAt: date) } }
+        desk.save(ended, in: takeFile) { [self] attempts in
+            TeacherMemory.update(memoryFile) { $0.add(attempts, at: date, in: score) }
+            if ending != .background { check(attempts, ofTakeAt: date) }
+        }
         saves += 1
         if ending != .background { take = nil }
     }
@@ -310,7 +314,22 @@ struct TakeRecorder {
     func deleteTakes() { desk.delete([file]) }
 
     /// For a song that leaves the songbook.
-    func deleteAll() { desk.delete([file, offersFile]) }
+    func deleteAll() {
+        desk.delete([file, offersFile]) { TeacherMemory.update(memoryFile) { $0.forget(songID: score.id) } }
+    }
+
+    // MARK: Memory
+
+    /// One file for all songs, next to the folder of the takes, whose size limit must not remove it.
+    var memoryFile: URL { file.deletingLastPathComponent().appendingPathExtension("memory.json") }
+
+    /// The learner started playing, which closes the warning for this song. Only one that could be seen counts.
+    func closeWarning(bars: ClosedRange<Int>, hands: Hands, isShown: Bool) {
+        guard isShown else { return }
+        TeacherMemory.update(memoryFile) {
+            if $0.warningBar(for: score, bars: bars, hands: hands) != nil { $0.warned(score.id) }
+        }
+    }
 
     // MARK: Offers
 

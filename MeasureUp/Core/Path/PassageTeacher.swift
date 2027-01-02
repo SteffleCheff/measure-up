@@ -28,6 +28,8 @@ nonisolated struct Attempt: Codable, Equatable {
     var last: Int?
     /// The first place in the piece with the same music, when this is a later one.
     var repeats: Place?
+    /// true when a wide left hand broke it, by a note written for the left hand. See `TeacherMemory`.
+    var leftSlip: Bool?
 
     /// Where the phrase starts, in quarter notes from the start of the piece.
     func start(in score: Score) -> Double { beat ?? score.startBeat(ofBar: bar) }
@@ -216,9 +218,10 @@ nonisolated enum PassageTeacher {
             let isStart = moments[0].bar == bar
             let entry = isStart ? Attempt.Entry.start : .join
             guard let here = place(at: beat, entry, in: piece, of: score) else { return nil }
+            var isLeftSlip = false
             var (result, reason) = isStart && early.contains { !moments[0].notes.contains($0.note) }
                 ? (.notSure, .wrongKeyBeforeStart)
-                : judgeLastPass(into: first, in: lineup, steps: steps, interruptions: take.interruptions)
+                : judgeLastPass(into: first, in: lineup, steps: steps, interruptions: take.interruptions, isLeftSlip: &isLeftSlip)
             if isStart, result != .clean {
                 // The learner may have played from an earlier bar than the take begins with.
                 let start = piece.count { $0.bar < take.bars.lowerBound }
@@ -232,7 +235,8 @@ nonisolated enum PassageTeacher {
             }
             return Attempt(bar: bar, entry: entry, result: result, reason: reason, beat: here.beat, last: here.last,
                            repeats: places[entry]?.prefix { ($0.bar, $0.beat ?? 0) < (here.bar, here.beat ?? 0) }
-                               .first { isSameMusic($0, here, in: bars, of: score) })
+                               .first { isSameMusic($0, here, in: bars, of: score) },
+                           leftSlip: result == .broken && isLeftSlip && score.hasWideLeftHand(inBar: bar) ? true : nil)
         }
     }
 
@@ -282,6 +286,8 @@ nonisolated enum PassageTeacher {
         let notes: Set<Int>
         /// The same as `notes`, one bit for each: a long take asks for them millions of times.
         let keys: UInt128
+        /// The notes of `notes` written for the left hand only.
+        let left: Set<Int>
         let bar: Int
         /// The first step of its bar.
         let opensBar: Bool
@@ -304,7 +310,8 @@ nonisolated enum PassageTeacher {
             let bar = score.bar(atBeat: $0.start)
             defer { last = bar }
             let notes = $0.notes
-            return Moment(start: $0.start, notes: notes, keys: notes.reduce(0) { $0 | key($1) }, bar: bar, opensBar: bar != last,
+            let left = notes.subtracting($0.events.filter { $0.hand == .right }.flatMap(\.midi))
+            return Moment(start: $0.start, notes: notes, keys: notes.reduce(0) { $0 | key($1) }, left: left, bar: bar, opensBar: bar != last,
                           isOnBarLine: $0.start == score.startBeat(ofBar: bar), beat: 4 / Double(score.timeSignature(ofBar: bar)[1]))
         }
     }
@@ -334,7 +341,8 @@ nonisolated enum PassageTeacher {
     /// starting the phrase over, so that is never clean.
     /// The pass begins with the press and the moment at `begin`.
     private static func judgeLastPass(into first: Int, in lineup: Lineup, steps: [Step],
-                                      from begin: (press: Int, moment: Int) = (0, 0), interruptions: [Int]) -> (Attempt.Result, Attempt.Reason) {
+                                      from begin: (press: Int, moment: Int) = (0, 0), interruptions: [Int],
+                                      isLeftSlip: inout Bool) -> (Attempt.Result, Attempt.Reason) {
         let (presses, moments) = (lineup.presses, lineup.moments)
         let played = steps.filter { $0.press != nil }
         let opening = opening(of: first, in: moments[...])
@@ -350,19 +358,20 @@ nonisolated enum PassageTeacher {
             }.filter { $0.moment < first && $0.press + $0.matched >= min(begin.press + wrong + stepsAfter + 1, presses.count) }
             if let last = passes.max(by: { $0.matched < $1.matched }) {
                 let judged = judgeLastPass(into: first, in: lineup, steps: lineup.steps(from: (last.press, last.moment)),
-                                           from: (last.press, last.moment), interruptions: interruptions)
+                                           from: (last.press, last.moment), interruptions: interruptions, isLeftSlip: &isLeftSlip)
                 let isSameBar = moments[last.moment].bar == moments[first].bar
                 return isSameBar && judged.0 == .clean ? (.recovered, .startedOver) : judged
             }
         }
-        let judged = judge(first, in: moments[begin.moment...], steps: steps, interruptions: interruptions)
+        let judged = judge(first, in: moments[begin.moment...], steps: steps, interruptions: interruptions, isLeftSlip: &isLeftSlip)
         guard judged.0 == .broken, let arrival = played.firstIndex(where: { $0.moment >= first }) else { return judged }
         // The learner got going alone when a later pass, from here or from an earlier bar, is clean.
         let startedOver = presses.indices.dropFirst(begin.press + arrival + 1).contains { index in
             guard presses.count - index > stepsAfter,
                   let place = place(of: presses[index...], in: moments[begin.moment...], barStarts: lineup.barStarts, upTo: first)?.index else { return false }
+            var unused = false
             return judge(first, in: moments[place...], steps: lineup.steps(from: (index, place)),
-                         interruptions: interruptions.filter { $0 > presses[index].time }).0 == .clean
+                         interruptions: interruptions.filter { $0 > presses[index].time }, isLeftSlip: &unused).0 == .clean
         }
         return startedOver ? (.recovered, .startedOver) : judged
     }
@@ -403,7 +412,7 @@ nonisolated enum PassageTeacher {
 
     /// `first` is the index of the first step of the phrase in `moments`, which begin where the pass begins.
     private static func judge(_ first: Int, in moments: ArraySlice<Moment>, steps: [Step],
-                              interruptions: [Int]) -> (Attempt.Result, Attempt.Reason) {
+                              interruptions: [Int], isLeftSlip: inout Bool) -> (Attempt.Result, Attempt.Reason) {
         let before = steps.filter { $0.moment < first }
         guard let arrival = steps.first(where: { $0.moment >= first && $0.press != nil }) else { return (.notSure, .stopped) }
 
@@ -462,7 +471,24 @@ nonisolated enum PassageTeacher {
         if slips.isEmpty && isThrough { return (.notSure, .chordIncomplete) }
         if slips.isEmpty && wrongKeys < wrongKeysBeforeStop { return (.notSure, .stopped) }
         let playedOn = steps.contains { $0.moment >= end && $0.kind == .right }
+        isLeftSlip = isLeftHand(steps.filter { opening.contains($0.moment) || (next..<end).contains($0.moment) }, in: moments)
         return (.broken, playedOn ? .moreMistakes : .stopped)
+    }
+
+    /// Whether a wrong key was clearly meant for a left note: within an octave of one that is due, and at least twice as
+    /// far from the right hand. Anything else is unclear and does not count.
+    private static func isLeftHand(_ steps: [Step], in moments: ArraySlice<Moment>) -> Bool {
+        func right(_ moment: Moment) -> Set<Int> { moment.notes.subtracting(moment.left) }
+        return steps.contains { step in
+            guard step.kind == .wrong || step.kind == .extra, let note = step.press?.note,
+                  let left = moments[step.moment].left.map({ abs($0 - note) }).min(), left <= 12 else { return false }
+            let due = right(moments[step.moment])
+            // With nothing due for the right hand, it is about where it played last and plays next.
+            let near = !due.isEmpty ? Array(due) : [moments[..<step.moment].last { !right($0).isEmpty },
+                                                    moments[step.moment...].first { !right($0).isEmpty }]
+                .compactMap { $0 }.flatMap { Array(right($0)) }
+            return near.allSatisfy { abs($0 - note) >= 2 * left }
+        }
     }
 
     /// The learner's median milliseconds per beat, leaving out the way into the step `first`.
