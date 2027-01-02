@@ -152,11 +152,3 @@ nonisolated struct TeacherMemory: Codable, Equatable {
             .first { bars.contains($0) && score.hasWideLeftHand(inBar: $0) }
     }
 }
-
-nonisolated extension Score {
-    /// The left hand covers more than an octave in this bar.
-    func hasWideLeftHand(inBar bar: Int) -> Bool {
-        let notes = events(inBars: bar...bar, hands: .left).filter { !$0.isTied }.flatMap(\.midi)
-        return (notes.max() ?? 0) - (notes.min() ?? 0) > 12
-    }
-}
