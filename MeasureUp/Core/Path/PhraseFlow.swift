@@ -28,6 +28,40 @@ struct PhraseFlow {
     }
 }
 
+/// The clean takes of each phrase of a piece, counted for each choice of hands.
+struct PhraseHelp {
+    private let key: String
+    private let defaults: UserDefaults
+    private var takes: [String: Int]
+
+    init(songID: String, in defaults: UserDefaults = .standard) {
+        key = "teacher.phraseHelp." + songID
+        self.defaults = defaults
+        takes = defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
+    }
+
+    func isHidden(_ phrase: ClosedRange<Int>, hands: Hands) -> Bool {
+        takes[name(phrase, hands), default: 0] >= PathTuning.cleanTakesToHideHelp
+    }
+
+    /// The phrase was played through with no wrong key.
+    mutating func addCleanTake(_ phrase: ClosedRange<Int>, hands: Hands) {
+        takes = defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
+        takes[name(phrase, hands), default: 0] += 1
+        defaults.set(takes, forKey: key)
+    }
+
+    /// The learner got stuck, so the next take of the phrase shows help again. This value does not change:
+    /// the take being played gets back only the note it is stuck on.
+    func bringBack(_ phrase: ClosedRange<Int>, hands: Hands) {
+        var stored = defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
+        stored[name(phrase, hands)] = nil
+        defaults.set(stored, forKey: key)
+    }
+
+    private func name(_ phrase: ClosedRange<Int>, _ hands: Hands) -> String { "\(hands.rawValue).\(phrase.lowerBound)" }
+}
+
 /// A reversible starting preference. Only complete, clean, two-hand takes with
 /// the on-screen keys available tell us anything about choosing to hide hints.
 struct HintPreference: Codable {

@@ -3,6 +3,9 @@ import Foundation
 /// Every number of the skill path that is a choice, not a fact: the song difficulty marks and weights, and the pass rules.
 /// Tune them here, not in the songs or the skills.
 nonisolated enum PathTuning {
+    /// This many clean takes of a phrase hide its help. A first guess, to test at the piano.
+    static let cleanTakesToHideHelp = 2
+
     // MARK: Song difficulty
 
     /// The upper bound of marks 1, 2 and 3 of an axis; anything above the last bound is mark 4.

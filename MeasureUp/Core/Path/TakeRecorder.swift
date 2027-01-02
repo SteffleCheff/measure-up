@@ -2,6 +2,9 @@ import Foundation
 import Observation
 import UIKit
 
+/// What the screen can show to help find a key.
+nonisolated enum Help: String, Codable { case litKeys, fingers, noteNames }
+
 /// Every key the learner pressed between starting a piece and finishing, restarting or leaving it.
 /// New fields must be optional: a file that does not decode counts as empty.
 nonisolated struct Take: Codable, Equatable {
@@ -24,6 +27,8 @@ nonisolated struct Take: Codable, Equatable {
     var downbeat: Int?
     let isExercise: Bool
     var usedHints = false
+    /// The help on screen at any key of the take. None: saved before the app kept it.
+    var help: Set<Help>?
     var ended = Ending.left
     /// When the learner paused to listen, to change settings or to leave the app, in milliseconds from the start.
     var interruptions: [Int] = []
@@ -274,6 +279,10 @@ struct TakeRecorder {
             take = new
         }
         if take.map({ $0.presses.count < PassageTeacher.longestTake }) == true { take?.add(noteOn) }
+    }
+
+    mutating func saw(_ help: Set<Help>) {
+        take?.help?.formUnion(help)
     }
 
     mutating func interrupt(at moment: Date = .now) {
