@@ -26,13 +26,15 @@ nonisolated struct TakeReport: Identifiable {
     let passages: [Passage]
     /// The offer that is due after this take, when none of its passages shows it.
     let outstanding: String?
+    /// For a take with the beat: the tempo, each place it got to, and the next step.
+    let beat: [String]?
 
     var id: Date { take.date }
 
     /// Why the rules leave this take out, if they do.
     var notJudged: String? {
         let reason = isTooLong ? "Too long" : take.isExercise ? "Exercise" : take.tempo != nil ? "Practice in time" : take.hands != .both ? "One hand" : nil
-        return reason.map { "Not judged · \($0)" }
+        return beat != nil ? nil : reason.map { "Not judged · \($0)" }
     }
 
     var title: String {
@@ -53,6 +55,7 @@ nonisolated struct TakeReport: Identifiable {
     static func reports(for takes: [(take: Take, attempts: [Attempt])], offers: [PassageOffer] = [], score: Score) -> [TakeReport] {
         var history: [(attempt: Attempt, date: Date)] = []
         var previous: Take?
+        var runs: [BeatTeacher.Run] = []
         return takes.map { take, attempts in
             history += attempts.map { (attempt: $0, date: take.date) }
             let counted = history.filter { PassageTeacher.counts($0.attempt, on: $0.date, offers: offers, at: take.date) }.map(\.attempt)
@@ -68,9 +71,17 @@ nonisolated struct TakeReport: Identifiable {
                                name: name(Place(bar: attempt.bar, entry: attempt.entry, beat: attempt.beat), in: score),
                                sameAs: attempt.repeats.map { "Same tune as " + name($0, in: score) })
             }
+            var beat: [String]?
+            if let run = BeatTeacher.judge(take, score: score) {
+                runs.append(run)
+                beat = ["With the beat at \(Int((run.tempo * 100).rounded()))%"]
+                    + run.places.map { "\(name($0.place, in: score)) · \($0.place.entry.name) · \($0.result == .broken ? "Stuck" : $0.result.name)" }
+                    + [BeatTeacher.suggestion(after: runs, in: score)]
+            }
             defer { previous = take }
             return TakeReport(take: take, previous: previous, isTooLong: PassageTeacher.isTooLong(take, in: score), passages: passages,
-                              outstanding: passages.contains { $0.decision == offer } ? nil : offer)
+                              outstanding: passages.contains { $0.decision == offer } ? nil : offer,
+                              beat: beat)
         }.reversed()
     }
 

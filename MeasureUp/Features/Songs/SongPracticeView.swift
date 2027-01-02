@@ -21,10 +21,10 @@ struct PracticeSettings: Hashable {
     var returnBars: ClosedRange<Int>?
     var returnTempo: Double?
 
-    static let slowestTempo = 0.4
+    nonisolated static let slowestTempo = 0.4
 
     /// One tenth slower, rounded so repeated steps land on 0.5 and 0.4, not 0.39999.
-    static func slower(than tempo: Double) -> Double {
+    nonisolated static func slower(than tempo: Double) -> Double {
         max(slowestTempo, ((tempo - 0.1) * 10).rounded() / 10)
     }
 
