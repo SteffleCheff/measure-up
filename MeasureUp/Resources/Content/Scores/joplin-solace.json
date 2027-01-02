@@ -218,6 +218,26 @@
     {"kind": "accent", "start": 167, "hand": "L"},
     {"kind": "accent", "start": 167, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 8, "sure": true},
+    {"start": 16, "sure": false},
+    {"start": 24, "sure": true},
+    {"start": 40, "sure": true},
+    {"start": 48, "sure": false},
+    {"start": 56, "sure": false},
+    {"start": 67.5, "sure": false},
+    {"start": 72, "sure": true},
+    {"start": 80, "sure": false},
+    {"start": 88, "sure": true},
+    {"start": 104, "sure": true},
+    {"start": 112, "sure": true},
+    {"start": 120, "sure": true},
+    {"start": 128, "sure": false},
+    {"start": 136, "sure": true},
+    {"start": 144, "sure": false},
+    {"start": 152, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 0.75, "midi": [72], "hand": "R"},
     {"start": 0, "beats": 0.75, "midi": [60], "hand": "L"},

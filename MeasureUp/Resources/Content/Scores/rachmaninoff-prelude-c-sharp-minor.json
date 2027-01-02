@@ -666,6 +666,23 @@
     {"kind": "ppp", "start": 244},
     {"kind": "tenuto", "start": 244, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 2, "sure": true},
+    {"start": 8.5, "sure": false},
+    {"start": 24, "sure": false},
+    {"start": 32, "sure": false},
+    {"start": 48, "sure": false},
+    {"start": 56, "sure": true},
+    {"start": 72, "sure": true},
+    {"start": 88, "sure": false},
+    {"start": 108, "sure": false},
+    {"start": 124, "sure": false},
+    {"start": 142, "sure": false},
+    {"start": 172, "sure": true},
+    {"start": 188, "sure": false},
+    {"start": 204, "sure": false},
+    {"start": 221, "sure": false}
+  ],
   "events": [
     {"start": 2, "beats": 1, "midi": [57], "hand": "R"},
     {"start": 2, "beats": 1, "midi": [33, 45], "hand": "L"},

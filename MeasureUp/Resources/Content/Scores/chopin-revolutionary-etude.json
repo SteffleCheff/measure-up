@@ -487,6 +487,21 @@
     {"kind": "staccato", "start": 333, "hand": "L"},
     {"kind": "staccato", "start": 333, "hand": "R"}
   ],
+  "phrases": [
+    {"start": 0, "sure": true},
+    {"start": 38.75, "sure": true},
+    {"start": 46.75, "sure": false},
+    {"start": 78.75, "sure": true},
+    {"start": 96, "sure": false},
+    {"start": 112, "sure": true},
+    {"start": 144, "sure": true},
+    {"start": 160, "sure": true},
+    {"start": 198.75, "sure": true},
+    {"start": 256, "sure": false},
+    {"start": 272, "sure": true},
+    {"start": 304, "sure": true},
+    {"start": 320.5, "sure": true}
+  ],
   "events": [
     {"start": 0, "beats": 2, "midi": [71, 74, 77, 79, 83], "hand": "R", "names": ["B", "D", "F", "G", "B"]},
     {"start": 0.5, "beats": 0.25, "midi": [68], "hand": "L"},

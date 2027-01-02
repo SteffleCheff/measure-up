@@ -14,7 +14,7 @@ struct PhraseStartsTests {
     /// Prints how the sections and the rules compare with the phrases read by hand. Starts that are not sure there count neither way.
     @Test func aListWinsOverTheRules() throws {
         let songs = library.songs.filter { $0.phrases != nil }
-        #expect(songs.count == 38)
+        #expect(songs.count == 55)
         for score in songs {
             let listed = try #require(score.phrases)
             #expect(score.phraseStarts() == listed)
