@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// What the teacher would say and warn about from other songs and days, for the developer inspector. See `TeacherMemory`.
+/// What the teacher concluded from other songs and days, for the developer inspector. See `TeacherMemory`.
 struct RememberedPlaces: View {
     let recorder: TakeRecorder
-    let bars: ClosedRange<Int>
-    let hands: Hands
     @Environment(\.library) private var library
     @State private var memory = TeacherMemory()
 
@@ -18,12 +16,6 @@ struct RememberedPlaces: View {
                     .font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("teacher-would-say")
                 Text(reason(conclusion)).font(.footnote)
-                // A warning comes only before the first note.
-                if recorder.take == nil, let bar = memory.warningBar(for: recorder.score, bars: bars, hands: hands) {
-                    Text("Would warn: Bar \(bar): the left hand travels far. This may be tricky, as in \(titles(conclusion.warning)).")
-                        .font(.subheadline)
-                        .accessibilityIdentifier("teacher-would-warn")
-                }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 24) { buttons(conclusion) }
                     VStack(alignment: .leading, spacing: 0) { buttons(conclusion) }
@@ -60,10 +52,6 @@ struct RememberedPlaces: View {
     }
 
     private func title(_ songID: String) -> String { library.songs.first { $0.id == songID }?.title ?? songID }
-
-    private func titles(_ lines: [TeacherMemory.Line]) -> String {
-        Set(lines.map { title($0.songID) }).sorted().formatted(.list(type: .and))
-    }
 
     /// One line for each song, bar and day.
     private func reason(_ conclusion: TeacherMemory.Conclusion) -> String {

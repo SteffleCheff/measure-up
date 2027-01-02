@@ -28,6 +28,7 @@ struct MeasureUpApp: App {
 /// no imported songs and no sound. Add `-withImportedSong` for one imported song, a copy of Ode to Joy
 /// or of the song after `-importedCopyOf`, and
 /// `-withHistory` for two earlier days of practice, and `-withPassedRound` for a round today that passed the treble clef.
+/// `-withWideLeftHistory` has two broken tries at a wide left hand in Gymnopédie No. 1 yesterday.
 /// `-withLearned` has learned stages 1 and 2 and seven things of stage 3. It skips the onboarding; `-withOnboarding` shows it.
 @MainActor @Observable
 final class AppEnvironment {
@@ -74,6 +75,13 @@ final class AppEnvironment {
             song.composer = ""
             song.importedAt = .now
             try? saveImportedSong(song)
+        }
+        if Self.isUITesting, CommandLine.arguments.contains("-withWideLeftHistory"),
+           let song = library.songs.first(where: { $0.id == "gymnopedie-1" }) {
+            TeacherMemory.update(TakeRecorder(score: song).memoryFile) {
+                let broken = [5, 22].map { Attempt(bar: $0, entry: .start, result: .broken, reason: .stopped, leftSlip: true) }
+                $0.add(broken, at: .now.addingTimeInterval(-86_400), in: song)
+            }
         }
         if Self.isUITesting, CommandLine.arguments.contains("-withHistory") {
             for (daysBack, item, result) in [(1, "game:noteReading:0", 0.92), (1, "song:au-clair-de-la-lune", 0.75), (3, "game:chordSprint:0", 0.6)] {

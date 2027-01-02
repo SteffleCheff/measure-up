@@ -27,6 +27,7 @@ test_screens=(
   "onboarding-heard:testOnboarding"
   "game-report:testPlayAChordSprintRound"
   "song-weak-bar:testPractiseTheWeakestBarOfARun"
+  "song-warning:testWarnsAboutAWideLeftHand"
 )
 
 newest() {

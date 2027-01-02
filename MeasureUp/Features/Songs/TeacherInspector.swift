@@ -15,9 +15,6 @@ struct TeacherInspector: View {
     let evidence: String
     /// Only for the piece whose takes are recorded.
     let recorder: TakeRecorder?
-    /// What is practised now, for the warning.
-    let bars: ClosedRange<Int>
-    let hands: Hands
     let close: () -> Void
 
     var body: some View {
@@ -36,7 +33,7 @@ struct TeacherInspector: View {
                     Text(passage + " · Live input: " + input).font(.footnote).foregroundStyle(Color.textSecondary)
                     Text(evidence).font(.subheadline.monospacedDigit()).accessibilityIdentifier("teacher-evidence")
                     if let recorder {
-                        RememberedPlaces(recorder: recorder, bars: bars, hands: hands)
+                        RememberedPlaces(recorder: recorder)
                         RecordedTakes(recorder: recorder)
                     }
                     Divider()

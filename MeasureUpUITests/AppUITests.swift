@@ -727,6 +727,32 @@ final class AppUITests: XCTestCase {
         return app
     }
 
+    /// The warning from another song: shown before the first note, once, and gone when closed or when playing starts.
+    func testWarnsAboutAWideLeftHand() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-withWideLeftHistory", "-screen", "songs", "-AppleLanguages", "(en)"]
+        app.launch()
+        openSong(app, "gymnopedie-3")
+        let message = app.staticTexts["place-warning-message"]
+        XCTAssertTrue(message.waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(message.label, "Bar 1: the left hand travels far. This may be tricky, as in Gymnopédie No. 1.")
+        screenshot(app, "song-warning")
+        app.buttons["place-warning-close"].tapWhenStill()
+        XCTAssertTrue(message.waitForNonExistence(timeout: uiTimeout))
+        leaveSong(app)
+        openSong(app, "gymnopedie-3")
+        XCTAssertFalse(message.exists, "once for each song")
+
+        // Fresh again: playing closes it.
+        app.terminate()
+        app.launch()
+        openSong(app, "gymnopedie-3")
+        XCTAssertTrue(message.waitForExistence(timeout: uiTimeout))
+        app.buttons["song-screenKeys"].tapWhenStill()
+        element(app, "key-60").tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: uiTimeout))
+    }
+
     /// Opens a song from the list of all songs and plays it, also when there are things to learn first.
     /// Right after launch on a freshly booted simulator, a first tap on a row was once lost.
     /// So wait until the row can be tapped, and tap once more if nothing opens.

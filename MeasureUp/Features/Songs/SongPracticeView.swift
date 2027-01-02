@@ -111,6 +111,8 @@ struct SongPracticeView: View {
     @State private var recorded = false
     @State private var earlier = PhraseMemory()
     @State private var recorder: TakeRecorder
+    /// The warning from other songs, until the learner starts to play or closes it. See `TeacherMemory`.
+    @State private var warning: PlaceWarning?
     /// Waits with the result card until the teacher judged the take, so the card never changes its suggestion.
     @State private var showing: Task<Void, Never>?
 
@@ -222,6 +224,11 @@ struct SongPracticeView: View {
             recorder.load()
             earlier = pilot?.memory() ?? PhraseMemory()
             if traces.isEmpty { explainStart() }
+            // After the last take of the song before is in the memory.
+            Task {
+                await recorder.settled()
+                if recorder.take == nil && recorder.saves == 0 && !isBeatRunning { lookForWarning() }
+            }
             // The screenshots and UI tests open a song by launch argument, with its settings open or not, and only once.
             guard isAdjustable, let screen = AppEnvironment.startScreen, screen == "song-setup" || screen == "song-practice" else { return }
             AppEnvironment.startScreen = nil
@@ -260,6 +267,16 @@ struct SongPracticeView: View {
 
     private var practiceContent: some View {
         VStack(spacing: 0) {
+            if let warning, report == nil, decision == nil {
+                PlaceWarningCard(warning: warning) {
+                    recorder.warningShown()
+                } notHard: {
+                    TeacherMemory.update(recorder.memoryFile) { $0.dismiss() }
+                    self.warning = nil
+                } close: {
+                    self.warning = nil
+                }
+            }
             if let decision, let visibleReport {
                 if showsFallingNotes { fallingNotes } else { sheet }
                 GuidedResult(decision: decision, summary: resultCaption(visibleReport),
@@ -314,8 +331,7 @@ struct SongPracticeView: View {
     private var inspector: some View {
         TeacherInspector(traces: traces, passage: passage, input: inputName ?? "none yet",
                          evidence: liveEvidence,
-                         recorder: PassageTeacher.teaches(score) ? recorder : nil, bars: settings.bars, hands: settings.hands,
-                         close: { inspecting = false })
+                         recorder: PassageTeacher.teaches(score) ? recorder : nil, close: { inspecting = false })
     }
 
     private var liveEvidence: String {
@@ -1060,6 +1076,17 @@ struct SongPracticeView: View {
         interrupt()
     }
 
+    /// Only before the first note, and only when the chosen bars have such a place.
+    private func lookForWarning() {
+        // One that is on screen stays as long as it still fits.
+        if let warning, settings.bars.contains(warning.bar), settings.hands != .right { return }
+        let memory = TeacherMemory.read(recorder.memoryFile)
+        warning = PassageTeacher.teaches(score)
+            ? memory.warningBar(for: score, bars: settings.bars, hands: settings.hands).map {
+                PlaceWarning(bar: $0, songIDs: Set(memory.conclusion()?.warning.map(\.songID) ?? []))
+            } : nil
+    }
+
     /// Starts over with other settings, without keeping them for the song.
     private func practise(_ settings: PracticeSettings) {
         clearAttempt()
@@ -1075,6 +1102,8 @@ struct SongPracticeView: View {
             wholePassage = nil
             follower = ScoreFollower(score: score, bars: settings.bars, hands: settings.hands)
         }
+        // A take that ended means the learner already played here.
+        if recorder.saves == 0 { lookForWarning() }
     }
 
     /// Only the bars that went wrong, a step slower in time. The choices kept for the song stay as they are.
@@ -1120,6 +1149,7 @@ struct SongPracticeView: View {
     }
 
     private func startBeat() {
+        warning = nil
         clearAttempt()
         explainStart()
         player.stop()
@@ -1252,6 +1282,8 @@ struct SongPracticeView: View {
             return
         }
         guard !showsSettings, !(player.isPlaying && noteOn.source == .microphone) else { return }
+        // Starting to play closes the warning, and it never comes up while the learner plays.
+        warning = nil
         let note = noteOn.note
         if paused, settings.guided, !settings.inTime, noteOn.source == .midi,
            follower.moments.first?.notes.contains(note) == true {
@@ -1340,7 +1372,6 @@ struct SongPracticeView: View {
     /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
         guard PassageTeacher.teaches(score) else { return }
-        if recorder.take == nil { recorder.closeWarning(bars: settings.bars, hands: settings.hands, isShown: canInspect) }
         var new = Take(scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
                        tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil)
         if settings.inTime { new.downbeat = beatFollower?.date(ofBeat: 0).map(new.milliseconds) }
