@@ -10,18 +10,20 @@ struct RememberedPlaces: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Across songs").font(.headline).foregroundStyle(Color.accent)
                 .accessibilityAddTraits(.isHeader)
-            if let conclusion = memory.conclusion() {
-                let sentence = conclusion.kind == .goesWell ? "A wide left hand goes well." : "A wide left hand may be tricky for you."
+            let conclusions = PlaceKind.allCases.compactMap { kind in memory.conclusion(of: kind).map { (kind, $0) } }
+            ForEach(conclusions, id: \.0) { kind, conclusion in
+                let sentence = kind.name + (conclusion.kind == .goesWell ? " goes well." : " may be tricky for you.")
                 Text((conclusion.isNotCheckedLately ? "Not checked lately: " : "Would say: ") + sentence)
                     .font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("teacher-would-say")
                 Text(reason(conclusion)).font(.footnote)
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 24) { buttons(conclusion) }
-                    VStack(alignment: .leading, spacing: 0) { buttons(conclusion) }
+                    HStack(spacing: 24) { buttons(kind, conclusion) }
+                    VStack(alignment: .leading, spacing: 0) { buttons(kind, conclusion) }
                 }.font(.subheadline)
-            } else {
-                Text("Nothing about a wide left hand yet.").font(.footnote).foregroundStyle(Color.textSecondary)
+            }
+            if conclusions.isEmpty {
+                Text("Nothing about a kind of place yet.").font(.footnote).foregroundStyle(Color.textSecondary)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -33,13 +35,13 @@ struct RememberedPlaces: View {
         }
     }
 
-    @ViewBuilder private func buttons(_ conclusion: TeacherMemory.Conclusion) -> some View {
+    @ViewBuilder private func buttons(_ kind: PlaceKind, _ conclusion: TeacherMemory.Conclusion) -> some View {
         if conclusion.kind == .mayBeTricky {
-            Button { change { $0.dismiss() } } label: {
+            Button { change { $0.dismiss(kind) } } label: {
                 Text("Not hard for me").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.accessibilityIdentifier("teacher-not-hard")
         }
-        Button(role: .destructive) { change { $0.deleteWideLeft() } } label: {
+        Button(role: .destructive) { change { $0.delete(kind) } } label: {
             Text("Delete").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("Delete this conclusion and its tries")

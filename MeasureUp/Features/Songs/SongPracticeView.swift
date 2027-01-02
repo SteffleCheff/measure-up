@@ -112,7 +112,7 @@ struct SongPracticeView: View {
     @State private var earlier = PhraseMemory()
     @State private var recorder: TakeRecorder
     /// The warning from other songs, until the learner starts to play or closes it. See `TeacherMemory`.
-    @State private var warning: PlaceWarning?
+    @State private var warning: TeacherMemory.Warning?
     /// Waits with the result card until the teacher judged the take, so the card never changes its suggestion.
     @State private var showing: Task<Void, Never>?
 
@@ -271,7 +271,7 @@ struct SongPracticeView: View {
                 PlaceWarningCard(warning: warning) {
                     recorder.warningShown()
                 } notHard: {
-                    TeacherMemory.update(recorder.memoryFile) { $0.dismiss() }
+                    TeacherMemory.update(recorder.memoryFile) { $0.dismiss(warning.kind) }
                     self.warning = nil
                 } close: {
                     self.warning = nil
@@ -1079,12 +1079,9 @@ struct SongPracticeView: View {
     /// Only before the first note, and only when the chosen bars have such a place.
     private func lookForWarning() {
         // One that is on screen stays as long as it still fits.
-        if let warning, settings.bars.contains(warning.bar), settings.hands != .right { return }
+        if let warning, settings.bars.contains(warning.bar), warning.kind.fits(settings.hands) { return }
         let memory = TeacherMemory.read(recorder.memoryFile)
-        warning = PassageTeacher.teaches(score)
-            ? memory.warningBar(for: score, bars: settings.bars, hands: settings.hands).map {
-                PlaceWarning(bar: $0, songIDs: Set(memory.conclusion()?.warning.map(\.songID) ?? []))
-            } : nil
+        warning = PassageTeacher.teaches(score) ? memory.warning(for: score, bars: settings.bars, hands: settings.hands) : nil
     }
 
     /// Starts over with other settings, without keeping them for the song.

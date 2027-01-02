@@ -38,7 +38,7 @@ struct TeacherMemoryTests {
             take.presses.append(.init(note: note, time: time, source: source))
             time += 600
         }
-        memory.add(PassageTeacher.attempts(in: take, score: score), at: date, in: score)
+        memory.add(PassageTeacher.attempts(in: take, score: score), at: date, in: score, hands: .both)
     }
 
     /// Gymnopédie bar 5 begins on beat 2, bar 22 on beat 1. Both have a left note far below.
@@ -55,10 +55,10 @@ struct TeacherMemoryTests {
         // Day 1: twice at one place says nothing about a kind.
         breakBar5(day(1), &memory)
         breakBar5(day(1, 1), &memory)
-        #expect(memory.conclusion(at: day(1, 2)) == nil)
+        #expect(memory.conclusion(of: .wideLeft, at: day(1, 2)) == nil)
 
         breakBar22(day(1, 3), &memory)
-        let tricky = try #require(memory.conclusion(at: day(1, 4)))
+        let tricky = try #require(memory.conclusion(of: .wideLeft, at: day(1, 4)))
         #expect(tricky.kind == .mayBeTricky)
         #expect(Set(tricky.reason.map(\.bar)) == [5, 22])
 
@@ -73,27 +73,27 @@ struct TeacherMemoryTests {
         #expect(memory.warningBar(for: third, bars: 1...39, hands: .both, at: day(2)) != nil)
         play(other, at: 13, on: day(2), into: &memory)
         #expect(memory.warningBar(for: third, bars: 1...39, hands: .both, at: day(2, 1)) == nil)
-        #expect(memory.conclusion(at: day(2, 1))?.kind == .mayBeTricky)
+        #expect(memory.conclusion(of: .wideLeft, at: day(2, 1))?.kind == .mayBeTricky)
 
         // Day 3: clean on a second later day ends it.
         play(other, at: 13, on: day(3), into: &memory)
-        #expect(memory.conclusion(at: day(3, 1)) == nil)
+        #expect(memory.conclusion(of: .wideLeft, at: day(3, 1)) == nil)
 
         breakBar5(day(3, 2), &memory)
         breakBar22(day(3, 3), &memory)
-        #expect(memory.conclusion(at: day(3, 4))?.kind == .mayBeTricky)
+        #expect(memory.conclusion(of: .wideLeft, at: day(3, 4))?.kind == .mayBeTricky)
         #expect(memory.warningBar(for: third, bars: 1...39, hands: .both, at: day(3, 4)) != nil)
 
-        memory.dismiss(at: day(3, 5))
+        memory.dismiss(.wideLeft, at: day(3, 5))
         breakBar5(day(3, 6), &memory)
         breakBar22(day(3, 7), &memory)
-        #expect(memory.conclusion(at: day(3, 8)) == nil)
+        #expect(memory.conclusion(of: .wideLeft, at: day(3, 8)) == nil)
         #expect(memory.warningBar(for: third, bars: 1...39, hands: .both, at: day(3, 8)) == nil)
 
         // Tries from later days bring it back.
         breakBar5(day(4), &memory)
         breakBar22(day(4, 1), &memory)
-        #expect(memory.conclusion(at: day(4, 2))?.kind == .mayBeTricky)
+        #expect(memory.conclusion(of: .wideLeft, at: day(4, 2))?.kind == .mayBeTricky)
     }
 
     @Test func notCheckedAfterEightWeeks() throws {
@@ -101,13 +101,13 @@ struct TeacherMemoryTests {
         breakBar5(day(1), &memory)
         breakBar22(day(1, 1), &memory)
         let almost = day(1, 1).addingTimeInterval(TeacherMemory.notCheckedAfter)
-        #expect(memory.conclusion(at: almost)?.isNotCheckedLately == false)
+        #expect(memory.conclusion(of: .wideLeft, at: almost)?.isNotCheckedLately == false)
         let later = almost.addingTimeInterval(1)
-        #expect(memory.conclusion(at: later)?.isNotCheckedLately == true)
+        #expect(memory.conclusion(of: .wideLeft, at: later)?.isNotCheckedLately == true)
         #expect(memory.warningBar(for: other, bars: 1...39, hands: .both, at: later) == nil)
         // A try at such a place brings it back into use.
         breakBar5(later, &memory)
-        #expect(memory.conclusion(at: later)?.isNotCheckedLately == false)
+        #expect(memory.conclusion(of: .wideLeft, at: later)?.isNotCheckedLately == false)
         #expect(memory.warningBar(for: other, bars: 1...39, hands: .both, at: later) != nil)
     }
 
@@ -116,10 +116,10 @@ struct TeacherMemoryTests {
         // Wrong keys next to the melody note of bar 5, then bar 22.
         play(gymnopedie, at: 13, breaking: [77, 79], on: day(1), into: &memory)
         breakBar22(day(1, 1), &memory)
-        #expect(memory.conclusion(at: day(1, 2)) == nil)
+        #expect(memory.conclusion(of: .wideLeft, at: day(1, 2)) == nil)
         // The same place on a second day counts.
         breakBar22(day(2), &memory)
-        #expect(memory.conclusion(at: day(2, 1))?.kind == .mayBeTricky)
+        #expect(memory.conclusion(of: .wideLeft, at: day(2, 1))?.kind == .mayBeTricky)
     }
 
     @Test func cleanFirstTriesOnThreeDaysInTwoSongsGoWell() {
@@ -127,9 +127,9 @@ struct TeacherMemoryTests {
         play(gymnopedie, at: 13, on: day(1), into: &memory)
         play(gymnopedie, at: 13, on: day(2), into: &memory)
         play(gymnopedie, at: 13, on: day(3), into: &memory)
-        #expect(memory.conclusion(at: day(3, 1)) == nil)
+        #expect(memory.conclusion(of: .wideLeft, at: day(3, 1)) == nil)
         play(other, at: 13, on: day(3, 2), into: &memory)
-        #expect(memory.conclusion(at: day(3, 3))?.kind == .goesWell)
+        #expect(memory.conclusion(of: .wideLeft, at: day(3, 3))?.kind == .goesWell)
     }
 
     @Test(arguments: [
@@ -176,11 +176,11 @@ struct TeacherMemoryTests {
             breakBar5(day(1), &$0)
             breakBar22(day(1, 1), &$0)
         }
-        #expect(TeacherMemory.read(url, at: day(2)).conclusion(at: day(2)) != nil)
+        #expect(TeacherMemory.read(url, at: day(2)).conclusion(of: .wideLeft, at: day(2)) != nil)
         let old = try String(contentsOf: url, encoding: .utf8)
             .replacing("\"rules\":\(PassageTeacher.rules)", with: "\"rules\":0")
         try old.write(to: url, atomically: true, encoding: .utf8)
-        #expect(TeacherMemory.read(url, at: day(2)).conclusion(at: day(2)) == nil)
+        #expect(TeacherMemory.read(url, at: day(2)).conclusion(of: .wideLeft, at: day(2)) == nil)
 
         try "not this format".write(to: url, atomically: true, encoding: .utf8)
         TeacherMemory.update(url, at: day(2)) { breakBar5(day(2), &$0) }
@@ -241,5 +241,104 @@ struct TeacherMemoryTests {
         recorder.deleteAll()
         await recorder.settled()
         #expect(TeacherMemory.read(recorder.memoryFile).lines.isEmpty)
+    }
+
+    private let songs = SongLibrary.loadBundled().songs
+    private func song(_ id: String) -> Score { songs.first { $0.id == id }! }
+
+    private func bars(_ kind: PlaceKind, in score: Score) -> [Int] { (1...score.barCount).filter { score.has(kind, inBar: $0) } }
+
+    /// Invented: a tune over one held bass note, then from bar 2 over eighth notes.
+    private func movement(_ id: String) -> Score {
+        let tune = (0..<16).map { ScoreEvent(start: Double($0), beats: 1, midi: [72 + $0 % 3], hand: .right, finger: nil) }
+        let held = ScoreEvent(start: 0, beats: 4, midi: [48], hand: .left, finger: nil)
+        let moving = (8..<32).map { ScoreEvent(start: Double($0) / 2, beats: 0.5, midi: [48 + 7 * ($0 % 2)], hand: .left, finger: nil) }
+        var score = Score(id: id, title: id, composer: "", arranger: nil, source: "", key: "C", timeSignature: [4, 4], tempo: 100,
+                          events: tune + [held] + moving)
+        score.phrases = [PhraseStart(beat: 0, isSure: true), PhraseStart(beat: 4, isSure: true)]
+        return score
+    }
+
+    @Test func findsTheExamplesOfThePlan() {
+        #expect(bars(.handChange, in: song("au-clair-de-la-lune")) == [9, 13])
+        #expect(bars(.newLeft, in: song("au-clair-de-la-lune")) == [])
+        // Bars 13 to 16: the hands take turns in 14 and 15, and a phrase begins at 15.
+        #expect(bars(.handChange, in: song("fur-elise")).filter((13...16).contains) == [14, 15])
+        // The held note gives way to eighth notes, which then go on.
+        #expect(bars(.newLeft, in: movement("a")) == [2])
+        #expect(bars(.handChange, in: movement("a")) == [])
+    }
+
+    /// The left hand has the tune, or both hands play it together.
+    @Test(arguments: [
+        ("chopin-raindrop-prelude", 36), ("chopin-raindrop-prelude", 44), ("chopin-raindrop-prelude", 52),
+        ("burgmuller-ballade", 87), ("joplin-easy-winners", 53), ("burgmuller-arabesque", 11)
+    ])
+    func aLeftHandTuneIsNotANewMovementUnderOne(id: String, bar: Int) {
+        #expect(!song(id).has(.newLeft, inBar: bar))
+    }
+
+    @Test func aNewMovementWarnsInAnotherSongAfterLeftHandTrouble() {
+        var memory = TeacherMemory()
+        // Wrong keys next to the tune say nothing.
+        play(movement("a"), at: 4, breaking: [73, 74], on: day(1), into: &memory)
+        play(movement("a"), at: 4, breaking: [73, 74], on: day(2), into: &memory)
+        #expect(memory.conclusion(of: .newLeft, at: day(2, 1)) == nil)
+        play(movement("a"), at: 4, breaking: [49, 50], on: day(3), into: &memory)
+        play(movement("a"), at: 4, breaking: [49, 50], on: day(4), into: &memory)
+        #expect(memory.warning(for: movement("b"), bars: 1...4, hands: .both, at: day(4, 1))
+            == TeacherMemory.Warning(bar: 2, kind: .newLeft, songIDs: ["a"]))
+        #expect(memory.conclusion(of: .wideLeft, at: day(4, 1)) == nil)
+    }
+
+    @Test func eachKindHasItsOwnEndAndASongWarnsOnce() {
+        var memory = TeacherMemory()
+        let auClair = song("au-clair-de-la-lune"), elise = song("fur-elise")
+        // Any trouble counts where the tune changes hands.
+        play(auClair, at: 32, breaking: [84, 85], on: day(1), into: &memory)
+        play(auClair, at: 48, breaking: [30, 31], on: day(1, 1), into: &memory)
+        breakBar5(day(1, 2), &memory)
+        breakBar22(day(1, 3), &memory)
+        #expect(memory.warning(for: elise, bars: 13...30, hands: .both, at: day(1, 4))
+            == TeacherMemory.Warning(bar: 15, kind: .handChange, songIDs: [auClair.id]))
+        #expect(memory.warning(for: elise, bars: 13...30, hands: .left, at: day(1, 4))?.kind != .handChange)
+
+        var both = memory
+        both.warned(elise.id, at: day(1, 5))
+        #expect(both.warning(for: elise, bars: 1...elise.barCount, hands: .both, at: day(1, 6)) == nil)
+
+        memory.dismiss(.handChange, at: day(1, 5))
+        #expect(memory.conclusion(of: .handChange, at: day(1, 6)) == nil)
+        #expect(memory.conclusion(of: .wideLeft, at: day(1, 6)) != nil)
+
+        both.delete(.wideLeft)
+        #expect(both.conclusion(of: .wideLeft, at: day(1, 6)) == nil)
+        #expect(both.conclusion(of: .handChange, at: day(1, 6)) != nil)
+    }
+
+    @Test func aTryWithOneHandDoesNotCountForTheOther() {
+        var memory = TeacherMemory()
+        let attempt = Attempt(bar: 5, entry: .start, result: .clean, reason: .firstTry)
+        memory.add([attempt], at: day(1), in: gymnopedie, hands: .right)
+        #expect(memory.lines.last?.isWideLeft == false)
+        memory.add([attempt], at: day(2), in: gymnopedie, hands: .left)
+        #expect(memory.lines.last?.isWideLeft == true)
+    }
+
+    /// A file from when a wide left hand was the only kind.
+    @Test func readsLinesSavedBeforeTheOtherKinds() throws {
+        let line = """
+            {"rules":\(PassageTeacher.rules),"songID":"a","date":0,"bar":5,"placeBar":5,"entry":"start","result":"clean",\
+            "isWideLeft":true,"isLeftSlip":false}
+            """
+        let memory = try JSONDecoder().decode(TeacherMemory.self, from: Data("{\"lines\":[\(line)],\"dismissed\":0}".utf8))
+        #expect(memory.lines.map { $0.isAbout(.wideLeft) } == [true])
+        #expect(memory.lines.map { $0.isAbout(.newLeft) || $0.isAbout(.handChange) } == [false])
+    }
+}
+
+private extension TeacherMemory {
+    func warningBar(for score: Score, bars: ClosedRange<Int>, hands: Hands, at now: Date = .now) -> Int? {
+        warning(for: score, bars: bars, hands: hands, at: now)?.bar
     }
 }

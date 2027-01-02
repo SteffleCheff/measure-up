@@ -96,18 +96,26 @@ The heading of a take says when it was played, the input (MIDI, Microphone or Sc
 
 **Copy take** puts the take, the take before it and the judgements on the clipboard as text. Copy every take that was judged wrongly. **Delete recorded takes** removes the recordings and keeps your progress and the list of offers. The rules are in [teacher-first-milestone.md](teacher-first-milestone.md), section 3.
 
-## Across songs: a wide left hand
+## Across songs
 
-The teacher keeps one short line for each try at a sure phrase start: song, bar, date, start or join, and the result. So far it follows one kind of place, a bar where a phrase begins and the left hand covers more than an octave. The learner sees the warning; the inspector also lists the conclusion under **Across songs**. The warning needs no switch. Lines older than one year are removed, and deleting an imported song deletes its lines.
+The teacher keeps one short line for each try at a sure phrase start: song, bar, date, start or join, and the result. It follows three kinds of places, each on its own. Each is about the bar where a phrase begins:
+
+- **A wide left hand:** the left hand covers more than an octave.
+- **A new left-hand movement under a tune:** the left hand strikes at least three times, more often than in the bar before and mostly at other times, and goes on like that in the next bar. The right hand has the tune there: it strikes at least three times, not always with the same top note, and not in the rhythm of the left hand. A left hand that comes in after a silent bar does not count.
+- **The tune changing hands:** only single notes, and either one hand plays the bar before and only the other this one, or the hands take turns in the same register.
+
+A song gets one warning, at the first of these places. For the first two kinds only wrong keys for the left hand count; where the tune changes hands, any trouble counts. A kind that needs the left hand (or both) is not counted or warned about when you practise without it. The learner sees the warning; the inspector also lists the conclusion under **Across songs**. The warning needs no switch. Lines older than one year are removed, and deleting an imported song deletes its lines.
 
 Nuvole Bianche is an imported song, so first open **Edit phrase starts** and confirm the start at bar 29. Suggested starts stay silent. Use a MIDI piano with both hands at your own pace. To **break**: play two wrong keys right next to the left-hand notes where the phrase begins (in Gymnopédie bar 5 on beat 2), then tap **Restart**.
 
-1. **Day 1.** Start Gymnopédie No. 1 at bar 5 and break, twice. Expect the usual offer for this place and **Nothing about a wide left hand yet.**
+1. **Day 1.** Start Gymnopédie No. 1 at bar 5 and break, twice. Expect the usual offer for this place and **Nothing about a kind of place yet.**
 2. Start at bar 22 and break once. Expect **Would say: A wide left hand may be tricky for you.** with bars 5 and 22.
 3. Open Nuvole Bianche. Expect the warning **Bar 29: the left hand travels far. This may be tricky, as in Gymnopédie No. 1.** above the music. Play a key: it closes. Leave and open the song again. Expect no second warning.
 4. **Day 2.** Play Nuvole Bianche from bar 29 cleanly. No song warns any more, and the conclusion is still listed.
 5. **Day 3.** Play it cleanly again. The conclusion ends.
 6. Break at Gymnopédie bars 5 and 22 again. It returns. Tap **This is not hard for me** on a warning, or **Not hard for me** in the inspector, and break at both again: it stays away for the rest of the day.
+7. **The tune changing hands.** Start Au clair de la lune at bar 9 and break, then at bar 13. Open Für Elise with both hands: expect **Bar 15: the tune changes hands. This may be tricky, as in Au clair de la lune.**
+8. **A new movement.** Confirm the start at bar 13 of Nuvole Bianche. After trouble with such a movement in another song, expect **Bar 13: the left hand starts a new movement under the tune.**
 
 After 8 weeks without a try the inspector says **Not checked lately** and there is no warning. A warning counts as given once it was on screen, also when you leave without touching it. A clean first try is the first try at that place that day, also when that one was Not sure. A wrong key counts for the left hand only within an octave of a left-hand note and at least twice as far from the right hand.
 

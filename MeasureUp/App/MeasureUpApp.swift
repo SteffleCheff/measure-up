@@ -80,7 +80,7 @@ final class AppEnvironment {
            let song = library.songs.first(where: { $0.id == "gymnopedie-1" }) {
             TeacherMemory.update(TakeRecorder(score: song).memoryFile) {
                 let broken = [5, 22].map { Attempt(bar: $0, entry: .start, result: .broken, reason: .stopped, leftSlip: true) }
-                $0.add(broken, at: .now.addingTimeInterval(-86_400), in: song)
+                $0.add(broken, at: .now.addingTimeInterval(-86_400), in: song, hands: .both)
             }
         }
         if Self.isUITesting, CommandLine.arguments.contains("-withHistory") {
