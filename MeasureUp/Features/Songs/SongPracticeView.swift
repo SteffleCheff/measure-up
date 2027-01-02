@@ -310,7 +310,8 @@ struct SongPracticeView: View {
     private var inspector: some View {
         TeacherInspector(traces: traces, passage: passage, input: inputName ?? "none yet",
                          evidence: liveEvidence,
-                         recorder: PassageTeacher.teaches(score) ? recorder : nil, close: { inspecting = false })
+                         recorder: PassageTeacher.teaches(score) ? recorder : nil, bars: settings.bars, hands: settings.hands,
+                         close: { inspecting = false })
     }
 
     private var liveEvidence: String {
@@ -1307,6 +1308,7 @@ struct SongPracticeView: View {
     /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
         guard PassageTeacher.teaches(score) else { return }
+        if recorder.take == nil { recorder.closeWarning(bars: settings.bars, hands: settings.hands, isShown: canInspect) }
         var new = Take(scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
                        tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil)
         if settings.inTime { new.downbeat = beatFollower?.date(ofBeat: 0).map(new.milliseconds) }
