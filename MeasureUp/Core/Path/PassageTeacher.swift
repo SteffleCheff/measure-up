@@ -236,7 +236,8 @@ nonisolated enum PassageTeacher {
             return Attempt(bar: bar, entry: entry, result: result, reason: reason, beat: here.beat, last: here.last,
                            repeats: places[entry]?.prefix { ($0.bar, $0.beat ?? 0) < (here.bar, here.beat ?? 0) }
                                .first { isSameMusic($0, here, in: bars, of: score) },
-                           leftSlip: result == .broken && isLeftSlip && score.hasWideLeftHand(inBar: bar) ? true : nil)
+                           leftSlip: result == .broken && isLeftSlip
+                               && PlaceKind.allCases.contains { $0.isLeftHand && score.has($0, inBar: bar) } ? true : nil)
         }
     }
 

@@ -296,7 +296,7 @@ struct TakeRecorder {
         ended.presses.sort { $0.time < $1.time }
         let date = ended.date
         desk.save(ended, in: takeFile) { [self] attempts in
-            TeacherMemory.update(memoryFile) { $0.add(attempts, at: date, in: score) }
+            TeacherMemory.update(memoryFile) { $0.add(attempts, at: date, in: score, hands: ended.hands) }
             if ending != .background { check(attempts, ofTakeAt: date) }
         }
         saves += 1

@@ -1,13 +1,8 @@
 import SwiftUI
 
 /// A place in this song that may be tricky, because of how it went in other songs. See `TeacherMemory`.
-struct PlaceWarning: Equatable {
-    let bar: Int
-    let songIDs: Set<String>
-}
-
 struct PlaceWarningCard: View {
-    let warning: PlaceWarning
+    let warning: TeacherMemory.Warning
     let shown: () -> Void
     let notHard: () -> Void
     let close: () -> Void
@@ -16,7 +11,7 @@ struct PlaceWarningCard: View {
 
     private var message: String {
         let titles = library.songs.filter { warning.songIDs.contains($0.id) }.map(\.title).formatted(.list(type: .and))
-        return "Bar \(warning.bar): the left hand travels far. This may be tricky, as in \(titles)."
+        return "Bar \(warning.bar): \(warning.kind.warning). This may be tricky, as in \(titles)."
     }
 
     var body: some View {
