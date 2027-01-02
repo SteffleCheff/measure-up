@@ -1,8 +1,9 @@
 import Foundation
 
-/// The helper for takes with the beat. For now only the developer inspector shows it.
+/// The helper for takes with the beat.
 nonisolated enum BeatTeacher {
     struct Run {
+        let date: Date
         /// Share of the score tempo.
         let tempo: Double
         /// `broken` means stuck. A place the take did not get to is left out.
@@ -10,6 +11,8 @@ nonisolated enum BeatTeacher {
         let isGood: Bool
         /// The run played to its end.
         let isFinished: Bool
+        /// Where the last note or chord starts that was due while keys still came. Later ones were not played.
+        let playedTo: Double
     }
 
     /// Plays the saved keys to the same beat again. None for takes at the learner's own pace, exercises, one hand,
@@ -51,10 +54,10 @@ nonisolated enum BeatTeacher {
             // Reached: the learner still played one bar before it.
             let barBefore = follower.date(ofBeat: beat - follower.firstBeat - score.beatsPerBar(ofBar: max(bar - 1, 1)))!
             guard due.contains(window.upperBound - 1), lastPress >= barBefore.addingTimeInterval(-BeatFollower.closeBand) else { return nil }
-            let last = max(bar + 1, score.bar(atBeat: moments[window.upperBound - 1].start))
+            let last = min(max(bar + 1, score.bar(atBeat: moments[window.upperBound - 1].start)), score.barCount)
             let place = Place(bar: bar, entry: take.bars.lowerBound == bar ? .start : .join,
                               beat: beat == score.startBeat(ofBar: bar) ? nil : beat,
-                              last: last == bar + 1 || last > score.barCount ? nil : last)
+                              last: last == bar + 1 ? nil : last)
             guard let slip = window.first(where: { !isRight[$0] }) else { return (place, .clean) }
             // Back: 2 right notes in a row within one bar of the slip.
             let limit = moments[slip].start + score.beatsPerBar(ofBar: bar)
@@ -64,29 +67,59 @@ nonisolated enum BeatTeacher {
 
         let close = due.count { follower.marks[$0] != .missed }
         let isGood = isFinished && close * 5 >= moments.count * 4 && wrongKeys <= 3 && !places.contains { $0.result == .broken }
-        return Run(tempo: (tempo * 100).rounded() / 100, places: places, isGood: isGood, isFinished: isFinished)
+        let playedTo = moments.indices.last { follower.dueDate(of: $0)! <= lastPress.addingTimeInterval(BeatFollower.closeBand) }
+            .map { moments[$0].start } ?? 0
+        return Run(date: take.date, tempo: (tempo * 100).rounded() / 100, places: places, isGood: isGood, isFinished: isFinished,
+                   playedTo: playedTo)
     }
 
-    /// The next step after the last of `runs`, which are in the order they were played.
-    static func suggestion(after runs: [Run], in score: Score) -> String {
-        guard let run = runs.last else { return "" }
+    /// The next step after the last of `runs`, which are in the order they were played, and the exercise it offers.
+    /// None for a take that was stopped early and got stuck nowhere. `now` decides what "Not now" still silences.
+    static func suggestion(after runs: [Run], in score: Score, offers: [PassageOffer] = [],
+                           at now: Date? = nil) -> (decision: TeachingDecision, offer: Place?)? {
+        guard let run = runs.last else { return nil }
+        let now = now ?? run.date
         let percent = { (tempo: Double) in "\(Int((tempo * 100).rounded()))%" }
-        let stuck = run.places.filter { $0.result == .broken }.map(\.place)
+        let slower = PracticeSettings.slower(than: run.tempo)
+        let declined = offers.filter { offer in
+            offer.declined.map { $0 <= now && Calendar.current.isDate($0, inSameDayAs: now) } == true
+        }.map(\.place.bars)
+        let stuck = run.places.filter { $0.result == .broken && !PassageTeacher.isDeclined($0.place.bars, by: declined) }.map(\.place)
         for place in stuck {
+            let isHere = { (other: Place) in other.bar == place.bar && other.beat == place.beat }
+            // As at my pace: the count starts again after the exercise, and the day after "Not now".
+            var since = Date.distantPast
+            for offer in offers {
+                if isHere(offer.place), let exercised = offer.exercised, exercised <= now { since = max(since, exercised) }
+                if let declined = offer.declined, declined <= now, PassageTeacher.isDeclined(place.bars, by: [offer.place.bars]) {
+                    since = max(since, Calendar.current.dateInterval(of: .day, for: declined)!.end)
+                }
+            }
             // Twice at this place and tempo, with no clean pass in between.
-            let sinceClean = runs.reversed().filter { $0.tempo == run.tempo }
-                .compactMap { run in run.places.first { $0.place.bar == place.bar && $0.place.beat == place.beat }?.result }
+            let sinceClean = runs.reversed().filter { $0.tempo == run.tempo && $0.date > since }
+                .compactMap { run in run.places.first { isHere($0.place) }?.result }
                 .prefix { $0 != .clean }
             if sinceClean.count(where: { $0 == .broken }) >= PassageTeacher.brokenForOffer {
-                return "Would offer · \(PracticeTeacher.title(place.bars)): at my pace, then with the beat at "
-                    + "\(percent(PracticeSettings.slower(than: run.tempo))), then the whole piece at \(percent(run.tempo))"
+                return (TeachingDecision(
+                    action: .focus(place.bars, pulse: false), title: PracticeTeacher.title(place.bars),
+                    message: "Bar \(place.bar) got away twice. Find the keys at my pace, then add the beat at \(percent(slower)).",
+                    reason: "Stuck at bar \(place.bar) in two takes at \(percent(run.tempo)), with no clean pass between them."), place)
             }
         }
-        if let place = stuck.first { return "Bar \(place.bar) got away. Play it once more." }
-        if run.isGood {
-            return run.tempo < 0.999 ? "Try \(percent(min(run.tempo + 0.1, 1)))" : "Done for today, or choose another song."
+        if let place = stuck.first {
+            return (TeachingDecision(action: .repeatTake, title: "Play again", message: "Bar \(place.bar) got away. Play it once more.",
+                                     reason: "Stuck once at bar \(place.bar)."), nil)
         }
-        if !run.isFinished { return "Silent · Stopped early" }
-        return run.tempo > PracticeSettings.slowestTempo ? "Try \(percent(PracticeSettings.slower(than: run.tempo)))" : "Try at my pace"
+        if run.isGood {
+            let faster = run.tempo < 0.999 ? min(run.tempo + 0.1, 1) : nil
+            return (TeachingDecision(
+                action: .finish, title: "Done for today",
+                message: faster == nil ? "Done for today, or choose another song." : "That went well at \(percent(run.tempo)).",
+                reason: "Most notes were close to the beat and no phrase got stuck.", fasterTempo: faster), nil)
+        }
+        if !run.isFinished { return nil }
+        return (TeachingDecision(
+            action: .slower, title: run.tempo > PracticeSettings.slowestTempo ? "Try \(percent(slower))" : "Try at my pace",
+            message: "Try giving yourself more time between notes.", reason: "Too many notes were off the beat or wrong."), nil)
     }
 }

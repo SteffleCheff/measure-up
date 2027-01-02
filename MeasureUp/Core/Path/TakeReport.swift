@@ -76,7 +76,9 @@ nonisolated struct TakeReport: Identifiable {
                 runs.append(run)
                 beat = ["With the beat at \(Int((run.tempo * 100).rounded()))%"]
                     + run.places.map { "\(name($0.place, in: score)) · \($0.place.entry.name) · \($0.result == .broken ? "Stuck" : $0.result.name)" }
-                    + [BeatTeacher.suggestion(after: runs, in: score)]
+                    + [BeatTeacher.suggestion(after: runs, in: score, offers: offers).map { step in
+                        step.offer == nil ? step.decision.message : "Offers \(step.decision.title)"
+                    } ?? "Silent · Stopped early"]
             }
             defer { previous = take }
             return TakeReport(take: take, previous: previous, isTooLong: PassageTeacher.isTooLong(take, in: score), passages: passages,

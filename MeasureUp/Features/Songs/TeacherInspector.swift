@@ -65,6 +65,8 @@ struct GuidedResult: View {
     let summary: String
     /// Set while the card shows an offer: "Not now".
     let decline: (() -> Void)?
+    /// Set after a good take below full tempo. It is then the second button, and "Play again" moves to the menu.
+    let faster: (() -> Void)?
     let focused: Bool
     let timed: Bool
     let accept: () -> Void
@@ -107,6 +109,7 @@ struct GuidedResult: View {
                     .accessibilityIdentifier("teacher-next")
                 Menu {
                     if height == .compact, let decline { Button("Not now", action: decline) }
+                    if height == .compact, let faster { Button("Faster", action: faster) }
                     if decision.action != .repeatTake { Button("Play again", action: again) }
                     if focused && decision.action != .connect { Button("Back to the piece", action: connect) }
                     if decision.action != .timed {
@@ -136,7 +139,10 @@ struct GuidedResult: View {
             Button(action: decline) { Text("Not now").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 .accessibilityIdentifier("teacher-decline")
         }
-        if decision.action != .repeatTake {
+        if let faster {
+            Button(action: faster) { Text("Faster").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                .accessibilityIdentifier("teacher-faster")
+        } else if decision.action != .repeatTake {
             Button(action: again) { Text("Play again").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 .accessibilityIdentifier("song-playAgain")
         }
