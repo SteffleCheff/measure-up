@@ -161,6 +161,32 @@ struct TakeRecorderTests {
         #expect(recorder.takeFile.takes().first?.date == start.addingTimeInterval(1010))
     }
 
+    @Test func takesWithTheBeatNeverPushOutAttempts() async {
+        var recorder = recorder()
+        let toBar9 = ScoreMoment.moments(in: score, bars: 1...9, hands: .both).flatMap(\.notes)
+        func play(_ notes: [Int], at time: Double, withBeat: Bool = true) async {
+            for (i, note) in notes.enumerated() {
+                let noteOn = press(note, after: time + Double(i) / 100)
+                recorder.record(noteOn, from: input, opening: Take(
+                    scoreID: score.id, date: noteOn.time, bars: 1...16, hands: .both, tempo: withBeat ? 0.8 : nil,
+                    downbeat: withBeat ? 0 : nil, isExercise: false))
+            }
+            recorder.end(.left, usedHints: false)
+            await recorder.settled()
+        }
+        func kept() -> [TimeInterval] { recorder.takeFile.takes().map { $0.date.timeIntervalSince(start) } }
+        await play(toBar9, at: 0, withBeat: false)
+        await play([60], at: 10)
+        await play([60], at: 20, withBeat: false)
+        for i in 3...TakeFile.keptTakes { await play([60], at: Double(i * 10)) }
+        // First the other take without attempts, although a take with the beat is older.
+        #expect(Array(kept().prefix(3)) == [0, 10, 30])
+        await play([60], at: 1000)
+        // Then the oldest take with the beat. The one that reached bar 9 stays.
+        #expect(Array(kept().prefix(2)) == [0, 30])
+        #expect(kept().count == TakeFile.keptTakes)
+    }
+
     @Test func aMissingOrDamagedFileLeavesProgressAlone() async throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

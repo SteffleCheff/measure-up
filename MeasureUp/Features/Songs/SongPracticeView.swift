@@ -1307,9 +1307,10 @@ struct SongPracticeView: View {
     /// Keeps every key, also those the follower ignores.
     private func record(_ noteOn: NoteInput.NoteOn) {
         guard PassageTeacher.teaches(score) else { return }
-        recorder.record(noteOn, from: input, opening: Take(
-            scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
-            tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil))
+        var new = Take(scoreID: score.id, date: noteOn.time, bars: settings.bars, hands: settings.hands,
+                       tempo: settings.inTime ? tempo : nil, isExercise: wholePassage != nil)
+        if settings.inTime { new.downbeat = beatFollower?.date(ofBeat: 0).map(new.milliseconds) }
+        recorder.record(noteOn, from: input, opening: new)
     }
 }
 
