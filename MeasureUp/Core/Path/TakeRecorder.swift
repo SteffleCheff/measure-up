@@ -87,6 +87,8 @@ nonisolated struct TakeFile {
     /// The newest 50 takes, and fewer when they have more keys than this together: at most about 0.5 MB for a song.
     static let keptTakes = 50
     static let keptKeys = 50_000
+    /// The newest takes with the beat stay even when all older takes have attempts: its helper compares them.
+    static let keptBeatTakes = 5
     /// For the takes of all songs together.
     static let keptBytes = 20_000_000
 
@@ -119,8 +121,10 @@ nonisolated struct TakeFile {
         while kept.count > Self.keptTakes || kept.count > 1 && kept.reduce(0, { $0 + $1.notes.count }) > Self.keptKeys {
             // Many short takes of the opening must not push out the ones the teacher needs on a later day.
             // Takes with the beat have no attempts: they go after the other takes without, but before any with.
-            let dropped = kept.firstIndex { $0.take.downbeat == nil && $0.attempts(at: starts)?.isEmpty != false }
-                ?? kept.firstIndex { $0.attempts(at: starts)?.isEmpty != false } ?? 0
+            let newest = kept.indices.filter { kept[$0].take.downbeat != nil }.suffix(Self.keptBeatTakes)
+            let older = kept.indices.filter { !newest.contains($0) }
+            let empty = older.filter { kept[$0].attempts(at: starts)?.isEmpty != false }
+            let dropped = empty.first { kept[$0].take.downbeat == nil } ?? empty.first ?? older.first ?? 0
             kept.remove(at: dropped)
             // The next one follows another take now, which can change what its keys before the start mean.
             if kept.indices.contains(dropped), kept[dropped].times.contains(where: { $0 < 0 }) { kept[dropped].judgement = nil }

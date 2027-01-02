@@ -55,7 +55,7 @@ Microphone notes can arrive out of order, so sort by time. If a take has both MI
 **Offer:** passage, start or join, date offered, date declined.
 
 - **Place:** `Application Support/Teacher/au-clair-de-la-lune.json`. UI tests use a temporary folder, as imported songs do (`MeasureUpApp.swift:39`).
-- **Size and deletion:** at most 10 KB for a take of 1000 keys. Keep 50 takes with at least one press, each with every key of the piece. The file is compressed; older files without compression are still read. When there are more, the oldest take without an attempt goes first (one that reached neither passage, an exercise, practice in time or with one hand), then the oldest of the rest. So short takes of the opening do not push out the ones needed for the check on a later day. The inspector gets a "Delete recorded takes" button. No audio is stored.
+- **Size and deletion:** at most 10 KB for a take of 1000 keys. Keep 50 takes with at least one press, each with every key of the piece. The file is compressed; older files without compression are still read. When there are more, the oldest take without an attempt goes first (one that reached neither passage, an exercise, practice in time or with one hand), then the oldest of the rest. The newest 5 takes with the beat always stay. So short takes of the opening do not push out the ones needed for the check on a later day. The inspector gets a "Delete recorded takes" button. No audio is stored.
 - **Existing progress:** the database and the saved keys (`phrase.1.*`, `teacher.last.*`, `teacher.journal.*`) keep their format. The new file starts empty. New fields in `PieceJournal` must be optional: if decoding fails, the journal silently starts empty (`PiecePlan.swift:19-22`).
 
 ## 3. The rules

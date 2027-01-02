@@ -187,6 +187,26 @@ struct TakeRecorderTests {
         #expect(kept().count == TakeFile.keptTakes)
     }
 
+    @Test func theNewestTakesWithTheBeatStayWhenAllOthersHaveAttempts() async {
+        var recorder = recorder()
+        let toBar9 = ScoreMoment.moments(in: score, bars: 1...9, hands: .both).flatMap(\.notes)
+        func play(_ notes: [Int], at time: Double, withBeat: Bool) async {
+            for (i, note) in notes.enumerated() {
+                let noteOn = press(note, after: time + Double(i) / 100)
+                recorder.record(noteOn, from: input, opening: Take(
+                    scoreID: score.id, date: noteOn.time, bars: 1...16, hands: .both, tempo: withBeat ? 0.8 : nil,
+                    downbeat: withBeat ? 0 : nil, isExercise: false))
+            }
+            recorder.end(.left, usedHints: false)
+            await recorder.settled()
+        }
+        for i in 0..<TakeFile.keptTakes { await play(toBar9, at: Double(i * 10), withBeat: false) }
+        for i in 0..<TakeFile.keptBeatTakes + 2 { await play([60], at: Double(1000 + i * 10), withBeat: true) }
+        let kept = recorder.takeFile.takes()
+        #expect(kept.count == TakeFile.keptTakes)
+        #expect(kept.filter { $0.downbeat != nil }.map { $0.date.timeIntervalSince(start) } == [1020, 1030, 1040, 1050, 1060])
+    }
+
     @Test func aMissingOrDamagedFileLeavesProgressAlone() async throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
