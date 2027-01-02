@@ -24,6 +24,10 @@ struct GrandStaffView: View {
     var showsChords = false
     /// Off leaves the room for the numbers, so the music does not jump when they are switched.
     var showsFingers = true
+    /// Bars without finger numbers while the others keep them.
+    var unfingeredBars: Set<Int> = []
+    /// The notes at this beat keep their finger numbers, also where they are off.
+    var fingeredBeat: Double?
     /// Off for music that only needs one staff, like a rhythm.
     var showsBass = true
     /// Distance between two staff lines.
@@ -449,7 +453,8 @@ private struct SystemCanvas: View {
                 }, with: fill, lineWidth: s * 0.18)
             }
         }
-        if staff.showsFingers, let finger = event.finger {
+        if event.start == staff.fingeredBeat || staff.showsFingers && !staff.unfingeredBars.contains(staff.score.bar(atBeat: event.start)),
+           let finger = event.finger {
             // A little over one space past the stem tip or the head, and never inside the staff. Beamed stems can be longer than usual.
             let fingerY = voiceStemUp ?? (event.writtenStaff == .right)
                 ? min(y(Self.topLine + 2), (stemUp && shape.hasStem ? tip : y(high)) - s * 1.25)
@@ -597,7 +602,7 @@ extension SystemCanvas: Equatable {
         let cursor = staff.cursor.flatMap { (start..<end).contains($0) ? $0 : nil }
         return [score, staff.focusBars, staff.hands, cursor, cursor == nil ? nil : staff.wrongNote, staff.marks.filter { (start..<end).contains($0.key) },
                 staff.playedBefore.map { min(max($0, start), end) }, staff.circledBars.filter(bars.contains),
-                staff.showsChords, staff.showsFingers, staff.showsBass, staff.spacing, staff.startLine]
+                staff.showsChords, staff.showsFingers, staff.unfingeredBars.filter(bars.contains), staff.fingeredBeat, staff.showsBass, staff.spacing, staff.startLine]
     }
 }
 
